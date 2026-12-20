@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 车机深色单主题：无 ActionBar、透明系统栏，内容由 WindowInsets 自行避让 -->
+    <style name="Theme.Aurora06" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/aurora_page</item>
+        <item name="android:colorBackground">@color/aurora_page</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
