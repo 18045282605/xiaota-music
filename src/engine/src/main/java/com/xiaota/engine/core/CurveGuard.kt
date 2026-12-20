@@ -5,6 +5,7 @@ import com.xiaota.engine.api.GuardCfg
 import com.xiaota.engine.api.GuardReport
 import com.xiaota.engine.api.PeqBand
 import kotlin.math.abs
+import kotlin.math.pow
 
 /**
  * 曲线响应与三道守卫（移植自云屿 484 EqProfile.kt 的 CurveResponse / CurveGuard）。
@@ -12,8 +13,9 @@ import kotlin.math.abs
  * 守卫一律作用在“合成曲线上”（主 EQ + 附加参数段 + 补偿层），不只看单段：
  *  1) cap_curve：曲线峰 ≤ 8.0 dB（只收正）
  *  2) cap_side ：非模态段负偏差 ≤ 2.5 dB（软线 1.2 dB，只收负；点 230/480/910/2k/3.6k/14k）
- *  3) cap_modal：80–170 Hz 合成峰 ≤ 7.0 dB
+ *  3) cap_modal：80–170 Hz 合成峰 ≤ 7.0 dB；可选改前基线时按 rel = max(7.0, 基线 + 0.5) 判定
  *
+ * `cap_modal` 回缩只削 90.3/118.3/149.1 Hz 保护点 ±0.35 oct 窗口内的正增益，保护点外频段与负增益不动。
  * 求解器（主动集 + λ=0.3）在 tools/tuning-solver；这里提供 App 运行时守卫与回缩。
  */
 object CurveResponse {
@@ -52,9 +54,31 @@ object CurveGuard {
     const val MAX_SIDE_NEG_DB = 2.5
     const val SOFT_SIDE_NEG_DB = 1.2
     const val MAX_MODAL_DB = 7.0
+    const val MODAL_REL_MARGIN_DB = 0.5
+    const val MODAL_PROTECT_OCT = 0.35
     const val MODAL_LO_HZ = 80.0
     const val MODAL_HI_HZ = 170.0
     val MODALS: DoubleArray = EngineSpec.MODAL_HZ
+    private val protectLo: DoubleArray = DoubleArray(MODALS.size) { MODALS[it] * 2.0.pow(-MODAL_PROTECT_OCT) }
+    private val protectHi: DoubleArray = DoubleArray(MODALS.size) { MODALS[it] * 2.0.pow(MODAL_PROTECT_OCT) }
+
+    /**
+     * `cap_modal` 实际上限：未传基线（或非有限值）时保持绝对 `caps.capModalDb`（默认 7.0 dB）；
+     * 传入改前基线时 `max(caps.capModalDb, baseline + 0.5)`。
+     */
+    fun modalCapDb(caps: GuardCfg = GuardCfg(), baselineModalDb: Double? = null): Double {
+        val baseline = baselineModalDb?.takeIf { it.isFinite() } ?: return caps.capModalDb
+        return maxOf(caps.capModalDb, baseline + MODAL_REL_MARGIN_DB)
+    }
+
+    /** 频点是否落在 90.3 / 118.3 / 149.1 Hz 任一保护点的 ±0.35 oct 窗口内。 */
+    fun isInModalProtectionWindow(hz: Double): Boolean {
+        if (!hz.isFinite()) return false
+        for (i in MODALS.indices) {
+            if (hz >= protectLo[i] - 1e-9 && hz <= protectHi[i] + 1e-9) return true
+        }
+        return false
+    }
 
     private val probeHz = doubleArrayOf(
         20.0, 31.5, 40.0, 50.0, 60.0, 70.0, 80.0, 85.0, 90.3, 95.0, 105.0, 118.3, 130.0, 140.0, 149.1, 160.0, 170.0,
@@ -82,7 +106,9 @@ object CurveGuard {
         extra: List<PeqBand> = emptyList(),
         comp: DoubleArray? = null,
         caps: GuardCfg = GuardCfg(),
+        baselineModalDb: Double? = null,
     ): GuardReport {
+        val modalCap = modalCapDb(caps, baselineModalDb)
         var peak = -1e9
         var modalMax = -1e9
         var sideWorst = 0.0
@@ -100,33 +126,40 @@ object CurveGuard {
             else if (g < -caps.capSideSoftDb) soft.add("side_soft@${hz.toInt()}Hz=${"%.1f".format(g)}")
         }
         if (peak > caps.capCurveDb + 1e-6) hits.add("peak=${"%.2f".format(peak)}dB>${caps.capCurveDb}")
-        if (modalMax > caps.capModalDb + 1e-6) hits.add("modal=${"%.2f".format(modalMax)}dB>${caps.capModalDb}")
+        if (modalMax > modalCap + 1e-6) hits.add("modal=${"%.2f".format(modalMax)}dB>${"%.2f".format(modalCap)}")
         return GuardReport(hits.isEmpty(), peak, modalMax, sideWorst, hits, soft)
     }
 
     /**
      * 对 10 段主增益做守卫：超限时按比例收正增益（抬谷不动），迭代到全部 ≤ 上限。
+     * `cap_modal` 支持可选改前基线：`modalCap = max(caps.capModalDb, baseline + 0.5)`；未传基线保持绝对上限。
+     * 模态超限只在 90.3 / 118.3 / 149.1 Hz ±0.35 oct 保护窗内削正增益；`cap_curve`/`cap_side` 逻辑不变。
      * 全 0 时原样返回（逐位直通）。
      */
     fun enforce(
         gains: DoubleArray,
         q: Double = EngineSpec.DEFAULT_PEAK_Q,
         caps: GuardCfg = GuardCfg(),
+        baselineModalDb: Double? = null,
     ): DoubleArray {
         val out = gains.copyOf()
         if (out.all { abs(it) < 1e-12 }) return out
+        val modalCap = modalCapDb(caps, baselineModalDb)
         var guard = 0
         while (guard++ < 8) {
-            val rep = report(out, caps = caps)
+            val rep = report(out, caps = caps, baselineModalDb = baselineModalDb)
             if (rep.ok) break
             if (rep.maxPeakDb > caps.capCurveDb) {
                 val scale = (caps.capCurveDb / rep.maxPeakDb).coerceIn(0.3, 0.98)
                 for (i in out.indices) if (out[i] > 0) out[i] *= scale
             }
-            if (rep.modalMaxDb > caps.capModalDb) {
-                val excess = rep.modalMaxDb - caps.capModalDb
-                for (i in 1..3) if (out[i] > 0) out[i] = (out[i] - excess).coerceAtLeast(0.0)
-                if (out[0] > 0) out[0] = (out[0] - excess * 0.5).coerceAtLeast(0.0)
+            if (rep.modalMaxDb > modalCap + 1e-6) {
+                val excess = rep.modalMaxDb - modalCap
+                for (i in out.indices) {
+                    if (out[i] > 0.0 && isInModalProtectionWindow(EngineSpec.CABIN10_HZ[i])) {
+                        out[i] = (out[i] - excess).coerceAtLeast(0.0)
+                    }
+                }
             }
             for (idx in 4..9) {
                 if (out[idx] < -caps.capSideHardDb) out[idx] = -caps.capSideHardDb

@@ -14,8 +14,11 @@ import kotlin.math.abs
  *  - 逐通道 PEQ 单独跑 `CurveGuard.report`（无 PEQ 的通道跳过）；
  *  - `autoEq` 启用且 `amount > 0` 时，按与实时链一致的 `amount` 缩放系数取有效 bands
  *    （`band.gainDb * amount`）跑守卫，并与各通道 PEQ 合成后再跑一次（覆盖两层叠加峰值）；
- *  - 超限时在曲线域把违规层 PEQ/AutoEQ 增益逐次减半回缩，直到通过守卫
- *    （最多 8 轮；仍不通过则清零违规层增益），返回实际应用的预设与最终报告。
+ *  - 可选 [baselineModalDb] 透传给 [CurveGuard]：`cap_modal = max(capModalDb, baseline + 0.5)`，
+ *    未传时保持绝对 `capModalDb`（默认 7.0 dB）；
+ *  - 超限时在曲线域回缩：`cap_modal` 单独违规时只减半保护点 ±0.35 oct 窗口内的正增益；
+ *    `cap_curve`/`cap_side` 违规沿用原曲线域减半逻辑。最多 8 轮；仍不通过则按同样窗口规则清零，
+ *    返回实际应用的预设与最终报告。
  *  - `autoEq.preampDb` / 全局 `preampDb` 是整体增益，不属于曲线守卫；`amount` 本身不被守卫改写。
  */
 object PresetGuard {
@@ -28,43 +31,23 @@ object PresetGuard {
     private const val MAX_SHRINK_STEPS = 8
     private val ZERO_MAIN = DoubleArray(10)
 
-    fun enforce(preset: TuningPreset): Result {
+    fun enforce(preset: TuningPreset, baselineModalDb: Double? = null): Result {
         val caps = preset.guards
+        val modalCap = CurveGuard.modalCapDb(caps, baselineModalDb)
         var candidate = preset
-        var report = report(candidate, caps)
+        var report = report(candidate, caps, baselineModalDb)
         if (report.ok) return Result(candidate, report)
 
         var step = 0
         while (!report.ok && step++ < MAX_SHRINK_STEPS) {
-            val autoEqOk = reportAutoEq(candidate, caps).ok
-            candidate = if (!autoEqOk) {
-                candidate.copy(autoEq = halveAutoEq(candidate.autoEq))
-            } else {
-                candidate.copy(
-                    channels = candidate.channels.map { ch ->
-                        if (ch.peq.isEmpty()) ch else ch.copy(
-                            peq = ch.peq.map { band ->
-                                if (abs(band.gainDb) < 1e-12) band else band.copy(gainDb = band.gainDb * 0.5)
-                            },
-                        )
-                    },
-                )
-            }
-            report = report(candidate, caps)
+            val next = shrinkOnce(candidate, caps, modalCap, baselineModalDb)
+            if (next == candidate) break
+            candidate = next
+            report = report(candidate, caps, baselineModalDb)
         }
         if (!report.ok) {
-            var final = candidate
-            if (!reportAutoEq(final, caps).ok) {
-                final = final.copy(autoEq = zeroAutoEq(final.autoEq))
-            }
-            final = final.copy(
-                channels = final.channels.map { ch ->
-                    if (ch.peq.isEmpty()) ch else ch.copy(
-                        peq = ch.peq.map { band -> band.copy(gainDb = 0.0) },
-                    )
-                },
-            )
-            report = report(final, caps)
+            val final = zeroViolations(candidate, caps, modalCap, baselineModalDb)
+            report = report(final, caps, baselineModalDb)
             return Result(final, report)
         }
         return Result(candidate, report)
@@ -81,13 +64,13 @@ object PresetGuard {
         }
     }
 
-    private fun reportAutoEq(preset: TuningPreset, caps: GuardCfg): GuardReport {
+    private fun reportAutoEq(preset: TuningPreset, caps: GuardCfg, baselineModalDb: Double?): GuardReport {
         val bands = autoEqEffectiveBands(preset.autoEq)
         if (bands.isEmpty()) return GuardReport(true, 0.0, 0.0, 0.0)
-        return CurveGuard.report(ZERO_MAIN, bands, null, caps)
+        return CurveGuard.report(ZERO_MAIN, bands, null, caps, baselineModalDb)
     }
 
-    private fun report(preset: TuningPreset, caps: GuardCfg): GuardReport {
+    private fun report(preset: TuningPreset, caps: GuardCfg, baselineModalDb: Double?): GuardReport {
         var ok = true
         var maxPeak = -1e9
         var maxModal = -1e9
@@ -106,29 +89,152 @@ object PresetGuard {
 
         val autoBands = autoEqEffectiveBands(preset.autoEq)
         if (autoBands.isNotEmpty()) {
-            merge(CurveGuard.report(ZERO_MAIN, autoBands, null, caps), "autoEq:")
+            merge(CurveGuard.report(ZERO_MAIN, autoBands, null, caps, baselineModalDb), "autoEq:")
         }
         for (ch in preset.channels) {
             if (ch.peq.isEmpty()) continue
             val extra = if (autoBands.isEmpty()) ch.peq else ch.peq + autoBands
-            merge(CurveGuard.report(ZERO_MAIN, extra, null, caps), "ch${ch.index}:")
+            merge(CurveGuard.report(ZERO_MAIN, extra, null, caps, baselineModalDb), "ch${ch.index}:")
         }
         if (maxPeak < -1e8) maxPeak = 0.0
         if (maxModal < -1e8) maxModal = 0.0
         return GuardReport(ok, maxPeak, maxModal, sideWorst, hits, softHits)
     }
 
-    private fun halveAutoEq(eq: AutoEqCfg): AutoEqCfg {
-        if (eq.bands.isEmpty()) return eq
-        return eq.copy(
-            bands = eq.bands.map { band ->
-                if (abs(band.gainDb) < 1e-12) band else band.copy(gainDb = band.gainDb * 0.5)
-            },
-        )
+    private fun shrinkOnce(
+        candidate: TuningPreset,
+        caps: GuardCfg,
+        modalCap: Double,
+        baselineModalDb: Double?,
+    ): TuningPreset {
+        val autoEqBefore = candidate.autoEq
+        var autoEqAfter = autoEqBefore
+        val eqReport = reportAutoEq(candidate, caps, baselineModalDb)
+        if (!eqReport.ok) {
+            autoEqAfter = shrinkAutoEq(autoEqBefore, eqReport, caps, modalCap)
+        }
+        val autoBands = autoEqEffectiveBands(autoEqAfter)
+        var channelsChanged = false
+        var firstFailReport: GuardReport? = null
+        val newChannels = candidate.channels.map { ch ->
+            if (ch.peq.isEmpty()) {
+                ch
+            } else {
+                val extra = if (autoBands.isEmpty()) ch.peq else ch.peq + autoBands
+                val chReport = CurveGuard.report(ZERO_MAIN, extra, null, caps, baselineModalDb)
+                if (chReport.ok) {
+                    ch
+                } else {
+                    if (firstFailReport == null) firstFailReport = chReport
+                    val shrunk = shrinkBands(ch.peq, chReport, caps, modalCap)
+                    if (shrunk != ch.peq) {
+                        channelsChanged = true
+                        ch.copy(peq = shrunk)
+                    } else {
+                        ch
+                    }
+                }
+            }
+        }
+        var result = candidate.copy(autoEq = autoEqAfter, channels = newChannels)
+        if (!channelsChanged && autoEqAfter == autoEqBefore) {
+            // AutoEQ 单独未违规但合成曲线违规，且通道没有可削的保护窗内正增益时，尝试削 AutoEQ
+            val fail = firstFailReport
+            if (fail != null) {
+                val shrunk = shrinkAutoEq(autoEqAfter, fail, caps, modalCap)
+                if (shrunk != autoEqAfter) result = result.copy(autoEq = shrunk)
+            }
+        }
+        return result
     }
 
-    private fun zeroAutoEq(eq: AutoEqCfg): AutoEqCfg {
+    private fun zeroViolations(
+        candidate: TuningPreset,
+        caps: GuardCfg,
+        modalCap: Double,
+        baselineModalDb: Double?,
+    ): TuningPreset {
+        val eqReport = reportAutoEq(candidate, caps, baselineModalDb)
+        val autoEqAfter = if (!eqReport.ok) {
+            candidate.autoEq.copy(
+                bands = zeroBands(candidate.autoEq.bands, eqReport, caps, modalCap),
+            )
+        } else {
+            candidate.autoEq
+        }
+        val autoBands = autoEqEffectiveBands(autoEqAfter)
+        val channels = candidate.channels.map { ch ->
+            if (ch.peq.isEmpty()) {
+                ch
+            } else {
+                val extra = if (autoBands.isEmpty()) ch.peq else ch.peq + autoBands
+                val chReport = CurveGuard.report(ZERO_MAIN, extra, null, caps, baselineModalDb)
+                if (chReport.ok) {
+                    ch
+                } else {
+                    ch.copy(peq = zeroBands(ch.peq, chReport, caps, modalCap))
+                }
+            }
+        }
+        return candidate.copy(autoEq = autoEqAfter, channels = channels)
+    }
+
+    private fun isModalOnly(report: GuardReport, caps: GuardCfg, modalCap: Double): Boolean {
+        val modal = report.modalMaxDb > modalCap + 1e-6
+        val peak = report.maxPeakDb > caps.capCurveDb + 1e-6
+        val side = report.hits.any { it.startsWith("side_neg") }
+        return modal && !peak && !side
+    }
+
+    private fun shrinkBands(
+        bands: List<PeqBand>,
+        report: GuardReport,
+        caps: GuardCfg,
+        modalCap: Double,
+    ): List<PeqBand> {
+        if (bands.isEmpty()) return bands
+        return if (isModalOnly(report, caps, modalCap)) {
+            bands.map { band ->
+                if (band.gainDb > 0.0 && band.gainDb.isFinite() &&
+                    CurveGuard.isInModalProtectionWindow(band.fcHz)
+                ) {
+                    band.copy(gainDb = band.gainDb * 0.5)
+                } else {
+                    band
+                }
+            }
+        } else {
+            bands.map { band ->
+                if (abs(band.gainDb) < 1e-12) band else band.copy(gainDb = band.gainDb * 0.5)
+            }
+        }
+    }
+
+    private fun zeroBands(
+        bands: List<PeqBand>,
+        report: GuardReport,
+        caps: GuardCfg,
+        modalCap: Double,
+    ): List<PeqBand> {
+        if (bands.isEmpty()) return bands
+        return if (isModalOnly(report, caps, modalCap)) {
+            bands.map { band ->
+                if (band.gainDb > 0.0 && band.gainDb.isFinite() &&
+                    CurveGuard.isInModalProtectionWindow(band.fcHz)
+                ) {
+                    band.copy(gainDb = 0.0)
+                } else {
+                    band
+                }
+            }
+        } else {
+            bands.map { band -> band.copy(gainDb = 0.0) }
+        }
+    }
+
+    private fun shrinkAutoEq(eq: AutoEqCfg, report: GuardReport, caps: GuardCfg, modalCap: Double): AutoEqCfg {
         if (eq.bands.isEmpty()) return eq
-        return eq.copy(bands = eq.bands.map { band -> band.copy(gainDb = 0.0) })
+        val shrunk = shrinkBands(eq.bands, report, caps, modalCap)
+        return if (shrunk == eq.bands) eq else eq.copy(bands = shrunk)
     }
 }

@@ -128,6 +128,45 @@ class PresetGuardTest {
     }
 
     @Test
+    fun presetGuardPassesBaselineToCurveGuard() {
+        val channels = TuningPreset.defaultChannels().toMutableList()
+        channels[0] = channels[0].copy(peq = listOf(PeqBand(fcHz = 90.3, gainDb = 7.5, q = 1.414)))
+        val preset = TuningPreset(id = "rel", channels = channels)
+
+        val absolute = PresetGuard.enforce(preset)
+        assertTrue(absolute.report.ok)
+        assertTrue("absolute guard should shrink 7.5 dB", absolute.preset.channel(0).peq[0].gainDb < 7.5)
+
+        val relative = PresetGuard.enforce(preset, baselineModalDb = 8.0)
+        assertTrue("relative guard should pass: ${relative.report.hits}", relative.report.ok)
+        assertEquals(7.5, relative.preset.channel(0).peq[0].gainDb, 0.0)
+        assertTrue(relative.report.modalMaxDb <= 8.5 + 1e-6)
+    }
+
+    @Test
+    fun presetGuardModalShrinkOnlyTouchesProtectedPositiveGains() {
+        val channels = TuningPreset.defaultChannels().toMutableList()
+        channels[0] = channels[0].copy(
+            peq = listOf(
+                PeqBand(fcHz = 90.3, gainDb = 7.2, q = 1.414),
+                PeqBand(fcHz = 118.3, gainDb = -0.5, q = 1.414),
+                PeqBand(fcHz = 230.0, gainDb = 2.0, q = 1.414),
+            ),
+        )
+        val preset = TuningPreset(id = "modal-only", channels = channels)
+        val rawReport = CurveGuard.report(DoubleArray(10), channels[0].peq)
+        assertFalse("raw should fail modal guard: ${rawReport.hits}", rawReport.ok)
+        assertTrue("expected modal-only violation: ${rawReport.hits}", rawReport.hits.all { it.contains("modal") })
+
+        val res = PresetGuard.enforce(preset)
+        assertTrue("hits=${res.report.hits}", res.report.ok)
+        val peq = res.preset.channel(0).peq
+        assertTrue("protected positive should shrink: ${peq[0].gainDb}", peq[0].gainDb < 7.2)
+        assertEquals("protected negative untouched", -0.5, peq[1].gainDb, 0.0)
+        assertEquals("out-of-window positive untouched", 2.0, peq[2].gainDb, 0.0)
+    }
+
+    @Test
     fun customGuardCapsAreHonored() {
         val channels = TuningPreset.defaultChannels().toMutableList()
         channels[0] = channels[0].copy(

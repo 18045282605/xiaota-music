@@ -28,8 +28,8 @@ owner: 引擎线
 
 ## 验证
 
-- `cd src && gradle :engine:testDebugUnitTest --no-daemon`：**119 项全过**（原 102 + 新增 17）。
-- 新增：`ThreeDaDspTest`（8：12 通道逐通道增益/极性/静音、延时、PEQ；上混系数/宽度/高度层；LR24 分频；主 limiter 阈值与 12 路联动；preamp/AutoEQ 独立层与 `amount=0` 逐位旁路、`preampDb` 随 `amount` 缩放；VocalRider v1 逐位透传）、`PresetJsonTest`（v1.2 字段往返、v1.2 之前旧 JSON 缺四字段按默认值加载、`strategy` 旧字符串兼容解析与小写输出）、`PresetGuardTest`（8：原 4 + AutoEQ 层超限回缩、按 `amount` 缩放后有效曲线判定、禁用/amount=0 不改写、通道 PEQ+AutoEQ 合成曲线守卫）、`EngineImpl3daTest`（上混 safe 全 12 路输出与 12 路计量）、`EngineContractV11Test`（`API_VERSION=3`、`schemaVersion=1` 分层与默认值）。
+- `cd src && gradle :engine:testDebugUnitTest --no-daemon`：**124 项全过**（原 102 + 新增 22）。
+- 新增：`ThreeDaDspTest`（8：12 通道逐通道增益/极性/静音、延时、PEQ；上混系数/宽度/高度层；LR24 分频；主 limiter 阈值与 12 路联动；preamp/AutoEQ 独立层与 `amount=0` 逐位旁路、`preampDb` 随 `amount` 缩放；VocalRider v1 逐位透传）、`PresetJsonTest`（v1.2 字段往返、v1.2 之前旧 JSON 缺四字段按默认值加载、`strategy` 旧字符串兼容解析与小写输出）、`PresetGuardTest`（10：原 4 + AutoEQ 层超限回缩、按 `amount` 缩放后有效曲线判定、禁用/amount=0 不改写、通道 PEQ+AutoEQ 合成曲线守卫、可选基线透传、模态保护窗内正增益回缩/窗外与负增益不动）、`CurveGuardTest`（9：原 6 + 基线相对上限/默认绝对 7.0、enforce 基线透传、保护窗内正增益回缩/窗外与负增益不动）、`EngineImpl3daTest`（上混 safe 全 12 路输出与 12 路计量）、`EngineContractV11Test`（`API_VERSION=3`、`schemaVersion=1` 分层与默认值）。
 - 环境限制：仅 JVM 单测，未实机/未上车；无真车出声、12 路逐项回采、通话态/长稳/切歌验证。
 
 ## 未覆盖（不得据此下可靠性结论）
@@ -38,4 +38,4 @@ owner: 引擎线
 - 随速补偿、5 ms 前瞻限幅、>2ch 源直映射、2ch 回退链新全局字段未接入。
 - 真车出声仍待 probe18；12 路逐项回采（PND-AUDIO-007）、M1b 实车验收（PND-AUDIO-036 / PND-AUDIO-052）未做。
 - 契约变更评审：DSP 线三处差异 + 版本语义、求解器对齐后引擎侧修订（`strategy` 枚举 + AutoEQ 守卫）已并入 v1.2（不开新版本）；待项目负责人签署（`docs/引擎_契约变更评审_v1.2.md`）。
-- `CurveGuard` 的 `cap_modal` 相对口径（规格 `rel=max(7.0, 改前+0.5)`，只收保护点 ±0.35 oct 内正增益）与现状绝对 7.0 dB 不一致：**仅出分析结论、未改代码**，见 `docs/引擎_CurveGuard_rel口径分析_v1.md`，待项目负责人决策。
+- `CurveGuard` 的 `cap_modal` 相对口径已按项目负责人批准实施：`report/enforce` 增加可选 `baselineModalDb`，`effectiveModalCap = max(7.0, baseline + 0.5)`，未传保持绝对 7.0；模态回缩只削 90.3/118.3/149.1 Hz ±0.35 oct 窗口内正增益，`cap_curve`/`cap_side`/limiter 不变；`PresetGuard.enforce` 透传同一基线参数；求解器与运行期统一口径后「求解通过、上车被砍」差异消失（调用方需传同一基线，未传双方均绝对 7.0）。分析见 `docs/引擎_CurveGuard_rel口径分析_v1.md`，`API_VERSION` 仍为 3。
