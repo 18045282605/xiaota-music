@@ -10,9 +10,11 @@ vehicle: R3258H241597
 tags: [audio, oem-dsp, eq, surround, measurement]
 source: aurora06/docs/factory_dsp_overlay.md（AURORA-06 线）
 evidence: ["外部: aurora06/docs/factory_dsp_overlay.md", "外部: 交接_给测量对话_阿维塔06音频探索大总结_20261220.md"]
-related: [CON-AUDIO-004, CON-AUDIO-005, MEA-20261219-01, CON-AUDIO-014, CON-AUDIO-015, PND-AUDIO-005]
+related: [CON-AUDIO-004, CON-AUDIO-005, CON-AUDIO-022, MEA-20261219-01, MEA-20261220-06, CON-AUDIO-014, CON-AUDIO-015, PND-AUDIO-005]
 owner: AURORA-06 线
 ---
+
+> ⚠ **2026-12-20 13:00 标注修正（MEA-20261220-06 / CON-AUDIO-022）**：G2 逐段 ±3 dB 1:1 的测量实际发生在 **surround=1**（p22 反汇编 G2 前有 `setSurround(1)`）；原文「G2 surround=2」标注错误。`surround=2` 下实测两套 SDK 路径的 EQ 写入均无可测响应；G0 的 <0.16 dB 是 s2 屏蔽用户 EQ 的结果，不是「读回≠生效」。G1/G3 结论不变。
 
 # 实测记录 · 2026-12-20（full2 原厂 DSP 叠加）
 
@@ -34,7 +36,7 @@ owner: AURORA-06 线
 | s5 | 40–100 Hz **+2.7 ~ +4.2 dB**；3.15/4 kHz **+5.0 dB**；2–5 kHz 整体抬升 |
 | s7 | 160–250 Hz **−3.8 ~ −4.9 dB**；3.15–8 kHz **−2 ~ −5.8 dB** |
 
-## G2 · 9 段 EQ 逐段 ±3 dB（surround=2，EQ 写平）
+## G2 · 9 段 EQ 逐段 ±3 dB（实际 surround=1，EQ 写平；原文写 s2 为标注错误）
 
 | 段 | 标称中心 | +3 dB 实测 | −3 dB 实测 |
 |---|---|---|---|

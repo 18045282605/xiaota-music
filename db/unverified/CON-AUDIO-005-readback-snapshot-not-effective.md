@@ -1,18 +1,20 @@
 ---
 id: CON-AUDIO-005
-title: 原厂 CUSTOMIZE 读回快照 ≠ 后级实际生效值
+title: 【已推翻】原厂 CUSTOMIZE 读回快照 ≠ 后级实际生效值
 type: conclusion
-status: verified
-confidence: high
+status: unverified
+confidence: low
 date: 2026-12-20
 updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, oem-sdk, eq, snapshot, conclusion]
 source: docs/裁决_20261220.md
 evidence: ["外部: aurora06/docs/factory_dsp_overlay.md (G0 / G2)", "外部: measurements/from_cloudisle/p0_2_eq_overlay_results.json (v0 vs v1)", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-18/audiosdk/src/com/probe/audiosdk/MainActivity.java", "外部: C:/Users/Administrator/AppData/Local/Temp/avtr_probe_p22/p22_dexdump.txt"]
-related: [CON-AUDIO-004, MEA-20261219-01, MEA-20261220-02, PND-AUDIO-006]
+related: [CON-AUDIO-004, CON-AUDIO-022, MEA-20261219-01, MEA-20261220-02, MEA-20261220-06, PND-AUDIO-006]
 owner: 引擎线
 ---
+
+> ⚠ **已被 CON-AUDIO-022 推翻（2026-12-20）**：13:00 内置麦双路径 A/B 证明 `surround=2` 屏蔽用户 EQ（两路径写入均无响应），`surround=1` 下旧 `EqualizerManager` 与 `AudioControlManagerBasic` 写入 `[3,0,...]` 的声学响应一致（20–8k 差 ≤0.12 dB）。「EqualizerManager 是 UI 镜像、只有 basic 生效」的归因不成立；本条保留为历史记录。
 
 # 结论
 

@@ -1,18 +1,20 @@
 ---
 id: PND-AUDIO-006
-title: G0 残留：写 CUSTOMIZE 原值→立即测→写回 未做
+title: 已闭环：G0 残留/双路径 EQ A/B（原 PND-AUDIO-006）
 type: pending
-status: not_tested
+status: verified
 confidence: high
 date: 2026-12-20
 updated: 2026-12-20
-vehicle: none
+vehicle: R3258H241597
 tags: [audio, oem-sdk, eq, pending]
 source: aurora06/docs/factory_dsp_overlay.md
-evidence: []
-related: [CON-AUDIO-005, CON-AUDIO-004, MEA-20261219-01, MEA-20261220-02]
+evidence: ["外部: MEA-20261220-06 (p0_2_builtinmic_analysis.json sha256 2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685)"]
+related: [CON-AUDIO-005, CON-AUDIO-004, CON-AUDIO-022, MEA-20261219-01, MEA-20261220-02, MEA-20261220-06]
 owner: AURORA-06 线
 ---
+
+> ✅ **2026-12-20 13:00 已闭环**：实测结论见 `MEA-20261220-06` 与 `CON-AUDIO-022`；本节保留实验历史。结果：`surround=2` 屏蔽用户 EQ（双路径写入均 0 响应）；`surround=1` 下旧 `EqualizerManager` 与 `AudioControlManagerBasic` 写入 `[3,0,...]` 声学一致（20–8k 差 ≤0.12 dB）。「写 CUSTOMIZE 原值立即测」的追问也已由 s2/s1 门控解释，不再作为阻塞项。
 
 # G0 残留实验
 
