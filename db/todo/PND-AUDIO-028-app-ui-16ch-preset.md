@@ -1,6 +1,6 @@
 ---
 id: PND-AUDIO-028
-title: UI 不暴露 16ch（只读）；撤回 16ch 输入与 SpatialPreset 切换
+title: App UI 暴露 16ch / SpatialPreset：驻车可编辑、行车只读/锁定
 type: pending
 status: todo
 confidence: high
@@ -8,15 +8,17 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, ui, 16ch, spatial]
-source: 2026-12-20 项目所有者裁决；docs/引擎契约_v1.md §3.0/§8.1
+source: 2026-12-20 项目所有者拍板；docs/引擎契约_v1.md §3.0/§8.1/§8.2
 evidence: []
-related: [PND-AUDIO-010, PND-AUDIO-013, CON-AUDIO-029]
+related: [PND-AUDIO-010, PND-AUDIO-013, PND-AUDIO-036, CON-AUDIO-029]
 owner: UI 播放核心线
 ---
 
-# UI 不暴露 16ch（只读）
+# App UI 暴露 16ch / SpatialPreset（驻车可编辑、行车只读/锁定）
 
-- **2026-12-20 裁决**：16ch 仅存在于引擎内部；UI 不暴露 16ch 输入/输出，不提供 `SpatialPreset`/16ch 切换，只保留只读状态或“不可用”说明。
-- 原需求（UI 可选 16ch 输入与 DIRECT/CONCERT/CINEMA/AMBIENT）**撤回**，不再作为验收项。
-- 仍需做：检查设置/实验页，移除或置灰 16ch 入口；顶栏胶囊仍只读 `EngineStatus.route` 的 12ch/2ch 文案；不展示 ch12–15 电平表或矩阵。
-- 验收：UI 无 16ch 输入/输出入口；不会误触发 16ch 建轨或矩阵编辑；12ch/2ch 状态展示不受影响。
+- **2026-12-20 Owner 拍板**：16ch 可以暴露；保留 16ch/SpatialPreset 入口。
+- 默认页显示 **12ch 输出 + 16ch 内部母线摘要**。
+- **驻车可编辑**：12×16 矩阵、AUX 发送/返回、预延时、宽度。
+- **行车只读/锁定**：锁深度编辑，不允许改矩阵/AUX/预延时/宽度；只保留只读状态。
+- 仍不提供 16ch 音频输入/输出、不产出 16ch 包；`SpatialPreset` 映射到 AUX/矩阵预设，不新增输出路径。
+- 验收：驻车可改矩阵/AUX/预延时/宽度并即时生效；行车自动锁定深度编辑；默认页 12ch 输出 + 16ch 摘要正确；无 16ch 建轨/输出。

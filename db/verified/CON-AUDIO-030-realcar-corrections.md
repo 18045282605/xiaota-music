@@ -25,5 +25,5 @@ owner: 项目负责人
 - **默认 surround**：s2 候选；s5 染色最大不建议；s1 需写平并读回；最终待 owner 拍板。
 - **路由**：routeSet 只写偏好，sink 只在 `configure()` 选路；必须 reconfigure/reload；`setMode` 清 `failedThisBoot` 锁；485 未复验。
 - **通话态**：新引擎无真车数据，标待实测；云屿 486/487 只作参考。
-- **16ch 冲突处理**：PND-028 改为 UI 不暴露/只读；O0–O3 旧名做别名，主名 AUX1–4；旧 16ch 包长 59,296/52,704 标历史；`SpatialRenderer` 4 预设映射到 AUX/矩阵，不新增输出路径；`TuningPreset` 公开 API 不动，矩阵/AUX 参数另立 `EngineConfig` JSON。
+- **16ch 冲突处理**：Owner 拍板 16ch 可暴露，PND-028 保留 16ch/SpatialPreset 入口（默认页 12ch + 16ch 摘要，驻车可编辑矩阵/AUX 发送返回/预延时/宽度，行车只读/锁定）；O0–O3 旧名做别名，主名 AUX1–4；旧 16ch 包长 59,296/52,704 标历史；`SpatialRenderer` 4 预设映射到 AUX/矩阵，不新增输出路径；`TuningPreset` 公开 API 不动，矩阵/AUX 参数另立 `EngineConfig` JSON。
 - **留 owner**：顶棚适用范围与等响默认值不擅自定。

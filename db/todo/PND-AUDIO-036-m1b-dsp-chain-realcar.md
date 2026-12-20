@@ -18,7 +18,7 @@ owner: AURORA-06 引擎线
 
 - 目标：把 M1b 从“未开始”推进到实车验收：Android 桥接、`Avtr3daAudioSink`、12 路完整 DSP 链（增益/极性/PEQ/延时/LR24 120 Hz 低音管理/上混开关）、原厂反射封装与自检诊断，接 Media3 ≤8ch PCM 输入。
 - 当前状态：**todo**——`docs/roadmap.md` 记录 M1a 首批完成、M1b 2ch 已落地但 12ch/3DA 未交付；实车 12ch 仅有 66 包/122,298 帧/2.55 s/underruns=0 旁证，随后 −101，无合法包样本/sha；150 包与 12ch 回采未完成。
-- 前置条件 / 阻塞：PND-AUDIO-017 车机独占窗口；PND-AUDIO-014/032 的 pin+restore 与 surround 默认值拍板；PND-AUDIO-033 Media3 接入；PND-AUDIO-028 已改为 UI 不暴露 16ch（不再要求 UI 16ch 输入）。
+- 前置条件 / 阻塞：PND-AUDIO-017 车机独占窗口；PND-AUDIO-014/032 的 pin+restore 与 surround 默认值拍板；PND-AUDIO-033 Media3 接入；PND-AUDIO-028 UI 暴露 16ch/SpatialPreset（驻车可编辑、行车只读/锁定）。
 - 验收标准（`docs/引擎_真车验收清单_v1.md` 8 组硬门槛全部有实车证据）：
   - 150 包启动自检（约 3.13 s，underrun=0/shortWrites=0/selfTest passed）；
   - 12 路逐通道回采（FL FR FC LFE BL BR SL SR TFL TFR TBL TBR）；
