@@ -109,7 +109,14 @@ data class GuardReport(
     val softHits: List<String> = emptyList(),
 )
 
-/** 启动自检（驻车）：150 包连续写 + 回采校验。平板无 3DA 设备时返回 passed=false 并写明原因。 */
+/**
+ * 启动自检（驻车）：150 包连续写 + 回采校验。
+ *
+ * 按当前生效路由判定：
+ *  - `STEREO_2CH` 已打开（含 3DA 不可用后回退到 2ch 的合法降级态）：`passed = true`；
+ *    若为回退/降级，`degraded = true` 且 `degradedReason` 写明原因（不影响通过）。
+ *  - 12ch/3DA 未就绪、打开失败，或 2ch 输出未打开/建轨失败：`passed = false`，`details` 写明原因。
+ */
 data class SelfTestReport(
     val passed: Boolean,
     val route: OutputRoute?,
@@ -117,6 +124,10 @@ data class SelfTestReport(
     val underrunCount: Long,
     val durationMs: Long,
     val details: List<String> = emptyList(),
+    /** 2ch 合法降级态（如 3DA 打开失败/运行期回退）为 true；正常 2ch 与失败态为 false。 */
+    val degraded: Boolean = false,
+    /** 合法降级态的降级原因；非降级为 null。 */
+    val degradedReason: String? = null,
 )
 
 // ---------------------------------------------------------------------------

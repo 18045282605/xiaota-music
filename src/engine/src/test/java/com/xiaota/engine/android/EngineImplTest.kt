@@ -135,6 +135,14 @@ class EngineImplTest {
         assertEquals(OutputRoute.STEREO_2CH, s.route)
         assertEquals("write failed (-101)", s.fallbackReason)
         assertEquals(listOf("route:STEREO_2CH", "resync:42000000"), events)
+
+        // 运行期回退到 2ch 是合法降级态：自检通过，但用 degradedReason 标注原因。
+        val report = engine.selfTest()
+        assertTrue(report.passed)
+        assertEquals(OutputRoute.STEREO_2CH, report.route)
+        assertTrue(report.degraded)
+        assertEquals("write failed (-101)", report.degradedReason)
+        assertTrue(report.details.any { it.contains("write failed (-101)") })
     }
 
     @Test
@@ -148,8 +156,92 @@ class EngineImplTest {
         assertEquals(OutputRoute.STEREO_2CH, engine.status().route)
         engine.fallbackToStereo("x", 1L)
         assertEquals(OutputRoute.STEREO_2CH, engine.status().route)
-        assertFalse(engine.selfTest().passed)
-        assertTrue(engine.selfTest().details.isNotEmpty())
+        val report = engine.selfTest()
+        assertTrue(report.passed)
+        assertTrue(report.degraded)
+        assertEquals("x", report.degradedReason)
+        assertTrue(report.details.isNotEmpty())
+    }
+
+    @Test
+    fun selfTestPassesOnOpenStereoAndFailsBeforeOpen() {
+        val engine = EngineImpl()
+        val before = engine.selfTest()
+        assertFalse(before.passed)
+        assertFalse(before.degraded)
+        assertNull(before.degradedReason)
+        assertTrue(before.details.any { it.contains("not opened") })
+
+        assertTrue(engine.open(OutputRoute.STEREO_2CH))
+        val report = engine.selfTest()
+        assertTrue(report.passed)
+        assertEquals(OutputRoute.STEREO_2CH, report.route)
+        assertFalse(report.degraded)
+        assertNull(report.degradedReason)
+        assertTrue(report.details.any { it.contains("2ch PCM16 output is ready") })
+        assertTrue(report.details.any { it.contains("legal") })
+    }
+
+    @Test
+    fun selfTestFailsWhen3daOpenFails() {
+        val engine = EngineImpl()
+        assertFalse(engine.open(OutputRoute.THREE_DA_12CH))
+        val failedReason = engine.status().fallbackReason!!
+        val report = engine.selfTest()
+        assertFalse(report.passed)
+        assertNull(report.route)
+        assertFalse(report.degraded)
+        assertNull(report.degradedReason)
+        assertTrue(report.details.any { it.contains("3DA") })
+        assertTrue(report.details.any { it.contains(failedReason) })
+    }
+
+    @Test
+    fun threeDaFailureThenStereoOpenKeepsDegradedReasonAndPassesSelfTest() {
+        val engine = EngineImpl()
+        val routes = ArrayList<EngineStatus>()
+        engine.setCallbacks(object : EngineCallbacks {
+            override fun onRouteChanged(status: EngineStatus) {
+                routes.add(status)
+            }
+        })
+
+        assertFalse(engine.open(OutputRoute.THREE_DA_12CH))
+        val failedReason = engine.status().fallbackReason!!
+        assertTrue(engine.open(OutputRoute.STEREO_2CH))
+
+        val s = engine.status()
+        assertTrue(s.opened)
+        assertEquals(OutputRoute.STEREO_2CH, s.route)
+        assertEquals(failedReason, s.fallbackReason)
+        assertTrue(routes.isNotEmpty())
+        assertEquals(OutputRoute.STEREO_2CH, routes.last().route)
+        assertEquals(failedReason, routes.last().fallbackReason)
+
+        val report = engine.selfTest()
+        assertTrue(report.passed)
+        assertEquals(OutputRoute.STEREO_2CH, report.route)
+        assertTrue(report.degraded)
+        assertEquals(failedReason, report.degradedReason)
+        assertTrue(report.details.any { it.contains(failedReason) })
+    }
+
+    @Test
+    fun selfTestFailsWhenStereoOpenFails() {
+        val factory = object : AudioOutputFactory {
+            override fun open(
+                sampleRate: Int,
+                attributes: android.media.AudioAttributes?,
+                sessionId: Int,
+            ): AudioOutput? = null
+        }
+        val engine = EngineImpl(null, factory)
+        assertFalse(engine.open(OutputRoute.STEREO_2CH))
+        val report = engine.selfTest()
+        assertFalse(report.passed)
+        assertNull(report.route)
+        assertFalse(report.degraded)
+        assertTrue(report.details.any { it.contains("2ch AudioTrack open failed") })
     }
 
     @Test

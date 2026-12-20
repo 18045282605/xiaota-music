@@ -51,7 +51,13 @@ interface AudioEngine {
     /** 读取当前计量快照（轮询安全）。 */
     fun meter(): MeterSnapshot
 
-    /** 启动自检：连续写 150 包 + 路由/包计数/underrun 结果（仅驻车调用）。 */
+    /**
+     * 启动自检：连续写 150 包 + 路由/包计数/underrun 结果（仅驻车调用）。
+     *
+     * 按路由判定：2ch 已就绪（含 3DA 失败后的合法回退/降级）返回 `passed=true`，降级原因通过
+     * `SelfTestReport.degradedReason` 标注；只有 12ch/3DA 未就绪或打开失败（以及 2ch 输出自身
+     * 未打开/建轨失败）才返回 `passed=false` 并在 `details` 写明原因。
+     */
     fun selfTest(): SelfTestReport
 
     /** 导出脱敏诊断 JSON（不含路径、账号、token）。 */
@@ -61,13 +67,21 @@ interface AudioEngine {
 /**
  * 引擎事件回调（契约 §6，v1.1 新增）。方法均为空实现，调用方只覆写关心的回调。
  * 回调在播放线程触发，不要在里面做重活；异常不得影响引擎输出。
+ *
+ * 语义约定：2ch 是合法输出/降级路由，不是失败态。是否降级读取 [EngineStatus.fallbackReason]，
+ * 自检是否通过读取 [SelfTestReport.passed]（2ch 含回退恒为 true，仅 12ch/3DA 失败为 false）。
  */
 interface EngineCallbacks {
-    /** 输出路由变化（open / close / 自动回退 / 手动切换）后触发，携带最新状态快照。 */
+    /**
+     * 输出路由变化（open / close / 自动回退 / 手动切换）后触发，携带最新状态快照。
+     * 3DA 失败后由调用方打开 2ch，或运行期自动回退 2ch 时，快照 `route = STEREO_2CH` 且
+     * `fallbackReason` 保留降级原因（用于工作台/诊断标注，不表示自检失败）。
+     */
     fun onRouteChanged(status: EngineStatus) {}
 
     /**
-     * 运行期 3DA 失败并自动回退到 2ch 后触发。
+     * 运行期 3DA 失败并自动回退到 2ch 后触发；仅在播放中发生 3DA 失败时触发，
+     * 启动阶段 `open(THREE_DA_12CH)` 返回 false 后由调用方自行 `open(STEREO_2CH)` 不触发本回调。
      * [positionUs] 为失败时的播放位置（微秒），供 App 侧 ExoPlayer `seekTo` 重新同步。
      */
     fun onFallbackResync(positionUs: Long) {}

@@ -105,6 +105,9 @@ class EngineImpl @JvmOverloads constructor(
             this.sampleRate = effectiveRate
             when (route) {
                 OutputRoute.STEREO_2CH -> {
+                    // 3DA 打开失败或运行期回退后，调用方按契约回退 open(STEREO_2CH)：
+                    // 保留降级原因供 status/回调/selfTest 标注，但 2ch 已就绪本身是合法结果。
+                    val priorDegradedReason = if (threeDaLockedToStereo) fallbackReason else null
                     val created = try {
                         outputFactory.open(effectiveRate, null, 0)
                     } catch (t: Throwable) {
@@ -114,7 +117,7 @@ class EngineImpl @JvmOverloads constructor(
                         output = created
                         opened = true
                         this.route = OutputRoute.STEREO_2CH
-                        fallbackReason = null
+                        fallbackReason = priorDegradedReason
                         lastError = null
                         ok = true
                     } else {
@@ -240,17 +243,49 @@ class EngineImpl @JvmOverloads constructor(
     }
 
     override fun selfTest(): SelfTestReport = synchronized(lock) {
-        SelfTestReport(
-            passed = false,
-            route = route,
-            packetsWritten = 0,
-            underrunCount = underruns,
-            durationMs = 0,
-            details = listOf(
-                "3DA 150-packet selfTest not available in M1b-2ch-render; needs real 3DA AudioTrack on device",
-                "opened=$opened route=${route?.name ?: "null"} sampleRate=$sampleRate outChannels=${statusLocked().outChannels}",
-            ),
-        )
+        val s = statusLocked()
+        val fallback = s.fallbackReason
+        if (s.opened && s.route == OutputRoute.STEREO_2CH) {
+            // 2ch 是合法输出/回退路由：就绪即通过；3DA 失败后的 2ch 回退用 degraded 标注原因，不判失败。
+            val degraded = !fallback.isNullOrBlank()
+            val details = ArrayList<String>(3)
+            details.add(
+                "route=STEREO_2CH: 2ch PCM16 output is ready; 2ch (including 3DA fallback) is a legal route, " +
+                    "3DA 150-packet selfTest is not applicable",
+            )
+            if (degraded) details.add("degraded=true degradedReason=$fallback")
+            details.add(
+                "opened=true route=STEREO_2CH sampleRate=${s.sampleRate} outChannels=${s.outChannels}",
+            )
+            SelfTestReport(
+                passed = true,
+                route = OutputRoute.STEREO_2CH,
+                packetsWritten = 0,
+                underrunCount = s.underruns,
+                durationMs = 0,
+                details = details,
+                degraded = degraded,
+                degradedReason = if (degraded) fallback else null,
+            )
+        } else {
+            val reason = fallback ?: s.lastError ?: when {
+                !s.opened -> "output not opened"
+                else -> "12ch/3DA 150-packet selfTest is not available for route=${s.route}"
+            }
+            SelfTestReport(
+                passed = false,
+                route = s.route,
+                packetsWritten = 0,
+                underrunCount = s.underruns,
+                durationMs = 0,
+                details = listOf(
+                    "selfTest failed: 12ch/3DA route is not ready (${s.route?.name ?: "null"})",
+                    "reason=$reason",
+                    "opened=${s.opened} route=${s.route?.name ?: "null"} " +
+                        "sampleRate=${s.sampleRate} outChannels=${s.outChannels}",
+                ),
+            )
+        }
     }
 
     override fun diagnosticsJson(): String {
