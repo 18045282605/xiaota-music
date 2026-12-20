@@ -11,6 +11,8 @@ import com.aurora06.source.SourceKit
 import com.aurora06.source.Track
 import com.aurora06.source.TrackMatcher
 import com.aurora06.source.userHint
+import com.xiaota.core.player.LrcParser
+import com.xiaota.core.player.TimedLyricLine
 
 /**
  * 音源门面：UI/播放器只依赖这里，不直接碰各音源实现。
@@ -30,6 +32,14 @@ class SourceRepository(context: Context) {
         kit.play(track, quality, allowFallback = true)
 
     suspend fun health(): List<SourceHealth> = kit.health()
+
+    /** 取当前曲目 LRC 并解析成行级歌词；没有歌词或解析失败返回空列表（不抛错）。 */
+    suspend fun lyrics(track: Track): List<TimedLyricLine> {
+        val result = kit.lyrics(track) ?: return emptyList()
+        val main = LrcParser.parse(result.lrc)
+        if (main.isNotEmpty()) return main
+        return LrcParser.parse(result.translation)
+    }
 
     /**
      * 切源保进度用：在其它音源里找同曲（标题/歌手/时长匹配，阈值与跨源兜底一致）。

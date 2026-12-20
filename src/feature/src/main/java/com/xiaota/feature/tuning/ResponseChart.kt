@@ -45,10 +45,10 @@ fun FrequencyResponseChart(
     val maxAbs = remember(values) {
         ceil(values.maxOfOrNull { abs(it) } ?: 0f).coerceAtLeast(3f).coerceAtMost(12f)
     }
-    val peqCount = channel.peq.size
+    val peqCount = channel.eq10ActiveCount + channel.peq.size
     ResponseChart(
         title = "频响示意 · ${channel.name}",
-        caption = "PEQ $peqCount 段 · ±${maxAbs.toInt()} dB · 占位模型",
+        caption = "10 段 EQ $peqCount 段生效 · ±${maxAbs.toInt()} dB · 示意（非实测）",
         values = values,
         yMin = -maxAbs,
         yMax = maxAbs,
@@ -69,7 +69,7 @@ fun PhaseResponseChart(
     }
     ResponseChart(
         title = "相位示意 · ${channel.name}",
-        caption = "延时 ${"%.1f".format(channel.quantizedDelayMs)} ms · 极性 ${if (channel.polarity < 0) "−1" else "+1"} · 占位",
+        caption = "延时 ${"%.1f".format(channel.quantizedDelayMs)} ms · 极性 ${if (channel.polarity < 0) "−1" else "+1"} · 示意",
         values = values,
         yMin = -180f,
         yMax = 180f,

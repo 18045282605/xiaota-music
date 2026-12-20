@@ -66,6 +66,14 @@ import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
 
+/** 播放页「下一预设」：按真实预设列表循环，跳过工作台草稿态。 */
+private fun nextPresetId(engine: EngineUiState): String {
+    val presets = engine.presets
+    if (presets.isEmpty()) return ""
+    val index = presets.indexOfFirst { it.id == engine.activePresetId }
+    return presets[(index + 1).mod(presets.size)].id
+}
+
 /** 一级导航：播放 / 资料库（搜索）/ 音源（管理）/ 调音 / 设置（引擎与诊断）。 */
 enum class AuroraDestination(val label: String, val icon: ImageVector) {
     NowPlaying("播放", AuroraIcons.Play),
@@ -104,6 +112,9 @@ fun AuroraShell() {
     val diagnostics by AppGraph.diagnostics.collectAsState()
     val sourceManage by AppGraph.sourceManage.collectAsState()
     val tuningDraft by AppGraph.tuningDraft.collectAsState()
+    val tuningApplied by AppGraph.tuningApplied.collectAsState()
+    val guardInfo by AppGraph.engine.guardInfo.collectAsState()
+    val engineDiagnostics by AppGraph.engineDiagnostics.collectAsState()
     val measurementImport by AppGraph.measurementImport.collectAsState()
     val inCall by AppGraph.inCall.collectAsState()
     val toast by AppGraph.toast.collectAsState()
@@ -252,10 +263,8 @@ fun AuroraShell() {
                             onSeek = { AppGraph.player.seekTo(it) },
                             onPickQueue = onPickQueue,
                             engine = engineUi,
-                            onToggleSoundEffect = {
-                                AppGraph.engine.setSoundEffectEnabled(!engineUi.soundEffectEnabled)
-                            },
-                            onNextPreset = { AppGraph.engine.selectNextPreset() },
+                            onToggleSoundEffect = AppGraph::toggleSoundEffect,
+                            onNextPreset = { AppGraph.selectTuningPreset(nextPresetId(engineUi)) },
                             onSelectQuality = AppGraph::setQuality,
                             onSwitchSource = AppGraph::switchSource,
                             bookmarked = bookmarks.any { it.key == (playback.track ?: playback.requested)?.key },
@@ -287,9 +296,13 @@ fun AuroraShell() {
                             engine = engineUi,
                             draft = tuningDraft,
                             measurementImport = measurementImport,
-                            onSelectPreset = { AppGraph.engine.selectPreset(it) },
-                            onRunSelfTest = { AppGraph.engine.runSelfTest() },
+                            guardInfo = guardInfo,
+                            draftApplied = tuningApplied == tuningDraft,
+                            onSelectPreset = AppGraph::selectTuningPreset,
+                            onRunSelfTest = AppGraph::runEngineSelfTest,
                             onDraftChange = AppGraph::setTuningDraft,
+                            onApplyDraft = AppGraph::applyTuningDraft,
+                            onResetDraft = AppGraph::resetTuningDraft,
                             onRequestMeasurementFile = { measurementPicker.launch(arrayOf("*/*")) },
                             onDismissMeasurement = AppGraph::dismissMeasurementImport,
                         )
@@ -298,8 +311,10 @@ fun AuroraShell() {
                             health = health,
                             diagnostics = diagnostics,
                             engine = engineUi,
+                            engineDiagnostics = engineDiagnostics,
                             onRefreshHealth = AppGraph::refreshHealth,
                             onRunDiagnostics = AppGraph::runDiagnostics,
+                            onRefreshEngineDiagnostics = AppGraph::refreshEngineDiagnostics,
                         )
                     }
                 }
@@ -464,7 +479,7 @@ private fun AuroraTopBar(
             color = AuroraColors.TextPrimary,
         )
         Spacer(Modifier.weight(1f))
-        // 路由胶囊跟随引擎状态：FakeEngine 恒回退 STEREO_2CH，这里会显示 STEREO FALLBACK
+        // 路由胶囊跟随真实引擎状态：平板无 bus10_3da_out 自动回退时显示 STEREO FALLBACK
         StatusCapsule(
             text = engine.routeLabel,
             tone = if (engine.ready) StatusTone.Active else StatusTone.Warning,

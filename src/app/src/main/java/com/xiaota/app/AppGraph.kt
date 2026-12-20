@@ -15,6 +15,7 @@ import com.xiaota.core.source.SourceImportRequest
 import com.xiaota.core.source.SourceImportResult
 import com.xiaota.core.source.SourceRepository
 import com.xiaota.core.source.StubSourceCredentialImporter
+import com.xiaota.core.tuning.EnginePresets
 import com.xiaota.core.tuning.MeasurementFile
 import com.xiaota.core.tuning.MeasurementParseResult
 import com.xiaota.core.tuning.MeasurementParser
@@ -56,6 +57,13 @@ data class DiagnosticsUiState(
 /** 失败 toast（交互对齐云屿 496：失败 toast 回灌）：全局浮层，3.5 s 自动消失。 */
 data class UiToast(val id: Long, val text: String)
 
+/** 引擎诊断快照：engine.diagnosticsJson() 的原文 + 读取状态（设置页直接展示）。 */
+data class EngineDiagnosticsUiState(
+    val running: Boolean = false,
+    val text: String = "",
+    val error: String? = null,
+)
+
 /**
  * 进程级单例：音源仓库 + 播放器 + 搜索/诊断/音源管理/调音草稿状态。
  * 车机只有一个 Activity、壳不重建，放这里比 ViewModel 更省事。
@@ -74,7 +82,7 @@ object AppGraph {
     lateinit var player: AuroraPlayer
         private set
 
-    /** 引擎门面：正式路径挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 回退 2ch）；FakeEngine 只留给预览。 */
+    /** 引擎门面：只挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 自动回退 2ch）。 */
     lateinit var engine: EngineGateway
         private set
 
@@ -90,8 +98,15 @@ object AppGraph {
     private val _sourceManage = MutableStateFlow(SourceManageUiState())
     val sourceManage: StateFlow<SourceManageUiState> = _sourceManage.asStateFlow()
 
-    private val _tuningDraft = MutableStateFlow(TuningDraft.default())
+    private val _tuningDraft = MutableStateFlow(EnginePresets.flatDraft())
     val tuningDraft: StateFlow<TuningDraft> = _tuningDraft.asStateFlow()
+
+    /** 最近一次成功下发给引擎的草稿（用于「已下发 / 草稿未下发」判断）。 */
+    private val _tuningApplied = MutableStateFlow<TuningDraft?>(null)
+    val tuningApplied: StateFlow<TuningDraft?> = _tuningApplied.asStateFlow()
+
+    private val _engineDiagnostics = MutableStateFlow(EngineDiagnosticsUiState())
+    val engineDiagnostics: StateFlow<EngineDiagnosticsUiState> = _engineDiagnostics.asStateFlow()
 
     private val _measurementImport = MutableStateFlow(MeasurementImportUiState())
     val measurementImport: StateFlow<MeasurementImportUiState> = _measurementImport.asStateFlow()
@@ -115,6 +130,8 @@ object AppGraph {
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
+        _tuningApplied.value = _tuningDraft.value
+        refreshEngineDiagnostics()
 
         // 通话态：3DA 被系统拒绝 → 瞬态回退 2ch（不锁死），挂断后重试 3DA
         val monitor = CallStateMonitor(context.applicationContext)
@@ -363,10 +380,80 @@ object AppGraph {
         refreshHealth()
     }
 
-    // ---------- 调音工作台草稿与测量导入 ----------
+    // ---------- 调音工作台：真实预设 / 草稿下发 / 自检 / 引擎诊断 ----------
 
     fun setTuningDraft(draft: TuningDraft) {
         _tuningDraft.value = draft
+    }
+
+    /** 选预设：立即下发真实引擎，并把预设回填成可编辑草稿。 */
+    fun selectTuningPreset(id: String) {
+        engine.selectPreset(id)
+        engine.presetDraft(id)?.let { draft ->
+            _tuningDraft.value = draft
+            _tuningApplied.value = draft
+        }
+        refreshEngineDiagnostics()
+    }
+
+    /** 工作台「应用到引擎」：草稿 → 12 通道 10 段预设，守卫回缩后下发。 */
+    fun applyTuningDraft() {
+        val draft = _tuningDraft.value
+        val info = engine.applyDraft(draft)
+        _tuningApplied.value = draft
+        showToast(
+            if (info.rawOk) {
+                "已应用：${info.presetName}（守卫通过）"
+            } else {
+                "已应用：${info.presetName}（${info.label}，峰值 ${"%.1f".format(info.appliedReport.maxPeakDb)} dB）"
+            },
+        )
+        refreshEngineDiagnostics()
+    }
+
+    /** 重置草稿为直通（不下发，等用户点「应用到引擎」）。 */
+    fun resetTuningDraft() {
+        _tuningDraft.value = EnginePresets.flatDraft()
+    }
+
+    /** 音效总开关：关 → 直通，开 → 恢复当前预设或工作台草稿；随后刷新 diagnosticsJson。 */
+    fun toggleSoundEffect() {
+        engine.setSoundEffectEnabled(!engine.soundEffectEnabled.value)
+        refreshEngineDiagnostics()
+    }
+
+    /** 启动自检（驻车）：跑真实 selfTest()，并刷新 diagnosticsJson。 */
+    fun runEngineSelfTest() {
+        val report = runCatching { engine.runSelfTest() }.getOrNull()
+        refreshEngineDiagnostics()
+        if (report != null) {
+            showToast(
+                when {
+                    !report.passed -> "自检未通过：${report.details.firstOrNull().orEmpty().take(60)}"
+                    report.degraded -> "自检通过（降级）：${report.degradedReason.orEmpty().take(60)}"
+                    else -> "自检通过（${report.route ?: "-"}，${report.packetsWritten} 包）"
+                },
+            )
+        }
+    }
+
+    /** 读取 engine.diagnosticsJson() 原文；设置页直接展示，失败时保留错误信息。 */
+    fun refreshEngineDiagnostics() {
+        if (!::engine.isInitialized) return
+        scope.launch {
+            _engineDiagnostics.update { it.copy(running = true, error = null) }
+            val result = runCatching {
+                withContext(Dispatchers.Default) { engine.diagnosticsJson() }
+            }
+            result.onSuccess { text ->
+                _engineDiagnostics.value = EngineDiagnosticsUiState(running = false, text = text)
+            }.onFailure { t ->
+                _engineDiagnostics.value = EngineDiagnosticsUiState(
+                    running = false,
+                    error = "读取 diagnosticsJson 失败：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}",
+                )
+            }
+        }
     }
 
     fun importMeasurement(fileName: String, content: String) {

@@ -24,7 +24,10 @@ data class EngineUiState(
     val ready: Boolean get() = status.opened
 
     val activePresetName: String
-        get() = presets.firstOrNull { it.id == activePresetId }?.meta?.name ?: "—"
+        get() = when {
+            activePresetId == "workbench-draft" -> "工作台草稿"
+            else -> presets.firstOrNull { it.id == activePresetId }?.meta?.name ?: "—"
+        }
 
     /** 12ch 输出总线按 3DA 标注；不写 7.1.4（Q003 不是真 7.1.4，避免把输出或音源误标成全景声）。 */
     val routeLabel: String

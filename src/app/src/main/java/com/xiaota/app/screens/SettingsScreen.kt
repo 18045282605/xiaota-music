@@ -2,6 +2,7 @@ package com.xiaota.app.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurora06.source.SourceHealth
 import com.xiaota.app.DiagnosticsUiState
+import com.xiaota.app.EngineDiagnosticsUiState
 import com.xiaota.engine.api.EngineSpec
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.ui.components.StatusCapsule
@@ -36,8 +38,8 @@ import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 
 /**
- * 设置页 = 引擎状态（含 degraded / degradedReason）+ 音源状态 + 逐源诊断。
- * 宽屏下左右分栏，避免音源列表把诊断输出框挤没；某源 Cookie 失效/被风控时这里能看到账号状态与失败原因。
+ * 设置页 = 引擎状态（当前路由 / degraded / degradedReason / diagnosticsJson）+ 音源状态 + 逐源诊断。
+ * 宽屏下左右分栏：左侧音源登录态与诊断入口，右侧直接露出引擎 diagnosticsJson 原文与逐源诊断输出。
  */
 @Composable
 fun SettingsScreen(
@@ -47,6 +49,8 @@ fun SettingsScreen(
     onRefreshHealth: () -> Unit,
     onRunDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
+    engineDiagnostics: EngineDiagnosticsUiState = EngineDiagnosticsUiState(),
+    onRefreshEngineDiagnostics: () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize()) {
         Row(
@@ -125,8 +129,76 @@ fun SettingsScreen(
             }
 
             Column(Modifier.weight(1.35f).fillMaxHeight()) {
+                // ---------- 引擎诊断：当前路由 / 降级原因 / diagnosticsJson 原文 ----------
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "引擎诊断（diagnosticsJson）",
+                        style = AuroraType.caption,
+                        color = AuroraColors.TextTertiary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (engineDiagnostics.running) "读取中…" else "刷新",
+                        style = AuroraType.caption,
+                        color = if (engineDiagnostics.running) AuroraColors.TextDecoration else AuroraColors.Accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !engineDiagnostics.running, onClick = onRefreshEngineDiagnostics)
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                val selfTestReport = engine.selfTest
+                val engineText = buildString {
+                    append("当前路由：").append(engine.routeLabel)
+                    append("（").append(engine.status.route?.name ?: "未打开").append("）")
+                    append(" · 模式 ").append(engine.status.routingMode.name).append('\n')
+                    append("降级原因：").append(engine.degradedReason ?: "无").append('\n')
+                    append("原厂 SDK：").append(
+                        when (engine.status.factorySdkAvailable) {
+                            true -> "可用"
+                            false -> "不可用（平板/无 HMS 车控）"
+                            null -> "未知"
+                        },
+                    ).append(" · 预设：").append(engine.activePresetId.ifEmpty { "—" }).append('\n')
+                    append("自检：").append(
+                        when {
+                            selfTestReport == null -> "未自检"
+                            selfTestReport.passed && selfTestReport.degraded -> "通过（降级）"
+                            selfTestReport.passed -> "通过"
+                            else -> "未通过"
+                        },
+                    ).append(" · 未写满/短写：").append(engine.status.underruns)
+                        .append('/').append(engine.status.shortWrites).append("\n\n")
+                    append(
+                        engineDiagnostics.error
+                            ?: engineDiagnostics.text.ifEmpty {
+                                if (engineDiagnostics.running) "读取中…" else "点右上角「刷新」读取 engine.diagnosticsJson()"
+                            },
+                    )
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(AuroraRadius.input))
+                        .background(AuroraColors.Panel.copy(alpha = 0.50f))
+                        .padding(AuroraSpacing.sm)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = engineText,
+                        style = AuroraType.caption,
+                        color = if (engineDiagnostics.error != null) AuroraColors.Warning else AuroraColors.TextSecondary,
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "诊断输出（逐源搜索 → 取流验证）",
+                    text = "音源诊断输出（逐源搜索 → 取流验证）",
                     style = AuroraType.caption,
                     color = AuroraColors.TextTertiary,
                 )

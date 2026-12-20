@@ -51,6 +51,9 @@ data class PlaybackState(
     val trialSeconds: Int = 0,
     val note: String = "",
     val error: String? = null,
+    /** 当前曲目的真实行级歌词（来自音源套件 LRC；取不到为空列表）。 */
+    val lyrics: List<TimedLyricLine> = emptyList(),
+    val lyricsLoading: Boolean = false,
 )
 
 /**
@@ -76,6 +79,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     private var resolveJob: Job? = null
+    private var lyricsJob: Job? = null
     private var ticker: Job? = null
     private var lastResolution: PlayResolution? = null
     private var inCall: Boolean = false
@@ -184,6 +188,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     fun release() {
         resolveJob?.cancel()
+        lyricsJob?.cancel()
         stopTicker()
         scope.cancel()
         exo.release()
@@ -205,6 +210,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         headerNote: String? = null,
     ) {
         resolveJob?.cancel()
+        lyricsJob?.cancel()
         stopTicker()
         exo.stop()
         val start = startPositionMs.coerceAtLeast(0L)
@@ -223,6 +229,8 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 trialSeconds = 0,
                 note = headerNote.orEmpty(),
                 error = null,
+                lyrics = emptyList(),
+                lyricsLoading = false,
             )
         }
         val quality = _state.value.requestedQuality
@@ -253,11 +261,27 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                             headerNote?.let { append(it).append(" · ") }
                             append(resolution.notes.lastOrNull().orEmpty())
                         }.trim(' ', '·'),
+                        lyrics = emptyList(),
+                        lyricsLoading = true,
                     )
                 }
+                loadLyrics(resolution.track)
             }.onFailure { t ->
                 if (t is CancellationException) return@onFailure
                 _state.update { it.copy(resolving = false, error = repository.hint(t)) }
+            }
+        }
+    }
+
+    /** 真实歌词：三源套件的 lyrics(track) → LRC 行级解析；失败/无歌词静默置空。 */
+    private fun loadLyrics(track: Track) {
+        lyricsJob?.cancel()
+        lyricsJob = scope.launch {
+            val lines = runCatching {
+                withContext(Dispatchers.IO) { repository.lyrics(track) }
+            }.getOrDefault(emptyList())
+            if (_state.value.track?.key == track.key) {
+                _state.update { it.copy(lyrics = lines, lyricsLoading = false) }
             }
         }
     }
