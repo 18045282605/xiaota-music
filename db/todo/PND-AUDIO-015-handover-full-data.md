@@ -23,5 +23,5 @@ owner: 云屿调音/测量线
 - 2026-12-20 12:42 更新：完整 31 频带 `ch12_baseline.csv`（sha256 d08e0625…7869）、`results.json`（sha256 f1e1dd60…545b）、`analyze_multi.py`（bdb474a6…679b）、`measure_all.py`（da28c188…4852）已从 DESKTOP-HMMEEES 上传并下载到 vm 的 `/home/user/Doubao/chats/38461143341889794/measurements/from_cloudisle/`（文件名 `ch12_baseline_full.csv`、`ch12_results_full.json`、`channel_delays.csv`、`channel_frequency_response.csv`、`analyze_multi.py`、`measure_all.py`）。其中：
   - `channel_delays.csv`（1066 B，sha256 `86f9414c0ab9b0ace3197ab995f3ad32c141ac7c6a2c527e10a0cc0a9310e677`）12 路 tau / delta / delay_ms（provisional，LFE=0、非 LFE 最大值归一）/ delay_samples_48k / drift / rms；
   - `channel_frequency_response.csv`（40603 B，sha256 `4a5f00620c5a2b3f8110c3b5b422e9ae5b0e3b65b3699f3b64b1fc57ecaf7dbf`）12 路 × 31 频带（20–20k Hz）相对 1/3-oct 响应，372 数据行。
-- 仍未交：短音定位人工记录（PND-AUDIO-004）、原始 WAV 大目录（约 181.7 MB，wm 侧只有两个 raw WAV；桌面机保留）。
+- 仍未交：短音定位人工记录（PND-AUDIO-004）、原始 WAV 大目录（约 181.7 MB，wm 侧只有两个 raw WAV；桌面机保留）、12-19 `avtr_measure` 完整原始目录（含 full2/scan 日志与脚本）未整体进仓库。
 - 当前状态：**todo**——数据主件已跨环境同步，剩原始 WAV 归档与短音记录。

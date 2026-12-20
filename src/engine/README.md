@@ -1,6 +1,6 @@
 # :engine 声学引擎
 
-对外契约见 `docs/引擎契约_v1.md`（当前 v1.2，`API_VERSION = 3`）；分工与修订见 `docs/裁决_20261220.md`。
+对外契约见 `docs/引擎契约_v1.md`（当前 v1.3，`API_VERSION = 3`；v1.2 增补公开预设字段，v1.3 为 16ch 内部母线与实车结论文档增补）；分工与修订见 `docs/裁决_20261220.md`。
 
 - 包名：`com.xiaota.engine`（Android library，minSdk 26 / compileSdk 35）
 - `api/`：公开契约（`EngineSpec` / `AudioEngine` / `EngineCallbacks` / `TuningPreset` / `EngineStatus` / `MeterSnapshot` / `GuardReport` / `SelfTestReport`）
