@@ -146,8 +146,8 @@ object CarMetrics {
     /** 左侧窄导航栏宽度。 */
     val navRailWidth: Dp = 88.dp
 
-    /** 导航项热区（≥48 dp，远高于 115 px 推荐值）。 */
-    val navRailItemSize: Dp = 64.dp
+    /** 导航项热区（≥48 dp，远高于 115 px 推荐值）；5 项导航时仍可完整落在安全区内。 */
+    val navRailItemSize: Dp = 56.dp
 
     /** 页面标题条高度。 */
     val topBarHeight: Dp = 56.dp
