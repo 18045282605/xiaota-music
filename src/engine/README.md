@@ -4,10 +4,10 @@
 
 - 包名：`com.xiaota.engine`（Android library，minSdk 26 / compileSdk 35）
 - `api/`：公开契约（`EngineSpec` / `AudioEngine` / `EngineCallbacks` / `TuningPreset` / `EngineStatus` / `MeterSnapshot` / `GuardReport` / `SelfTestReport`）
-- `core/`：纯 JVM 可测的 DSP 与协议（`ThreeDaProtocol` / `ThreeDaPacketizer` / `Biquad` / `Lr24Crossover` / `ChannelProcessor` / `LoudnessMeter` / `CurveGuard` / `CompensationWeights` / `PresetGuard` / `PcmInputProcessor` / `StereoRenderPipeline`）
-- `android/`：`EngineImpl`（2ch 真实输出）、`AudioOutput`（AudioTrack PCM16 直出）、`EngineAudioSink` + `EngineRenderersFactory`（Media3 2ch 接入）；3DA 12ch sink / 原厂 pin/restore 待后续
-- `factory/`（待建，3DA 12ch 阶段）：原厂 `com.huawei.hmsauto.audiocontrol` 反射与快照恢复
-- `diagnostics/`（待建，3DA 12ch 阶段）：selfTest / 诊断 JSON（2ch 自检已由 `EngineImpl.selfTest()` 提供）
+- `core/`：纯 JVM 可测的 DSP 与协议（`ThreeDaProtocol` / `ThreeDaPacketizer` / `Biquad` / `Lr24Crossover` / `ChannelProcessor` / `LoudnessMeter` / `CurveGuard` / `CompensationWeights` / `PresetGuard` / `PcmInputProcessor` / `StereoRenderPipeline` / `ThreeDaRenderPipeline`）
+- `android/`：`EngineImpl`（2ch / 12ch 3DA 真实输出）、`AudioOutput` / `ThreeDaOutput`（AudioTrack PCM16 2ch 与 3DA 12ch 直出）、`EngineAudioSink` / `Avtr3daAudioSink` / `RoutingAudioSink` + `EngineRenderersFactory`（Media3 2ch ↔ 3DA 路由接入）；原厂 pin/restore 不在本线
+- `factory/`（待建，原厂集成线）：原厂 `com.huawei.hmsauto.audiocontrol` 反射与快照恢复；原厂不会自动恢复，需要 dirty journal 启动恢复
+- `diagnostics/`（待建）：独立 selfTest / 诊断 JSON（当前最小诊断在 `EngineImpl`）
 
 ## 已完成（M1a + 契约 v1.1）
 
@@ -45,6 +45,17 @@ player.play()
 
 `EngineAudioSink` 支持 PCM16/float/24bit/32bit、1–8 通道、任意采样率（内部重采样到 48 kHz），输出固定 2ch PCM16 AudioTrack；`EngineImpl.setMasterVolume` / `EngineAudioSink.setVolume` 只做末级数字衰减（130 ms raised-cosine），不调用 `AudioTrack.setVolume`（仅建轨时置 1.0f）。
 
+## 已完成（M1c-12ch-sink，2026-12-20）
+
+| 能力 | 文件 | 单测 |
+|---|---|---|
+| 3DA 12ch 真实输出：按 `AudioDeviceInfo.address` 含 `bus10_3da_out` 选设备（不写死 dev id）；ENC=1001 / 48000 / mask `0x000B58FC` / 12ch，buffer 6 包（266,832 B）；`AudioTrack.volume` 恒 1.0f；建轨日志记录 request/actual mask 与路由设备（HAL 实际 `0x0002d63f` 为 12 bit，不改协议） | `android/ThreeDaOutput.kt`、`android/AudioOutput.kt` | `ThreeDaDeviceSelectorTest`、`EngineImpl3daTest` |
+| 12ch 渲染流水线：输入 PCM → 48 kHz 立体声 → FL/FR `ChannelProcessor` → 10 ms 预设淡变 + 130 ms 主音量数字衰减 → `LoudnessMeter` → 12ch double（其余 10 通道暂置 0，待 12 路 DSP/上混） | `core/ThreeDaRenderPipeline.kt` | `ThreeDaCoreTest` |
+| 打包参数可配置：`metaFrames`（N，默认 826）/`payloadFrames`（默认 1024）/`channels`（默认 12）/`dither`/`seed`，默认输出逐位保持 44,472 B 金标准 | `core/ThreeDaProtocol.kt`、`core/ThreeDaPacketizer.kt` | `ThreeDaCoreTest`、`ThreeDaPacketizerTest` |
+| `Avtr3daAudioSink`：Media3 12ch `AudioSink`，`ThreeDaPacketizer` 组包 + 非阻塞写 + 反压续写不重跑 DSP；看门狗仅 `playing` 计时，>6 s 抛 `WriteException(-101)`，`play()/pause()` 清零 | `android/Avtr3daAudioSink.kt` | `Avtr3daAudioSinkTest` |
+| `RoutingAudioSink` + `EngineRenderersFactory`：AUTO 优先 3DA，设备缺失/建轨失败回退 2ch 并锁本次进程；`routeSet` 只写偏好，sink 仅在 `configure` 选路（需 reconfigure/reload）；显式 `setRoutingMode(THREE_DA/STEREO_2CH)` 清 `failedThisBoot`；运行期写失败/看门狗自动切 2ch，依次触发 `onRouteChanged`、`onFallbackResync(positionUs)` | `android/RoutingAudioSink.kt`、`android/EngineRenderersFactory.kt` | `RoutingAudioSinkTest` |
+| `EngineImpl.open(THREE_DA_12CH)` 真实路径：`submitPcm` 经 12ch 流水线 + 打包器写 44,472 B 包；打开失败仍返回 false 并锁本次进程 2ch；`applyPreset` 守卫逻辑不变；运行期写失败锁 2ch、重建 2ch 输出并回调；3DA `selfTest` 写 150 包静音并统计 underrun/短写 | `android/EngineImpl.kt` | `EngineImpl3daTest`、`EngineImplTest` |
+
 ## 构建 / 单测
 
 ```bash
@@ -58,8 +69,10 @@ gradle :engine:testDebugUnitTest --no-daemon
 云屿 484（已验证真车）只读参考：`/home/user/Doubao/chats/38458940871997186/cloudisle/app/src/main/java/com/cloudisle/music/audio/`
 （M1b 迁入 `CockpitDspEngine` / `Avtr3daAudioSink` / `AudioRouteController` / `AvtrDspSink` / `OriginalSound`）。
 
-## 尚未覆盖（M1b-2ch-render 边界）
+## 尚未覆盖（M1c-12ch-sink 边界）
 
-- 12ch / 3DA16 真车直出、`Avtr3daAudioSink` / `RoutingAudioSink` 自动切换与运行期看门狗回退、原厂 `pin/restore`（`open(THREE_DA_12CH)` 仍明确失败）。
-- 2ch 路径未接主 limiter / 分频 / 上混 / 随速补偿；仅保留限幅钳位与 TPDF dither。
-- 无真机/模拟器：AudioTrack 真实出声、ExoPlayer 真实解码本地文件、切歌/seek/通话态/长稳未实机验证（JVM 单测用 Fake/Virtual 输出与本地 WAV PCM 验证链路；APK 可构建）。
+- 12 路 DSP 完整链 / 上混 / 分频 / 主 limiter / 随速补偿未接入 12ch 路径：当前仅 FL/FR 有声，其余 10 通道置 0。
+- 真车未验证：150 包/12ch 回采未做过（仅有云屿 484 的 66 包/122,298 帧/2.55 s、underruns=0、-101 旁证）；无合法包样本与 sha；12ch 采集通路未验证；`bus10_3da_out` 实车选路与 AudioTrack 建轨/出声未实机验证。
+- 通话态（`MODE_IN_CALL`）无真车数据：本增量未做通话瞬态回退/日志采集，不下可靠性结论。
+- 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。
+- 无真机/模拟器：切歌/seek/长稳、ExoPlayer 真实解码本地文件走 3DA 路由未实机验证（JVM 单测用 Fake 输出验证组包/反压/看门狗/回退）。

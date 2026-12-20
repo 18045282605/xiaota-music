@@ -54,24 +54,59 @@ object ThreeDaProtocol {
         "FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR", "TFL", "TFR", "TBL", "TBR",
     )
 
+    /** 包头字节数（frame0/1 + N 帧 metadata + frame(N+2) 帧数），默认 19,896 B。 */
+    fun headerBytes(metaFrames: Int = META_FRAMES): Int = (META_FRAME_INDEX + 1 + metaFrames) * FRAME_BYTES
+
+    /** 单包总字节数：默认 (3 + 826 + 1024) * 24 = 44,472 B。 */
+    fun packetBytes(
+        metaFrames: Int = META_FRAMES,
+        payloadFrames: Int = PAYLOAD_FRAMES,
+        channels: Int = CHANNELS,
+    ): Int {
+        require(metaFrames >= 0) { "metaFrames must be >= 0" }
+        require(payloadFrames > 0) { "payloadFrames must be > 0" }
+        require(channels > 0) { "channels must be > 0" }
+        return headerBytes(metaFrames) + payloadFrames * channels * 2
+    }
+
+    /** metadata 字节数 = N * 24，默认 19,824 B。 */
+    fun metaBytes(metaFrames: Int = META_FRAMES): Int = metaFrames * FRAME_BYTES
+
+    /** payload 起始偏移 = 包头字节数，默认 19,896。 */
+    fun payloadOffset(metaFrames: Int = META_FRAMES): Int = headerBytes(metaFrames)
+
     /**
-     * 生成 19,896 B 的包头模板（frame0/1、826 帧 metadata、frame828 帧数）。
+     * 生成默认 19,896 B 的包头模板（frame0/1、826 帧 metadata、frame828 帧数）。
      * 打包时每个包先 copy 这段，再在 PAYLOAD_OFFSET 后写 1024 帧 PCM16。
+     *
+     * N（[metaFrames]）、payload 帧数（[payloadFrames]）与 [channels] 可配置，默认保持真车验证口径
+     * （N=826 / 1024 / 12）；N 较小时只写落在 metadata 范围内的必填字段，不越界。
      */
-    fun buildHeaderTemplate(): ByteArray {
-        val out = ByteArray(HEADER_BYTES)
+    fun buildHeaderTemplate(
+        metaFrames: Int = META_FRAMES,
+        payloadFrames: Int = PAYLOAD_FRAMES,
+        channels: Int = CHANNELS,
+    ): ByteArray {
+        require(metaFrames >= 0) { "metaFrames must be >= 0" }
+        require(payloadFrames > 0) { "payloadFrames must be > 0" }
+        require(channels > 0) { "channels must be > 0" }
+        val metaBytes = metaFrames * FRAME_BYTES
+        val out = ByteArray(headerBytes(metaFrames))
         val b = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(0, MAGIC)
-        b.putInt(META_SIZE_OFFSET, META_BYTES)
+        b.putInt(META_SIZE_OFFSET, metaBytes)
         val m = META_FRAME_INDEX * FRAME_BYTES
-        b.putShort(m + META_OFF_HAS_STATIC, 0)
-        b.putShort(m + META_OFF_HAS_DYNAMIC, 0)
-        b.putShort(m + META_OFF_NUM_PACKS, 1)
-        b.putShort(m + META_OFF_PACK0_MATCH0, 1)
-        b.putShort(m + META_OFF_PACK0_MATCH1, 0x3f)
-        b.putShort(m + META_OFF_TOTAL_CHANS, CHANNELS.toShort())
-        b.putShort(m + META_OFF_OUT_OBJ_NUM, 0) // bed 直通
-        b.putInt(PAYLOAD_COUNT_OFFSET, PAYLOAD_FRAMES)
+        fun putMetaShort(offset: Int, value: Int) {
+            if (offset >= 0 && offset + 2 <= metaBytes) b.putShort(m + offset, value.toShort())
+        }
+        putMetaShort(META_OFF_HAS_STATIC, 0)
+        putMetaShort(META_OFF_HAS_DYNAMIC, 0)
+        putMetaShort(META_OFF_NUM_PACKS, 1)
+        putMetaShort(META_OFF_PACK0_MATCH0, 1)
+        putMetaShort(META_OFF_PACK0_MATCH1, 0x3f)
+        putMetaShort(META_OFF_TOTAL_CHANS, channels)
+        putMetaShort(META_OFF_OUT_OBJ_NUM, 0) // bed 直通
+        b.putInt((META_FRAME_INDEX + metaFrames) * FRAME_BYTES, payloadFrames)
         return out
     }
 }

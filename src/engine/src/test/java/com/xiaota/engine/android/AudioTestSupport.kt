@@ -12,6 +12,10 @@ import kotlin.math.sqrt
 internal class FakeAudioOutput(
     override val sampleRate: Int = 48000,
     var maxWritePerCall: Int = Int.MAX_VALUE,
+    var failWriteCode: Int? = null,
+    override val bufferSizeBytes: Int = 16384,
+    override val underrunCount: Int = 0,
+    override val deviceAddress: String? = null,
 ) : AudioOutput {
     val written = ByteArrayOutputStream()
     var playCalls = 0
@@ -20,9 +24,6 @@ internal class FakeAudioOutput(
     var releaseCalls = 0
     private var playing = false
     private var frozenHeadFrames = 0
-
-    override val bufferSizeBytes: Int = 16384
-    override val underrunCount: Int = 0
 
     override val playbackHeadPosition: Int
         get() = if (playing) (written.size() / 4) else frozenHeadFrames
@@ -58,6 +59,7 @@ internal class FakeAudioOutput(
     }
 
     override fun writeNonBlocking(buffer: ByteBuffer, size: Int): Int {
+        failWriteCode?.let { return it }
         val n = minOf(size, buffer.remaining(), maxWritePerCall)
         if (n <= 0) return 0
         val tmp = ByteArray(n)
@@ -71,16 +73,31 @@ internal class FakeAudioOutput(
     fun bytes(): ByteArray = written.toByteArray()
 }
 
-internal class FakeAudioOutputFactory(private val output: AudioOutput? = FakeAudioOutput()) : AudioOutputFactory {
+internal class FakeAudioOutputFactory(
+    private val output: AudioOutput? = FakeAudioOutput(),
+    private val threeDaOutput: AudioOutput? = null,
+) : AudioOutputFactory {
     var openCalls = 0
     var openedSampleRate = -1
     var lastAttributes: android.media.AudioAttributes? = null
+    var openThreeDaCalls = 0
+    var openedThreeDaSampleRate = -1
 
     override fun open(sampleRate: Int, attributes: android.media.AudioAttributes?, sessionId: Int): AudioOutput? {
         openCalls++
         openedSampleRate = sampleRate
         lastAttributes = attributes
         return output
+    }
+
+    override fun openThreeDa(
+        sampleRate: Int,
+        attributes: android.media.AudioAttributes?,
+        sessionId: Int,
+    ): AudioOutput? {
+        openThreeDaCalls++
+        openedThreeDaSampleRate = sampleRate
+        return threeDaOutput
     }
 }
 
