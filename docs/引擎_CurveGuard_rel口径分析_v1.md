@@ -2,7 +2,7 @@
 
 - 日期：2026-12-20
 - 提出：音频引擎线（响应求解器对齐待办第 3 条）
-- 状态：**分析结论，待项目负责人决策；本次不改 `CurveGuard` 行为、不升版本**
+- 状态：**项目负责人已批准（2026-12-20）；按本分析建议实施，仍属 v1.2、`API_VERSION` 保持 3**
 - 规格依据：`docs/AURORA-06_总体方案_v1.0.md` §3.5（L202）、`knowledge/03-cockpit-audio-and-dsp.md` §2.7（L83）
 
 ## 1. 现状差异
@@ -22,7 +22,16 @@
 4. **保护点窗口未显式实现**：当前只对 80–170 Hz 整体取峰，未按 90.3/118.3/149.1 Hz 的 ±0.35 oct 保护点归属正增益；对保护点外的正增益/整体模态峰可能误伤，也无法区分是哪一段造成模态峰。
 5. **不影响的部分**：基线 ≤6.5 dB 时 `rel` 上限仍为 7.0 dB，与当前绝对口径一致，现有平直基线单测（`CurveGuardTest`、`PresetGuardTest`）结果不变；`cap_curve`、`cap_side`、主 limiter 不受影响。
 
-## 3. 建议改法（待拍板后实施）
+## 2.2 落地结果（2026-12-20，已批准实施）
+
+- `CurveGuard.report/enforce` 已增加可选 `baselineModalDb: Double? = null`；`modalCapDb = max(caps.capModalDb, baseline + 0.5)`，未传/非有限基线时保持绝对 `caps.capModalDb`（默认 7.0 dB）。
+- `cap_modal` 回缩只在 90.3 / 118.3 / 149.1 Hz ±0.35 oct 窗口内削正增益（`CurveGuard.isInModalProtectionWindow`）；保护窗外正增益、保护窗内负增益不动；`cap_curve` 8.0 dB、`cap_side` 2.5/1.2 dB 与主 limiter 未改。
+- `PresetGuard.enforce(preset, baselineModalDb = null)` 透传同一基线；`cap_modal` 单独违规时只回缩保护窗内正增益。
+- 求解器与运行期统一走同一 `modalCapDb` 口径与基线参数：传入同一改前基线时判定/回缩一致，未传时双方都按绝对 7.0 默认，“求解通过、上车被砍”的双口径差异消失。
+- 新增单测：`CurveGuardTest`（基线相对上限、默认绝对 7.0、enforce 基线、保护窗回缩边界）与 `PresetGuardTest`（基线透传、模态保护窗回缩）；全套 **124 项全过**。
+- 遗留：`baselineModalDb` 的具体来源（上一版已应用预设/车舱基线/求解器下发）由调用方传入，当前不新造预设字段。
+
+## 3. 建议改法（已按此实施，保留原文备查）
 
 1. **显式引入基线/改前模态峰**：给 `CurveGuard.report` / `enforce` 增加可选参数（如 `baselineModalDb: Double? = null` 或 `GuardCfg` 增加 `modalRelMarginDb = 0.5` + 调用侧传入 `preChangeModalDb`）；计算
    `effectiveModalCapDb = if (baselineModalDb == null) caps.capModalDb else max(caps.capModalDb, baselineModalDb + 0.5)`。
