@@ -465,6 +465,11 @@ def gen_t1(out: Path, mf: Manifest) -> None:
             "dither_off": "expected_12ch_dither_off.pkt",
             "dither_on": "expected_12ch_dither_on_seed5EED1234.pkt",
         },
+        "realcar_reference": {
+            "available": False,
+            "note": "实车仅有 66 包/122,298 帧/2.55 s/underruns=0 随后 -101 的旁证，无合法包样本/sha；"
+                    "本项只能用仓库 12ch 参考路径（ThreeDaPacketizer@ee007cb），不得声称已与实车逐字节对齐",
+        },
         "criteria": {"packet_bytes": PACKET_BYTES, "byte_diff": 0, "max_abs_lsb_diff": 0},
     })
     for rel in [
@@ -622,6 +627,10 @@ def gen_t4(out: Path, mf: Manifest) -> None:
         "fs": FS,
         "analytical_tolerance_db": 1e-4,
         "time_domain_tolerance_db": 0.1,
+        "realcar_oem_eq_judgment_hz": [20, 8000],
+        "oem_eq_scope_note": "以上频点为离线引擎 DSP 参考；原厂 EQ 实车判定限 20–8000 Hz（>10 kHz 不可信），"
+                             "且仅 s1 下用户 EQ 生效（旧 seteq 与 Basic seteqbasic 等效）；s2/3/5/7 写入被屏蔽；"
+                             "Advanced/b8 无数据，不纳入判定",
         "cases": peq_expected,
     })
 
@@ -835,12 +844,36 @@ def gen_t7(out: Path, mf: Manifest) -> None:
         "sweetSpot": 0,
         "ssAdaptive": 1,
         "mediaFeature": 1,
+        "interrupted_observed_state": {
+            "note": "实车实测：原厂不会自动恢复；中断后 EQ 全 0、surround=3（本地 AI 2026-12-20 结论）",
+            "surround": 3,
+            "eqBands": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        },
     }
     write_json(d / "oem_snapshot_fixture.json", snapshot)
+    surround_policy = {
+        "note": "默认 surround 策略（本地 AI 实车结论，2026-12-20）：s2 候选、s5 不建议、s1 需写平校验",
+        "default_candidate": 2,
+        "not_recommended": [5],
+        "requires_flat_eq_write_and_readback": [1],
+        "eq_activation": {
+            "s1": "用户 9 段 EQ 生效；旧 seteq 与 Basic seteqbasic 等效；pin 时必须写平 9 段并逐段读回校验",
+            "s2": "用户 EQ 写入被屏蔽（默认候选；仍写平并读回作冗余保险）",
+            "s3": "用户 EQ 写入被屏蔽",
+            "s5": "用户 EQ 写入被屏蔽；不建议作为默认值",
+            "s7": "用户 EQ 写入被屏蔽",
+        },
+        "eq_scope": {
+            "judgment_hz": [20, 8000],
+            "note": ">10 kHz 不可信；Advanced/b8 无数据，不纳入判定",
+        },
+    }
+    write_json(d / "surround_policy.json", surround_policy)
     cases = {
         "test": "T7",
         "section": "§5-7",
-        "note": "状态机用 fake OEM SDK + fake AudioOutput + 可控时钟验证；pin/读回/强杀恢复/路由切换真车项见 T7-realcar",
+        "note": "状态机用 fake OEM SDK + fake AudioOutput + 可控时钟验证；原厂不会自动恢复（实测中断后 EQ 全 0、surround=3）；"
+                "pin/读回/强杀恢复/路由切换/通话态真车项见 T7-realcar / T7-call",
         "cases": [
             {
                 "id": "T7-1-pin-success",
@@ -848,8 +881,22 @@ def gen_t7(out: Path, mf: Manifest) -> None:
                 "criteria": [
                     "pin 前保存完整初始快照",
                     "9 段 EQ 写平（全 0）并逐段读回一致",
-                    "surround 写入值并读回一致（写入值来自配置，不猜物理映射）",
+                    "surround 按策略写入并读回一致：默认候选 s2；s5 不建议；若选 s1 必须写平 9 段并读回校验",
                     "status 标记 pin 成功；未产生失败/回退",
+                ],
+            },
+            {
+                "id": "T7-1b-dirty-journal-startup-recovery",
+                "steps": [
+                    "构造脏 journal：上次会话未正常结束，持久化记录保留初始快照，fake SDK 处于中断后状态（EQ 全 0、surround=3）",
+                    "模拟下次启动：新建引擎实例读取 dirty journal",
+                    "检查恢复顺序与最终状态",
+                ],
+                "criteria": [
+                    "启动检测到 dirty journal（原厂不会自动恢复，不能依赖原厂回滚）",
+                    "在重新 pin 之前，先用 journal 中的初始快照恢复原厂状态（EQ/surround 等逐字段一致）",
+                    "恢复完成后才允许执行新的 pin；调用序列含恢复证据",
+                    "若 journal 损坏/缺失，必须安全失败并记录错误，不得静默覆盖原厂状态",
                 ],
             },
             {
@@ -873,9 +920,9 @@ def gen_t7(out: Path, mf: Manifest) -> None:
             },
             {
                 "id": "T7-4-force-kill-next-launch-recover",
-                "steps": ["pin 成功（留下未清理会话/日志）", "模拟强杀：不调用 close 直接丢弃实例/终止进程", "同一持久化 fake SDK 状态上新建引擎实例（模拟下次启动）", "检查恢复再 pin"],
+                "steps": ["pin 成功（留下未清理会话/日志）", "模拟强杀：不调用 close 直接丢弃实例/终止进程（持久化状态保留，OEM 不会自动恢复）", "同一持久化 fake SDK 状态上新建引擎实例（模拟下次启动）", "检查恢复再 pin"],
                 "criteria": [
-                    "下次启动检测到未完成会话/脏标记",
+                    "下次启动检测到未完成会话/脏 journal（原厂不会自动恢复）",
                     "先恢复初始快照，再执行新 pin",
                     "恢复后最终状态与初始快照一致；调用序列包含恢复证据",
                     "若实现依赖看门狗，额外验证看门狗在超时后恢复（真车）",
@@ -893,33 +940,45 @@ def gen_t7(out: Path, mf: Manifest) -> None:
             },
             {
                 "id": "T7-6-route-switch-reconfigure",
-                "steps": ["播放中切换路由（如 3DA→2ch→3DA 或 routingMode 变更）", "检查 reconfigure 调用序列与状态"],
+                "steps": ["播放中先只调用 routeSet 写偏好（验证不即时生效）", "再触发 reconfigure/reload 切路由（如 3DA→2ch→3DA 或 routingMode 变更）", "检查 reconfigure 调用序列与状态"],
                 "criteria": [
-                    "触发 reconfigure：旧 sink/track 停止并释放，再按新路由重新打开并播放",
+                    "routeSet 仅写偏好：不触发实际输出切换时不得声称切路由成功（若实现未接 reconfigure 则 FAIL）",
+                    "触发 reconfigure/reload：旧 sink/track 停止并释放，再按新路由重新打开并播放",
                     "status().route 与当前实际输出一致",
                     "调用序列无重叠双写；无异常/崩溃；切换无爆音（click 指标）",
                 ],
             },
         ],
-        "fixtures": {"oem_snapshot": "oem_snapshot_fixture.json"},
+        "fixtures": {"oem_snapshot": "oem_snapshot_fixture.json", "surround_policy": "surround_policy.json"},
         "realcar_extra": {
             "id": "T7-realcar",
             "device": "R3258H241597 Android 12 API 31",
             "criteria": [
-                "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致",
-                "强杀后重启/下次启动恢复原厂状态",
-                "失焦暂停与恢复不自动续播",
-                "切路由实际重建 3DA/2ch 输出并出声正常",
+                "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致；原厂不会自动恢复，依赖引擎 journal/恢复",
+                "dirty journal 启动恢复、正常 stop 恢复、强杀后下次启动恢复均通过",
+                "默认 surround 遵守策略：s2 候选、s5 不建议、s1 必须写平 9 段并读回校验",
+                "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；仅 s1 下用户 EQ 生效；s2/3/5/7 写入被屏蔽；"
+                "旧 seteq 与 Basic seteqbasic 等效；Advanced/b8 无数据不纳入判定",
+                "失焦暂停与恢复不自动续播；切路由必须 reconfigure/reload 实际重建 3DA/2ch 输出并出声正常",
+            ],
+        },
+        "call_state": {
+            "id": "T7-call",
+            "status": "BLOCKED",
+            "note": "通话态无真车数据，待实测；不得用平板/推断结果判 PASS",
+            "criteria": [
+                "通话中按既定瞬态回退策略处理且不锁死 failedThisBoot",
+                "挂断后能重新加载当前曲并恢复 3DA",
             ],
         },
     }
     write_json(d / "lifecycle_cases.json", cases)
-    for rel in ["T7/oem_snapshot_fixture.json", "T7/lifecycle_cases.json"]:
+    for rel in ["T7/oem_snapshot_fixture.json", "T7/surround_policy.json", "T7/lifecycle_cases.json"]:
         mf.add_file(rel)
     mf.add_vector({
         "id": "V-T7-lifecycle", "test": "T7",
-        "files": ["T7/oem_snapshot_fixture.json", "T7/lifecycle_cases.json"],
-        "criteria": "见 lifecycle_cases.json；真车项单独标记 T7-realcar",
+        "files": ["T7/oem_snapshot_fixture.json", "T7/surround_policy.json", "T7/lifecycle_cases.json"],
+        "criteria": "7 个 fake 状态机用例（含 dirty journal 启动恢复）全 PASS；T7-realcar/T7-call 单独标记；原厂不会自动恢复",
     })
 
 
@@ -997,6 +1056,8 @@ def gen_t9(out: Path, mf: Manifest) -> None:
             "mono_low": "input_mono_low_4096f.f32",
             "hot": "input_aux_hot_2048f.f32",
         },
+        "acoustic_judgment_range_hz": [20, 8000],
+        "acoustic_scope_note": "实车声学判定限 20–8000 Hz（>10 kHz 不可信）；离线合成信号可按全频分析但结论需标注频段",
         "criteria": {
             "wet_dry_db_min": -25.0,
             "wet_dry_db_max": -15.0,
@@ -1051,6 +1112,8 @@ def gen_t10(out: Path, mf: Manifest) -> None:
             {"from": "B_peq", "to": "B_ambience_on", "at_block": 400, "measure_transition_ms": True},
             {"from": "B_ambience_on", "to": "A_flat", "at_block": 700, "measure_transition_ms": True},
         ],
+        "acoustic_judgment_range_hz": [20, 8000],
+        "acoustic_scope_note": "实车声学 A/B 判定限 20–8000 Hz（>10 kHz 不可信）；LUFS 仍按 BS.1770-4 全频计量",
         "criteria": {
             "transition_ms_min": 150.0,
             "transition_ms_max": 300.0,
@@ -1185,6 +1248,46 @@ def gen_t12(out: Path, mf: Manifest) -> None:
     })
 
 
+def gen_cap(out: Path, mf: Manifest) -> None:
+    d = out / "CAP"
+    gaps = {
+        "test": "CAP",
+        "section": "§5-1 / 实车采集缺口",
+        "note": "本地 AI 实车结论（2026-12-20）：以下两项无合法证据，当前标 BLOCKED，不得以旁证判 PASS",
+        "items": [
+            {
+                "id": "CAP-150",
+                "title": "150 包启动自检",
+                "status": "BLOCKED",
+                "current_evidence": "实车仅做过 66 包 / 122,298 帧 / 2.55 s、underruns=0、随后 -101 的旁证；无合法包样本/sha",
+                "required_for_pass": [
+                    "真车连续写 150 包（≈3.13 s）underrun=0、无短写",
+                    "合法包样本与 sha256 锁定",
+                    "selfTest().passed=true（3DA 路由）",
+                ],
+            },
+            {
+                "id": "CAP-12CH",
+                "title": "12ch 逐通道回采",
+                "status": "BLOCKED",
+                "current_evidence": "无 12ch 采集通路；未做过逐通道回采",
+                "required_for_pass": [
+                    "建立 12ch 采集通路（外置校准麦/回采链路）",
+                    "12/12 通道可辨且顺序与 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR 一致",
+                    "判定频段 20–8000 Hz（>10 kHz 不可信）",
+                ],
+            },
+        ],
+    }
+    write_json(d / "capture_gaps.json", gaps)
+    mf.add_file("CAP/capture_gaps.json")
+    mf.add_vector({
+        "id": "V-CAP-realcar-gaps", "test": "CAP",
+        "files": ["CAP/capture_gaps.json"],
+        "criteria": "CAP-150 与 CAP-12CH 当前均 BLOCKED；无合法实车包样本/sha、无 12ch 采集通路",
+    })
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Generate 16ch internal-bus QA reference vectors")
     ap.add_argument("--out", default=str(Path(__file__).resolve().parent / "vectors"),
@@ -1209,6 +1312,7 @@ def main() -> int:
     gen_t10(out, mf)
     gen_t11(out, mf)
     gen_t12(out, mf)
+    gen_cap(out, mf)
 
     manifest = {
         "schema": "qa.16ch-bus.vectors.v1",

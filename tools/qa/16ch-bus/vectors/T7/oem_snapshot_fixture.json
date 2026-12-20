@@ -22,5 +22,20 @@
   "specField": 3,
   "sweetSpot": 0,
   "ssAdaptive": 1,
-  "mediaFeature": 1
+  "mediaFeature": 1,
+  "interrupted_observed_state": {
+    "note": "实车实测：原厂不会自动恢复；中断后 EQ 全 0、surround=3（本地 AI 2026-12-20 结论）",
+    "surround": 3,
+    "eqBands": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
 }

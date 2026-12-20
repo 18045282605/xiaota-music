@@ -49,6 +49,11 @@
     "mono_low": "input_mono_low_4096f.f32",
     "hot": "input_aux_hot_2048f.f32"
   },
+  "acoustic_judgment_range_hz": [
+    20,
+    8000
+  ],
+  "acoustic_scope_note": "实车声学判定限 20–8000 Hz（>10 kHz 不可信）；离线合成信号可按全频分析但结论需标注频段",
   "criteria": {
     "wet_dry_db_min": -25.0,
     "wet_dry_db_max": -15.0,

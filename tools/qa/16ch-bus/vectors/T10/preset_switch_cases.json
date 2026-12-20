@@ -185,6 +185,11 @@
       "measure_transition_ms": true
     }
   ],
+  "acoustic_judgment_range_hz": [
+    20,
+    8000
+  ],
+  "acoustic_scope_note": "实车声学 A/B 判定限 20–8000 Hz（>10 kHz 不可信）；LUFS 仍按 BS.1770-4 全频计量",
   "criteria": {
     "transition_ms_min": 150.0,
     "transition_ms_max": 300.0,

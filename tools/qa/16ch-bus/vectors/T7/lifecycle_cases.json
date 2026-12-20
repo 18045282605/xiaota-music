@@ -1,7 +1,7 @@
 {
   "test": "T7",
   "section": "§5-7",
-  "note": "状态机用 fake OEM SDK + fake AudioOutput + 可控时钟验证；pin/读回/强杀恢复/路由切换真车项见 T7-realcar",
+  "note": "状态机用 fake OEM SDK + fake AudioOutput + 可控时钟验证；原厂不会自动恢复（实测中断后 EQ 全 0、surround=3）；pin/读回/强杀恢复/路由切换/通话态真车项见 T7-realcar / T7-call",
   "cases": [
     {
       "id": "T7-1-pin-success",
@@ -14,8 +14,22 @@
       "criteria": [
         "pin 前保存完整初始快照",
         "9 段 EQ 写平（全 0）并逐段读回一致",
-        "surround 写入值并读回一致（写入值来自配置，不猜物理映射）",
+        "surround 按策略写入并读回一致：默认候选 s2；s5 不建议；若选 s1 必须写平 9 段并读回校验",
         "status 标记 pin 成功；未产生失败/回退"
+      ]
+    },
+    {
+      "id": "T7-1b-dirty-journal-startup-recovery",
+      "steps": [
+        "构造脏 journal：上次会话未正常结束，持久化记录保留初始快照，fake SDK 处于中断后状态（EQ 全 0、surround=3）",
+        "模拟下次启动：新建引擎实例读取 dirty journal",
+        "检查恢复顺序与最终状态"
+      ],
+      "criteria": [
+        "启动检测到 dirty journal（原厂不会自动恢复，不能依赖原厂回滚）",
+        "在重新 pin 之前，先用 journal 中的初始快照恢复原厂状态（EQ/surround 等逐字段一致）",
+        "恢复完成后才允许执行新的 pin；调用序列含恢复证据",
+        "若 journal 损坏/缺失，必须安全失败并记录错误，不得静默覆盖原厂状态"
       ]
     },
     {
@@ -49,12 +63,12 @@
       "id": "T7-4-force-kill-next-launch-recover",
       "steps": [
         "pin 成功（留下未清理会话/日志）",
-        "模拟强杀：不调用 close 直接丢弃实例/终止进程",
+        "模拟强杀：不调用 close 直接丢弃实例/终止进程（持久化状态保留，OEM 不会自动恢复）",
         "同一持久化 fake SDK 状态上新建引擎实例（模拟下次启动）",
         "检查恢复再 pin"
       ],
       "criteria": [
-        "下次启动检测到未完成会话/脏标记",
+        "下次启动检测到未完成会话/脏 journal（原厂不会自动恢复）",
         "先恢复初始快照，再执行新 pin",
         "恢复后最终状态与初始快照一致；调用序列包含恢复证据",
         "若实现依赖看门狗，额外验证看门狗在超时后恢复（真车）"
@@ -79,27 +93,40 @@
     {
       "id": "T7-6-route-switch-reconfigure",
       "steps": [
-        "播放中切换路由（如 3DA→2ch→3DA 或 routingMode 变更）",
+        "播放中先只调用 routeSet 写偏好（验证不即时生效）",
+        "再触发 reconfigure/reload 切路由（如 3DA→2ch→3DA 或 routingMode 变更）",
         "检查 reconfigure 调用序列与状态"
       ],
       "criteria": [
-        "触发 reconfigure：旧 sink/track 停止并释放，再按新路由重新打开并播放",
+        "routeSet 仅写偏好：不触发实际输出切换时不得声称切路由成功（若实现未接 reconfigure 则 FAIL）",
+        "触发 reconfigure/reload：旧 sink/track 停止并释放，再按新路由重新打开并播放",
         "status().route 与当前实际输出一致",
         "调用序列无重叠双写；无异常/崩溃；切换无爆音（click 指标）"
       ]
     }
   ],
   "fixtures": {
-    "oem_snapshot": "oem_snapshot_fixture.json"
+    "oem_snapshot": "oem_snapshot_fixture.json",
+    "surround_policy": "surround_policy.json"
   },
   "realcar_extra": {
     "id": "T7-realcar",
     "device": "R3258H241597 Android 12 API 31",
     "criteria": [
-      "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致",
-      "强杀后重启/下次启动恢复原厂状态",
-      "失焦暂停与恢复不自动续播",
-      "切路由实际重建 3DA/2ch 输出并出声正常"
+      "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致；原厂不会自动恢复，依赖引擎 journal/恢复",
+      "dirty journal 启动恢复、正常 stop 恢复、强杀后下次启动恢复均通过",
+      "默认 surround 遵守策略：s2 候选、s5 不建议、s1 必须写平 9 段并读回校验",
+      "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；仅 s1 下用户 EQ 生效；s2/3/5/7 写入被屏蔽；旧 seteq 与 Basic seteqbasic 等效；Advanced/b8 无数据不纳入判定",
+      "失焦暂停与恢复不自动续播；切路由必须 reconfigure/reload 实际重建 3DA/2ch 输出并出声正常"
+    ]
+  },
+  "call_state": {
+    "id": "T7-call",
+    "status": "BLOCKED",
+    "note": "通话态无真车数据，待实测；不得用平板/推断结果判 PASS",
+    "criteria": [
+      "通话中按既定瞬态回退策略处理且不锁死 failedThisBoot",
+      "挂断后能重新加载当前曲并恢复 3DA"
     ]
   }
 }

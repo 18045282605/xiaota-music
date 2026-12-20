@@ -36,7 +36,7 @@
     "f32": "little-endian float32, interleaved frames x channels",
     "pkt": "3DA16 44,472 B packet: 19,896 B header + 1024 frames x 12ch PCM16 LE"
   },
-  "total_bytes": 2810464,
+  "total_bytes": 2815634,
   "files": {
     "T1/input_16ch_default.f32": {
       "path": "T1/input_16ch_default.f32",
@@ -60,8 +60,8 @@
     },
     "T1/case.json": {
       "path": "T1/case.json",
-      "bytes": 3255,
-      "sha256": "ba8bd8c7949b3a5c6fabf4b6c43be0956092968b863c8df4fffb8dccec054616"
+      "bytes": 3536,
+      "sha256": "845cb2d57aff3f5a8d3deef6a7d2429245400b507397d094824bff038a09b19c"
     },
     "T2/input_16ch_ext_only.f32": {
       "path": "T2/input_16ch_ext_only.f32",
@@ -195,8 +195,8 @@
     },
     "T4/peq_expected.json": {
       "path": "T4/peq_expected.json",
-      "bytes": 5237,
-      "sha256": "e879a811a7315eb100a5f5e842fad07e9ff8d797e56ff8d21aa6ff938ff1eb2f"
+      "bytes": 5566,
+      "sha256": "11020a66c8a00cb90473be6333d081118210bec56d7d22a20489fab9fc925059"
     },
     "T4/delay_criteria.json": {
       "path": "T4/delay_criteria.json",
@@ -245,13 +245,18 @@
     },
     "T7/oem_snapshot_fixture.json": {
       "path": "T7/oem_snapshot_fixture.json",
-      "bytes": 456,
-      "sha256": "4e3a659581637d1b57013d635398ba28cfd5dada781971e550aea13d5530b387"
+      "bytes": 739,
+      "sha256": "ed2ab22e666ea5a5e3b0fb6e0f57b778de44be551dd051c99dd446e50d0d64d9"
+    },
+    "T7/surround_policy.json": {
+      "path": "T7/surround_policy.json",
+      "bytes": 773,
+      "sha256": "77cf67bcd4eb8f79e9b421f631dc49b911b20fef418ce7de636615b3845c2b20"
     },
     "T7/lifecycle_cases.json": {
       "path": "T7/lifecycle_cases.json",
-      "bytes": 3822,
-      "sha256": "94bc808135d48e49da52e0a2d5a32c994cd8267c21b6f5142a99de5cfa1865b4"
+      "bytes": 5851,
+      "sha256": "33262088b5540e7352ceea23fce14a0d25c933c5bb8d3f188d9fe40280c0b1fe"
     },
     "T8/ambience_off_config.json": {
       "path": "T8/ambience_off_config.json",
@@ -280,8 +285,8 @@
     },
     "T9/aux_cases.json": {
       "path": "T9/aux_cases.json",
-      "bytes": 1742,
-      "sha256": "1785f3611e7a3b790433975488c921cc7ff1a7f9b0c44b2cd774e903e5df8f51"
+      "bytes": 1947,
+      "sha256": "c21ca3c44494a80afde4bccdbe2e108ee4e011129ae02169ad50a0180ea108f9"
     },
     "T10/input_sine997_1024f.f32": {
       "path": "T10/input_sine997_1024f.f32",
@@ -290,8 +295,8 @@
     },
     "T10/preset_switch_cases.json": {
       "path": "T10/preset_switch_cases.json",
-      "bytes": 4100,
-      "sha256": "ea038ea4a51d067a62ada7fc5cb40e244b8e4358d12c4ddd6be2ab5c3a910214"
+      "bytes": 4284,
+      "sha256": "a43728d1794ce41644ac8de9fd6e882db3826ddf8b4bf703a6866b2b8f800bfe"
     },
     "T11/input_overload_1024f.f32": {
       "path": "T11/input_overload_1024f.f32",
@@ -312,6 +317,11 @@
       "path": "T12/soak_schedule.json",
       "bytes": 24445,
       "sha256": "b1e1ee230d4ca8933bb61855b9fef5d7072269bc22eb8908bc0a2772df94c681"
+    },
+    "CAP/capture_gaps.json": {
+      "path": "CAP/capture_gaps.json",
+      "bytes": 1086,
+      "sha256": "fb2573e89faf9a7376d16177343f40862ae38d8e4bb0a047b97dc139f80f5e63"
     }
   },
   "vectors": [
@@ -421,9 +431,10 @@
       "test": "T7",
       "files": [
         "T7/oem_snapshot_fixture.json",
+        "T7/surround_policy.json",
         "T7/lifecycle_cases.json"
       ],
-      "criteria": "见 lifecycle_cases.json；真车项单独标记 T7-realcar"
+      "criteria": "7 个 fake 状态机用例（含 dirty journal 启动恢复）全 PASS；T7-realcar/T7-call 单独标记；原厂不会自动恢复"
     },
     {
       "id": "V-T8-ambience-off-identity",
@@ -473,6 +484,14 @@
         "T12/soak_schedule.json"
       ],
       "criteria": "10 min（112500 blocks / 28125 packets）：popViolations=0、延迟漂移 ≤1 sample、峰值 ≤-1 dBFS、无异常/NaN"
+    },
+    {
+      "id": "V-CAP-realcar-gaps",
+      "test": "CAP",
+      "files": [
+        "CAP/capture_gaps.json"
+      ],
+      "criteria": "CAP-150 与 CAP-12CH 当前均 BLOCKED；无合法实车包样本/sha、无 12ch 采集通路"
     }
   ]
 }

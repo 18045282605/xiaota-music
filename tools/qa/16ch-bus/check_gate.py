@@ -21,7 +21,19 @@ import sys
 from pathlib import Path
 
 REQUIRED_MERGE = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"]
-REQUIRED_RELEASE = REQUIRED_MERGE + ["T6-car", "T7-realcar"]
+REQUIRED_RELEASE = REQUIRED_MERGE + [
+    "T6-car", "T7-realcar", "T7-call", "CAP-150", "CAP-12CH",
+]
+
+T7_FAKE_CASES = [
+    "T7-1-pin-success",
+    "T7-1b-dirty-journal-startup-recovery",
+    "T7-2-readback-mismatch-abort-restore",
+    "T7-3-normal-stop-restore",
+    "T7-4-force-kill-next-launch-recover",
+    "T7-5-focus-loss-no-auto-resume",
+    "T7-6-route-switch-reconfigure",
+]
 
 
 def get(m: dict, key: str, default=None):
@@ -154,12 +166,19 @@ def check_t6(m: dict) -> list[str]:
 def check_t7(m: dict) -> list[str]:
     errs = []
     cases = get(m, "cases", [])
-    if not isinstance(cases, list) or len(cases) < 6:
-        errs.append(f"cases must contain 6 fake lifecycle cases, got {len(cases) if isinstance(cases, list) else 'invalid'}")
+    if not isinstance(cases, list) or len(cases) < len(T7_FAKE_CASES):
+        errs.append(
+            f"cases must contain {len(T7_FAKE_CASES)} fake lifecycle cases, "
+            f"got {len(cases) if isinstance(cases, list) else 'invalid'}"
+        )
         return errs
-    for c in cases:
-        if c.get("status") != "PASS":
-            errs.append(f"case {c.get('id')} status={c.get('status')}")
+    by_id = {c.get("id"): c for c in cases if isinstance(c, dict)}
+    for cid in T7_FAKE_CASES:
+        c = by_id.get(cid)
+        if c is None:
+            errs.append(f"missing case {cid}")
+        elif c.get("status") != "PASS":
+            errs.append(f"case {cid} status={c.get('status')}")
     return errs
 
 
@@ -291,16 +310,54 @@ def check_t6_car(m: dict) -> list[str]:
 
 def check_t7_realcar(m: dict) -> list[str]:
     errs = []
-    if get(m, "pin_readback_match") is not True:
-        errs.append("pin_readback_match must be true")
-    if get(m, "restore_after_stop") is not True:
-        errs.append("restore_after_stop must be true")
-    if get(m, "recover_after_kill") is not True:
-        errs.append("recover_after_kill must be true")
-    if get(m, "no_auto_resume_after_focus") is not True:
-        errs.append("no_auto_resume_after_focus must be true")
-    if get(m, "route_switch_reconfigured") is not True:
-        errs.append("route_switch_reconfigured must be true")
+    for k in [
+        "pin_readback_match",
+        "restore_after_stop",
+        "recover_after_kill",
+        "dirty_journal_recovered",
+        "no_auto_resume_after_focus",
+        "route_switch_reconfigured",
+        "eq_judgment_20_8000hz",
+        "surround_policy_ok",
+    ]:
+        if get(m, k) is not True:
+            errs.append(f"{k} must be true")
+    return errs
+
+
+def check_t7_call(m: dict) -> list[str]:
+    errs = []
+    if get(m, "in_call_transient_fallback") is not True:
+        errs.append("in_call_transient_fallback must be true")
+    if get(m, "no_failed_this_boot_lock") is not True:
+        errs.append("no_failed_this_boot_lock must be true")
+    if get(m, "call_end_reload_3da") is not True:
+        errs.append("call_end_reload_3da must be true")
+    return errs
+
+
+def check_cap_150(m: dict) -> list[str]:
+    errs = []
+    if get(m, "packets", 0) < 150:
+        errs.append(f"packets={get(m, 'packets', 0)} < 150")
+    if get(m, "underruns") != 0:
+        errs.append(f"underruns={get(m, 'underruns')} != 0")
+    if get(m, "short_writes", 0) != 0:
+        errs.append(f"short_writes={get(m, 'short_writes', 0)} != 0")
+    sha = get(m, "sample_sha256")
+    if not isinstance(sha, str) or len(sha) < 32:
+        errs.append("missing legal sample_sha256")
+    return errs
+
+
+def check_cap_12ch(m: dict) -> list[str]:
+    errs = []
+    if get(m, "channels_captured") != 12:
+        errs.append(f"channels_captured={get(m, 'channels_captured')} != 12")
+    if get(m, "judgment_hz") != [20, 8000]:
+        errs.append(f"judgment_hz={get(m, 'judgment_hz')} != [20, 8000]")
+    if get(m, "order_matches_7_1_4") is not True:
+        errs.append("order_matches_7_1_4 must be true")
     return errs
 
 
@@ -308,7 +365,8 @@ CHECKERS = {
     "T1": check_t1, "T2": check_t2, "T3": check_t3, "T4": check_t4,
     "T5": check_t5, "T6": check_t6, "T7": check_t7, "T8": check_t8,
     "T9": check_t9, "T10": check_t10, "T11": check_t11, "T12": check_t12,
-    "T6-car": check_t6_car, "T7-realcar": check_t7_realcar,
+    "T6-car": check_t6_car, "T7-realcar": check_t7_realcar, "T7-call": check_t7_call,
+    "CAP-150": check_cap_150, "CAP-12CH": check_cap_12ch,
 }
 
 

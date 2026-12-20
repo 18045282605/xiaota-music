@@ -1,0 +1,29 @@
+{
+  "test": "CAP",
+  "section": "§5-1 / 实车采集缺口",
+  "note": "本地 AI 实车结论（2026-12-20）：以下两项无合法证据，当前标 BLOCKED，不得以旁证判 PASS",
+  "items": [
+    {
+      "id": "CAP-150",
+      "title": "150 包启动自检",
+      "status": "BLOCKED",
+      "current_evidence": "实车仅做过 66 包 / 122,298 帧 / 2.55 s、underruns=0、随后 -101 的旁证；无合法包样本/sha",
+      "required_for_pass": [
+        "真车连续写 150 包（≈3.13 s）underrun=0、无短写",
+        "合法包样本与 sha256 锁定",
+        "selfTest().passed=true（3DA 路由）"
+      ]
+    },
+    {
+      "id": "CAP-12CH",
+      "title": "12ch 逐通道回采",
+      "status": "BLOCKED",
+      "current_evidence": "无 12ch 采集通路；未做过逐通道回采",
+      "required_for_pass": [
+        "建立 12ch 采集通路（外置校准麦/回采链路）",
+        "12/12 通道可辨且顺序与 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR 一致",
+        "判定频段 20–8000 Hz（>10 kHz 不可信）"
+      ]
+    }
+  ]
+}

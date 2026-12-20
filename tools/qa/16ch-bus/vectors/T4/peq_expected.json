@@ -3,6 +3,11 @@
   "fs": 48000,
   "analytical_tolerance_db": 0.0001,
   "time_domain_tolerance_db": 0.1,
+  "realcar_oem_eq_judgment_hz": [
+    20,
+    8000
+  ],
+  "oem_eq_scope_note": "以上频点为离线引擎 DSP 参考；原厂 EQ 实车判定限 20–8000 Hz（>10 kHz 不可信），且仅 s1 下用户 EQ 生效（旧 seteq 与 Basic seteqbasic 等效）；s2/3/5/7 写入被屏蔽；Advanced/b8 无数据，不纳入判定",
   "cases": [
     {
       "name": "pk_boost_1k",
