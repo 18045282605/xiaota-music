@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "id": "r597-candidate-autoeq",
+  "channels": [
+    {
+      "index": 0,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 1,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 2,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 3,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 4,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 5,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 6,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 7,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 8,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 9,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 10,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    },
+    {
+      "index": 11,
+      "gainDb": 0.0,
+      "delayMs": 0.0,
+      "polarity": 1,
+      "mute": false,
+      "peq": []
+    }
+  ],
+  "crossover": {
+    "type": "LR24",
+    "hpHz": 60.0,
+    "lpHz": 120.0,
+    "lfeLpHz": 120.0,
+    "satellitesLpHz": null
+  },
+  "upmix": {
+    "mode": "off",
+    "widthDb": 0.0,
+    "heightMode": "off"
+  },
+  "compensation": {
+    "enable": false,
+    "speedLevel": 0,
+    "volumeCompEnabled": true
+  },
+  "guards": {
+    "capCurveDb": 8.0,
+    "capSideHardDb": 2.5,
+    "capSideSoftDb": 1.2,
+    "capModalDb": 7.0
+  },
+  "meta": {
+    "name": "R597 车舱 AutoEQ 候选（provisional）",
+    "source": "solver:tuning-solver/1.0;run=20261220-R597;input=p0_2b_5modes_analysis.json::s2_flat;candidate;provisional",
+    "seat": "cabin",
+    "createdAt": "2026-12-20T21:11:55+08:00",
+    "factoryBaselineHash": ""
+  },
+  "preampDb": -3.0,
+  "limiter": {
+    "thresholdDb": -1.0
+  },
+  "autoEq": {
+    "enabled": true,
+    "amount": 1.0,
+    "strategy": "exact",
+    "bands": [
+      {
+        "type": "LS",
+        "fcHz": 60.0,
+        "gainDb": 0.0,
+        "q": 0.7071067811865476
+      },
+      {
+        "type": "PK",
+        "fcHz": 90.3,
+        "gainDb": 0.0,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 118.3,
+        "gainDb": 0.0,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 149.1,
+        "gainDb": 0.0,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 230.0,
+        "gainDb": 3.0,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 480.0,
+        "gainDb": 0.23,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 910.0,
+        "gainDb": 0.25,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 2000.0,
+        "gainDb": 2.14,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "PK",
+        "fcHz": 3600.0,
+        "gainDb": 1.5,
+        "q": 1.4142135623730951
+      },
+      {
+        "type": "HS",
+        "fcHz": 14000.0,
+        "gainDb": 0.0,
+        "q": 0.7071067811865476
+      }
+    ]
+  },
+  "vocalRider": {
+    "enabled": false,
+    "amount": 0.0,
+    "targetLiftDb": 0.0,
+    "maxBoostDb": 3.0,
+    "maxCutDb": -3.0
+  }
+}

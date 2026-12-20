@@ -1,0 +1,714 @@
+{
+  "schema_version": "tuning-solver.report.v1",
+  "tool": {
+    "name": "tuning-solver",
+    "version": "1.0",
+    "adapter_id": "tuning-solver/parse_measurements",
+    "adapter_version": "1.0"
+  },
+  "run_id": "20261220-R597",
+  "candidate": true,
+  "production_ready": false,
+  "bypass_bitwise": false,
+  "provisional_policy": "source 中 provisional=true / origin=estimated 的记录均未当实测值使用；仅 R597 内置麦直接测量 run s2_flat（origin=measured, validity=provisional）作为候选输入；输出为候选 preset，未通过生产准入 6 项门禁",
+  "gate_reasons": [
+    "车机内置麦未校准（calibration_file/sha256=null），无绝对 SPL/校准曲线",
+    "单次 trial（attempt/单次录音），无重复性与方差",
+    "内置麦只有 20-8000 Hz 可信，>8 kHz 不可信；目标 14 kHz 段未支撑被排除",
+    "物理喇叭映射/极性未闭环（physical=TBD、tones_sheet 全空、polarity 未测）",
+    "目标曲线为方案 v1.0 cabin10 provisional 草案，非实车验证",
+    "无相位/THD/响度数据；VocalRider/limiter 仅默认值"
+  ],
+  "measured_input": {
+    "source_file": "p0_2b_5modes_analysis.json",
+    "source_sha256": "2a363eb8af648f25532c78efb922cdfd159efb003674aa44b7dfdd73be17108a",
+    "run_key": "p0_2b_5modes_analysis.json::s2_flat",
+    "variant": "s2_flat",
+    "run_id": "20261220-R597",
+    "state": {
+      "surround": 2,
+      "eq": "flat"
+    },
+    "state_source": "run_key_convention",
+    "state_confidence": "legacy",
+    "origin": "measured",
+    "validity": "provisional",
+    "provisional": true,
+    "reference": "band_avg_700_1400hz",
+    "absolute_spl_db": null,
+    "valid_band": {
+      "f_low_hz": 20.0,
+      "f_high_hz": 8000.0,
+      "reason": "车机内置麦未校准、单次；20-8000 Hz 可信，>8 kHz 不可信"
+    },
+    "note": "2026-12-20 P0#2b built-in car mic, ESS sweep ch0, flat EQ vs bass0=3 via AudioControlManagerBasic, surround=1/2/3/5/7; 20-8k reliable; >8k unreliable",
+    "provisional_flags": {
+      "curve_provisional": true,
+      "curve_validity": "provisional",
+      "curve_origin": "measured",
+      "target_provisional": true,
+      "target_origin": "estimated"
+    }
+  },
+  "target_curve": {
+    "target_id": "cabin10-provisional-v1",
+    "source": "方案 v1.0 cabin10（未实车验证）",
+    "origin": "estimated",
+    "provisional": true,
+    "validity": "provisional",
+    "bands": [
+      {
+        "hz": 60.0,
+        "gain_db": 1.8
+      },
+      {
+        "hz": 90.3,
+        "gain_db": 1.37
+      },
+      {
+        "hz": 118.3,
+        "gain_db": 1.07
+      },
+      {
+        "hz": 149.1,
+        "gain_db": 0.71
+      },
+      {
+        "hz": 230.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 480.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 910.0,
+        "gain_db": 0.12
+      },
+      {
+        "hz": 2000.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 3600.0,
+        "gain_db": -0.39
+      },
+      {
+        "hz": 14000.0,
+        "gain_db": 0.22
+      }
+    ]
+  },
+  "coverage": {
+    "measurement_valid_band_hz": [
+      20.0,
+      8000.0
+    ],
+    "supported_target_hz": [
+      60.0,
+      90.3,
+      118.3,
+      149.1,
+      230.0,
+      480.0,
+      910.0,
+      2000.0,
+      3600.0
+    ],
+    "unsupported_target_bands": [
+      {
+        "freq_hz": 14000.0,
+        "target_db": 0.22,
+        "reason": "测量可信区 20-8000 Hz 之外，未支撑；该段增益冻结为 0，不补数"
+      }
+    ],
+    "notes": [
+      "60/90.3/118.3/149.1/230/480/910/2000/3600 落在内置麦可信区，但 20-100 Hz 位置敏感且内置麦本身低频滚降明显",
+      "14000 Hz 目标段超出 20-8000 Hz 可信区，无法由现有样本支撑，增益冻结为 0"
+    ]
+  },
+  "excluded_provisional_or_estimated": [
+    {
+      "file": "target_curve_cabin10_provisional.json",
+      "origin": "estimated",
+      "provisional": true,
+      "usage": "只作为目标曲线（target），不作为实测值；不是已验证目标"
+    },
+    {
+      "file": "room_modes_provisional.json",
+      "origin": "estimated",
+      "provisional": true,
+      "usage": "未用于实测拟合；守卫模态频率用 EngineSpec.MODAL_HZ 常量（90.3/118.3/149.1），模态幅度/Q 缺失"
+    },
+    {
+      "file": "avtr_speaker_layout.json",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "physical 全 TBD、polarity 未测；未写入通道延时/极性/物理映射"
+    },
+    {
+      "file": "channel_delays.csv / ch12_*",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "provisional 延时表只用于解析器校验，未作为生产调音值；输出通道 delayMs=0"
+    },
+    {
+      "file": "p0_2_eq_overlay_results.json",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "12-19 手机/中心耳位历史叠加；不同批次/麦克风，未与 R597 合并、未用于求解"
+    },
+    {
+      "file": "tones_sheet.csv",
+      "origin": "measured",
+      "provisional": false,
+      "usage": "12 行听感列全空（validity=missing），未推断物理映射"
+    }
+  ],
+  "deep_valleys": [
+    {
+      "freq_hz": 60.0,
+      "target_db": 1.8,
+      "measured_db": -23.794,
+      "deficit_db": 25.594,
+      "action": "hint_only_no_boost",
+      "note": "深谷 >6 dB（多为相位抵消/未校准麦滚降）；只提示、不自动补偿"
+    },
+    {
+      "freq_hz": 90.3,
+      "target_db": 1.37,
+      "measured_db": -13.6296,
+      "deficit_db": 14.9996,
+      "action": "hint_only_no_boost",
+      "note": "深谷 >6 dB（多为相位抵消/未校准麦滚降）；只提示、不自动补偿"
+    },
+    {
+      "freq_hz": 118.3,
+      "target_db": 1.07,
+      "measured_db": -11.2852,
+      "deficit_db": 12.3552,
+      "action": "hint_only_no_boost",
+      "note": "深谷 >6 dB（多为相位抵消/未校准麦滚降）；只提示、不自动补偿"
+    },
+    {
+      "freq_hz": 149.1,
+      "target_db": 0.71,
+      "measured_db": -8.8004,
+      "deficit_db": 9.5104,
+      "action": "hint_only_no_boost",
+      "note": "深谷 >6 dB（多为相位抵消/未校准麦滚降）；只提示、不自动补偿"
+    }
+  ],
+  "solver": {
+    "method": "active_set_regularized_least_squares_with_curve_domain_shrink",
+    "lambda": 0.3,
+    "bounds": {
+      "maxBoostDb": 3.0,
+      "maxCutDb": -6.0,
+      "ratio": "2:1（削峰 -6 / 抬谷 +3）",
+      "deepValleyThresholdDb": 6.0,
+      "deepValleyAction": "hint_only_no_boost"
+    },
+    "strategy": "exact",
+    "amount": 1.0,
+    "active_set_iterations": 2,
+    "active_set": [
+      {
+        "band_index": 0,
+        "hz": 60.0,
+        "value": 0.0,
+        "reason": "deep_valley_hint_only_no_boost"
+      },
+      {
+        "band_index": 1,
+        "hz": 90.3,
+        "value": 0.0,
+        "reason": "deep_valley_hint_only_no_boost"
+      },
+      {
+        "band_index": 2,
+        "hz": 118.3,
+        "value": 0.0,
+        "reason": "deep_valley_hint_only_no_boost"
+      },
+      {
+        "band_index": 3,
+        "hz": 149.1,
+        "value": 0.0,
+        "reason": "deep_valley_hint_only_no_boost"
+      },
+      {
+        "band_index": 9,
+        "hz": 14000.0,
+        "value": 0.0,
+        "reason": "unsupported_band_no_measured_data"
+      },
+      {
+        "band_index": 4,
+        "hz": 230.0,
+        "value": 3.0,
+        "unconstrained_value_db": 9.2233,
+        "reason": "bound_high"
+      }
+    ],
+    "unconstrained_solution_db": {
+      "60.0": 0.0,
+      "90.3": 0.0,
+      "118.3": 0.0,
+      "149.1": 0.0,
+      "230.0": 3.0,
+      "480.0": 0.2348,
+      "910.0": 0.2547,
+      "2000.0": 2.1446,
+      "3600.0": 1.5034,
+      "14000.0": 0.0
+    },
+    "rounded_base_gains_db": {
+      "60.0": 0.0,
+      "90.3": 0.0,
+      "118.3": 0.0,
+      "149.1": 0.0,
+      "230.0": 3.0,
+      "480.0": 0.23,
+      "910.0": 0.25,
+      "2000.0": 2.14,
+      "3600.0": 1.5,
+      "14000.0": 0.0
+    },
+    "stored_autoEq_gains_db": {
+      "60.0": 0.0,
+      "90.3": 0.0,
+      "118.3": 0.0,
+      "149.1": 0.0,
+      "230.0": 3.0,
+      "480.0": 0.23,
+      "910.0": 0.25,
+      "2000.0": 2.14,
+      "3600.0": 1.5,
+      "14000.0": 0.0
+    },
+    "preamp_rule": "preampDb = -max(0, max effective band gain); amount=0 时为 0.0",
+    "preamp_db": -3.0,
+    "limiter_threshold_dbfs": -1.0,
+    "vocal_rider": "disabled/default（无标定样本，未编造数值）",
+    "linearization_note": "主动集使用 A[i][j]=单段 +1 dB 的响应作为线性基；最终曲线/守卫/评分用精确 RBJ biquad 重算"
+  },
+  "scoring": {
+    "definition": "err = target - measured (dB); post_err = target - (measured + static_eq_response)",
+    "compensation_or_vocal_rider_included": false,
+    "score_frequency_count": 9,
+    "score_hz": [
+      60.0,
+      90.3,
+      118.3,
+      149.1,
+      230.0,
+      480.0,
+      910.0,
+      2000.0,
+      3600.0
+    ],
+    "pre": {
+      "rmse_db": 11.384587,
+      "mae_db": 8.282966,
+      "max_abs_db": 25.593998
+    },
+    "post": {
+      "rmse_db": 10.954142,
+      "mae_db": 7.219069,
+      "max_abs_db": 25.475359
+    },
+    "improvement_rmse_db": 0.430445,
+    "improvement_mae_db": 1.063898,
+    "bands": [
+      {
+        "freq_hz": 60.0,
+        "target_db": 1.8,
+        "measured_db": -23.794,
+        "pre_err_db": 25.594,
+        "eq_response_db": 0.118639,
+        "post_err_db": 25.4754
+      },
+      {
+        "freq_hz": 90.3,
+        "target_db": 1.37,
+        "measured_db": -13.6296,
+        "pre_err_db": 14.9996,
+        "eq_response_db": 0.304082,
+        "post_err_db": 14.6955
+      },
+      {
+        "freq_hz": 118.3,
+        "target_db": 1.07,
+        "measured_db": -11.2852,
+        "pre_err_db": 12.3552,
+        "eq_response_db": 0.609456,
+        "post_err_db": 11.7458
+      },
+      {
+        "freq_hz": 149.1,
+        "target_db": 0.71,
+        "measured_db": -8.8004,
+        "pre_err_db": 9.5104,
+        "eq_response_db": 1.180622,
+        "post_err_db": 8.3298
+      },
+      {
+        "freq_hz": 230.0,
+        "target_db": 0.0,
+        "measured_db": -5.2132,
+        "pre_err_db": 5.2132,
+        "eq_response_db": 3.063418,
+        "post_err_db": 2.1498
+      },
+      {
+        "freq_hz": 480.0,
+        "target_db": 0.0,
+        "measured_db": 0.759,
+        "pre_err_db": -0.759,
+        "eq_response_db": 0.854209,
+        "post_err_db": -1.6132
+      },
+      {
+        "freq_hz": 910.0,
+        "target_db": 0.12,
+        "measured_db": -0.5463,
+        "pre_err_db": 0.6663,
+        "eq_response_db": 0.757274,
+        "post_err_db": -0.091
+      },
+      {
+        "freq_hz": 2000.0,
+        "target_db": 0.0,
+        "measured_db": -3.11,
+        "pre_err_db": 3.11,
+        "eq_response_db": 2.555917,
+        "post_err_db": 0.5541
+      },
+      {
+        "freq_hz": 3600.0,
+        "target_db": -0.39,
+        "measured_db": -2.729,
+        "pre_err_db": 2.339,
+        "eq_response_db": 2.021848,
+        "post_err_db": 0.3172
+      }
+    ]
+  },
+  "guards": {
+    "order": [
+      "cap_curve 8.0",
+      "cap_side 2.5 (soft 1.2)",
+      "cap_modal 80-170Hz 7.0 rel (ceiling=max(7.0, basePeak+0.5))"
+    ],
+    "definitions": {
+      "cap_curve": "合成曲线峰 <= 8.0 dB（只收正；preamp 不计入）",
+      "cap_side": "230/480/910/2000/3600/14000 Hz 负偏差不低于 -2.5 dB；<-1.2 dB 软告警",
+      "cap_modal_rel": "80-170 Hz 合成峰 <= max(7.0, 基准峰+0.5)；只收保护点 ±0.35 oct 内正增益",
+      "shrink": "曲线域：对 AutoEQ 有效增益整体等比二分回缩，不逐段裁剪；主 PEQ 超限才按 PresetGuard 减半"
+    },
+    "before": {
+      "ok": true,
+      "maxPeakDb": 3.0634180069263994,
+      "modalMaxDb": 1.7400704825471336,
+      "modalBasePeakDb": 0.0,
+      "modalRelCeilingDb": 7.0,
+      "sideWorstDb": 0.0,
+      "hits": [],
+      "softHits": [],
+      "checks": {
+        "cap_curve": {
+          "pass": true,
+          "limit": 8.0,
+          "actual": 3.0634
+        },
+        "cap_side": {
+          "pass": true,
+          "limit": -2.5,
+          "soft": -1.2,
+          "actual": 0.0
+        },
+        "cap_modal_rel": {
+          "pass": true,
+          "limit": 7.0,
+          "basePeak": 0.0,
+          "actual": 1.7401
+        }
+      }
+    },
+    "after": {
+      "ok": true,
+      "maxPeakDb": 3.0634180069263994,
+      "modalMaxDb": 1.7400704825471336,
+      "modalBasePeakDb": 0.0,
+      "modalRelCeilingDb": 7.0,
+      "sideWorstDb": 0.0,
+      "hits": [],
+      "softHits": [],
+      "checks": {
+        "cap_curve": {
+          "pass": true,
+          "limit": 8.0,
+          "actual": 3.0634
+        },
+        "cap_side": {
+          "pass": true,
+          "limit": -2.5,
+          "soft": -1.2,
+          "actual": 0.0
+        },
+        "cap_modal_rel": {
+          "pass": true,
+          "limit": 7.0,
+          "basePeak": 0.0,
+          "actual": 1.7401
+        }
+      }
+    },
+    "shrinkFactor": 1.0,
+    "shrinkIterations": 0,
+    "mainShrinkRounds": 0,
+    "ok": true
+  },
+  "parse_validation": {
+    "sample_file_count": 15,
+    "manifest_verified_files": 15,
+    "issue_summary": {
+      "total": 21,
+      "errors": 1,
+      "warnings": 20
+    },
+    "issues_by_rule": {
+      "V-CAL-001:warning": 1,
+      "V-DIFF-005:error": 1,
+      "V-FR-006:warning": 1,
+      "V-GEN-005:warning": 1,
+      "V-TIME-008:warning": 2,
+      "V-TONE-002:warning": 1,
+      "W_LAYOUT_PROVISIONAL:warning": 1,
+      "W_MAPPING_TBD:warning": 12,
+      "note_mismatch:warning": 1
+    },
+    "issues": [
+      {
+        "rule_id": "V-CAL-001",
+        "level": "warning",
+        "file": "meta.json",
+        "location": "mic.calibration_file",
+        "expected": "calibration_file+sha256",
+        "actual": null,
+        "message": "未校准：不得产生绝对 SPL"
+      },
+      {
+        "rule_id": "note_mismatch",
+        "level": "warning",
+        "file": "ch12_baseline_meta.json",
+        "location": "note",
+        "expected": "note 称 63-10k subset",
+        "actual": "实际只有 10 个非连续频点（63/125/160/250/500/1k/2k/4k/8k/10k）",
+        "message": "note 与实际频点数/网格不一致"
+      },
+      {
+        "rule_id": "V-TIME-008",
+        "level": "warning",
+        "file": "ch12_results_full.json",
+        "location": "4.rms_tail",
+        "expected": "<= rms_sig+6 (-73.6)",
+        "actual": -55.82318885146928,
+        "message": "背景/尾音高于信号 +6 dB"
+      },
+      {
+        "rule_id": "V-TIME-008",
+        "level": "warning",
+        "file": "ch12_results_full.json",
+        "location": "11.rms_tail",
+        "expected": "<= rms_sig+6 (-68.9)",
+        "actual": -60.024251220677776,
+        "message": "背景/尾音高于信号 +6 dB"
+      },
+      {
+        "rule_id": "V-GEN-005",
+        "level": "warning",
+        "file": "ch12_results_full.json",
+        "location": "attempt",
+        "expected": "重复 trial",
+        "actual": "all attempt=1",
+        "message": "全部通道仅 1 次 trial，无重复性统计"
+      },
+      {
+        "rule_id": "V-FR-006",
+        "level": "warning",
+        "file": "channel_frequency_response.csv",
+        "location": "spl_db",
+        "expected": "relative dB (band_avg_700_1400hz)",
+        "actual": "列名 spl_db 实为相对 dB",
+        "message": "旧列名易误认为绝对 SPL；absolute_spl_db 必须为 null"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[0].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[1].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[2].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[3].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[4].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[5].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[6].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[7].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[8].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[9].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[10].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_MAPPING_TBD",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "channels[11].physical",
+        "expected": "physical speaker id",
+        "actual": "TBD",
+        "message": "物理喇叭映射未闭环"
+      },
+      {
+        "rule_id": "W_LAYOUT_PROVISIONAL",
+        "level": "warning",
+        "file": "avtr_speaker_layout.json",
+        "location": "$",
+        "expected": "非 provisional 布局",
+        "actual": "provisional=true / physical=TBD / polarity 未测",
+        "message": "布局延时/极性/物理映射均不得作为生产调音值"
+      },
+      {
+        "rule_id": "V-DIFF-005",
+        "level": "error",
+        "file": "p0_2_eq_overlay_results.json",
+        "location": "variants.v4_restored.diff_vs_v0.d[1]",
+        "expected": "±0.15 dB vs (rel+rms)_v-(rel+rms)_v0",
+        "actual": 0.2,
+        "message": "公式重算超差（0.1 dB 舍入导致，源文件保留不改）"
+      },
+      {
+        "rule_id": "V-TONE-002",
+        "level": "warning",
+        "file": "tones_sheet.csv",
+        "location": "$",
+        "expected": "听感列已填",
+        "actual": "12 行全空",
+        "message": "听感列全空 → 整表 missing，不得推断物理映射"
+      }
+    ],
+    "missing_samples": [
+      {
+        "field": "meta.json.test.level_dbfs / mic.calibration_*",
+        "impact": "无绝对 SPL、无校准曲线；只能做相对频响"
+      },
+      {
+        "field": "ch12_baseline_meta / ch4 / ch3(LFE)",
+        "impact": "12 路 U7Pro 基线为单次 provisional；ch4 仅 1 次有效、ch3(LFE) 复测不一致，无重复性统计"
+      },
+      {
+        "field": "tones_sheet.csv.heard_position/heard_side/confidence_1to5/notes",
+        "impact": "12 行全空，物理喇叭映射不可闭环；不得用 layout logical 反推"
+      },
+      {
+        "field": "FrequencyResponse.coherence/snr_db",
+        "impact": "15 个样本无逐带质量字段；>8k 内置麦不可信"
+      },
+      {
+        "field": "PhaseResponse / ThdMeasurement / SoundLevel / LoudnessMeasurement",
+        "impact": "15 个 CSV/JSON 无相位/群延时/极性实测、无 THD、无绝对 SPL、无 LUFS/真峰值"
+      },
+      {
+        "field": "Calibration",
+        "impact": "meta.json 校准文件与 sha256 均 null，无法换算绝对 SPL"
+      },
+      {
+        "field": "Repeatability",
+        "impact": "全部 attempt=1 或单次，无重复性方差/作废记录"
+      }
+    ]
+  }
+}
