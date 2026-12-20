@@ -126,17 +126,19 @@
     "name": "AutoEQ candidate",
     "source": "solver:tuning-solver/1.0;run=SYNTHETIC-SELFTEST;input=synthetic_modal_notch_input.json::flat_with_modal_and_notch;candidate;provisional",
     "seat": "cabin",
-    "createdAt": "2026-12-20T21:11:56+08:00",
+    "createdAt": "2026-12-20T21:18:58+08:00",
     "factoryBaselineHash": ""
   },
-  "preampDb": -1.25,
+  "preampDb": 0.0,
   "limiter": {
     "thresholdDb": -1.0
   },
   "autoEq": {
     "enabled": true,
-    "amount": 1.0,
+    "name": "candidate-autoeq.json",
     "strategy": "exact",
+    "amount": 1.0,
+    "preampDb": -1.25,
     "bands": [
       {
         "type": "LS",
@@ -202,9 +204,6 @@
   },
   "vocalRider": {
     "enabled": false,
-    "amount": 0.0,
-    "targetLiftDb": 0.0,
-    "maxBoostDb": 3.0,
-    "maxCutDb": -3.0
+    "amount": 0.0
   }
 }

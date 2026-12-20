@@ -126,17 +126,19 @@
     "name": "R597 车舱 AutoEQ 候选（provisional）",
     "source": "solver:tuning-solver/1.0;run=20261220-R597;input=p0_2b_5modes_analysis.json::s2_flat;candidate;provisional",
     "seat": "cabin",
-    "createdAt": "2026-12-20T21:11:55+08:00",
+    "createdAt": "2026-12-20T21:18:57+08:00",
     "factoryBaselineHash": ""
   },
-  "preampDb": -3.0,
+  "preampDb": 0.0,
   "limiter": {
     "thresholdDb": -1.0
   },
   "autoEq": {
     "enabled": true,
-    "amount": 1.0,
+    "name": "r597-candidate-autoeq.json",
     "strategy": "exact",
+    "amount": 1.0,
+    "preampDb": -3.0,
     "bands": [
       {
         "type": "LS",
@@ -202,9 +204,6 @@
   },
   "vocalRider": {
     "enabled": false,
-    "amount": 0.0,
-    "targetLiftDb": 0.0,
-    "maxBoostDb": 3.0,
-    "maxCutDb": -3.0
+    "amount": 0.0
   }
 }

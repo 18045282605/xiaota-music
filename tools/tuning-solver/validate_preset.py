@@ -246,12 +246,39 @@ def validate_preset(preset):
     auto_eq = preset.get("autoEq")
     auto_bands = []
     amount = None
+    auto_eq_name = None
+    auto_eq_preamp = None
+    auto_eq_preamp_effective = None
+    strategy = None
     if v.require_obj(auto_eq, "autoEq"):
         enabled = v.require_bool(auto_eq, "enabled", "autoEq")
+        name = v.require_str(auto_eq, "name", "autoEq")
+        if name is not None:
+            auto_eq_name = name
+            if name == "":
+                v.warn("autoEq.name", "未设置 AutoEQ 文件名（name 仅作文件名，不承载档位）")
+            else:
+                if "/" in name or "\\" in name or ".." in name or name != name.strip():
+                    v.err("autoEq.name", "name 只作 AutoEQ 文件名（basename，不得含路径/首尾空白）", name)
+                if name.strip().lower() in STRATEGIES or name.strip() in ("精确", "自然", "网格"):
+                    v.err("autoEq.name", "name 只作 AutoEQ 文件名，不承载档位（档位由 strategy 表达）", name)
         amount = v.require_num(auto_eq, "amount", "autoEq", lo=0.0, hi=1.0, unit="无量纲 [0,1]")
         strategy = auto_eq.get("strategy")
         if strategy not in STRATEGIES:
-            v.err("autoEq.strategy", f"只允许 {sorted(STRATEGIES)}", strategy)
+            v.err("autoEq.strategy", f"只允许 {sorted(STRATEGIES)}，默认 exact", strategy)
+        auto_eq_preamp = v.require_num(auto_eq, "preampDb", "autoEq", lo=-24.0, hi=12.0, unit="dB")
+        if auto_eq_preamp is not None:
+            if auto_eq_preamp > 0.0:
+                v.warn("autoEq.preampDb", "AutoEQ 层内 preampDb 建议 <= 0 dB（headroom 余量）", auto_eq_preamp)
+            if amount is not None:
+                if amount == 0.0:
+                    auto_eq_preamp_effective = 0.0
+                    if auto_eq_preamp != 0.0:
+                        v.err("autoEq.preampDb", "amount=0 时层内 preampDb 必须一并归零（写 0.0）", auto_eq_preamp)
+                else:
+                    auto_eq_preamp_effective = auto_eq_preamp * amount
+                    if abs(auto_eq_preamp_effective) < 1e-12:
+                        auto_eq_preamp_effective = 0.0
         bands = auto_eq.get("bands")
         if not isinstance(bands, list):
             v.err("autoEq.bands", "应为 PeqBand 数组", type(bands).__name__)
@@ -272,22 +299,13 @@ def validate_preset(preset):
         ]
 
     vr = preset.get("vocalRider")
-    vr_target_eff = None
     if v.require_obj(vr, "vocalRider"):
+        extra_vr = sorted(set(vr.keys()) - {"enabled", "amount"})
+        if extra_vr:
+            v.err("vocalRider", "只保留 enabled/amount（仅契约与 JSON 透传、不进实时链、不影响音频）",
+                  extra_vr)
         vr_enabled = v.require_bool(vr, "enabled", "vocalRider")
         vr_amount = v.require_num(vr, "amount", "vocalRider", lo=0.0, hi=1.0, unit="无量纲 [0,1]")
-        vr_target = v.require_num(vr, "targetLiftDb", "vocalRider", lo=-6.0, hi=6.0, unit="dB")
-        vr_boost = v.require_num(vr, "maxBoostDb", "vocalRider", lo=0.0, hi=6.0, unit="dB")
-        vr_cut = v.require_num(vr, "maxCutDb", "vocalRider", lo=-6.0, hi=0.0, unit="dB")
-        if vr_target is not None and vr_boost is not None and vr_cut is not None:
-            if not (vr_cut <= 0.0 <= vr_boost):
-                v.err("vocalRider", "必须满足 maxCutDb <= 0 <= maxBoostDb", f"{vr_cut}/{vr_boost}")
-            if not (vr_cut <= vr_target <= vr_boost):
-                v.err("vocalRider.targetLiftDb", "必须在 [maxCutDb, maxBoostDb] 内", vr_target)
-            if vr_enabled and vr_amount and vr_amount > 0:
-                vr_target_eff = max(vr_cut, min(vr_boost, vr_target * vr_amount))
-            else:
-                vr_target_eff = 0.0
 
     # ---------- 单位/有效增益/守卫 ----------
     effective_bands = []
@@ -396,15 +414,28 @@ def validate_preset(preset):
 
     # 单位汇总检查
     unit_summary = {
-        "preampDb": {"unit": "dB", "value": preamp, "domain": "[-24,+12]"},
+        "preampDb": {"unit": "dB", "value": preamp, "domain": "[-24,+12]", "scope": "global"},
         "limiter.thresholdDb": {"unit": "dBFS", "value": limiter.get("thresholdDb") if isinstance(limiter, dict) else None, "domain": "[-24,0]"},
+        "autoEq.strategy": {"enum": ["exact", "natural", "grid"], "default": "exact", "value": strategy},
+        "autoEq.name": {
+            "value": auto_eq_name,
+            "semantics": "仅 AutoEQ 文件名（basename），不承载档位；档位由 strategy 表达；不参与音频/守卫/评分",
+        },
         "autoEq.amount": {"unit": "无量纲", "value": amount, "domain": "[0,1]"},
+        "autoEq.preampDb": {
+            "unit": "dB", "base": auto_eq_preamp, "effective": auto_eq_preamp_effective,
+            "domain": "[-24,+12]", "formula": "autoEq.preampDb_eff = autoEq.preampDb * amount；amount=0 → 0.0",
+        },
         "autoEq.bands": {
             "count": len(auto_bands),
             "gainDb_unit": "dB", "fcHz_unit": "Hz", "q_unit": "无量纲",
             "max_abs_gainDb": max((abs(b.gainDb) for b in auto_bands), default=0.0),
         },
-        "vocalRider.targetEffDb": {"unit": "dB", "value": vr_target_eff},
+        "vocalRider": {
+            "unit": "无量纲", "enabled": vr.get("enabled") if isinstance(vr, dict) else None,
+            "amount": vr.get("amount") if isinstance(vr, dict) else None,
+            "semantics": "仅契约与 JSON 透传、不进实时链、不影响音频",
+        },
     }
     v.checks["units"] = unit_summary
 
@@ -416,14 +447,18 @@ def validate_preset(preset):
         "limiterThresholdDb": limiter.get("thresholdDb") if isinstance(limiter, dict) else None,
         "autoEq": {
             "enabled": auto_eq.get("enabled") if isinstance(auto_eq, dict) else None,
+            "name": auto_eq_name,
+            "strategy": strategy,
             "amount": amount,
-            "strategy": auto_eq.get("strategy") if isinstance(auto_eq, dict) else None,
+            "preampDb": auto_eq_preamp,
+            "preampDbEffective": auto_eq_preamp_effective,
             "bands": len(auto_bands),
         },
         "vocalRider": {
             "enabled": vr.get("enabled") if isinstance(vr, dict) else None,
             "amount": vr.get("amount") if isinstance(vr, dict) else None,
-            "targetEffDb": vr_target_eff,
+            "passthroughOnly": True,
+            "affectsAudio": False,
         },
     }
     return v
@@ -466,6 +501,35 @@ def validate_report(report, preset, v: Validator):
     checks["preamp_match"] = abs(float(solver.get("preamp_db", 1e9)) - float(preset.get("preampDb", 0))) < 1e-9
     checks["amount_match"] = abs(float(solver.get("amount", -1)) - float(auto_eq.get("amount", -1))) < 1e-9
     checks["bypass_match"] = (report.get("bypass_bitwise") is True) == (auto_eq.get("amount") == 0.0)
+    # 口径新增检查：strategy / name / autoEq.preampDb 等比联动 / vocalRider 仅两字段透传
+    ae_amount = auto_eq.get("amount")
+    ae_preamp = auto_eq.get("preampDb")
+    checks["strategy_match"] = (solver.get("strategy") == auto_eq.get("strategy")
+                                and auto_eq.get("strategy") in STRATEGIES)
+    checks["auto_eq_name_match"] = solver.get("auto_eq_name") == auto_eq.get("name")
+    checks["auto_eq_preamp_field_match"] = (
+        ae_preamp is not None and abs(float(solver.get("auto_eq_preamp_db_field", 1e9)) - float(ae_preamp)) < 1e-9
+    )
+    if ae_amount == 0.0:
+        checks["auto_eq_preamp_link"] = (ae_preamp == 0.0
+                                         and solver.get("auto_eq_preamp_db_effective") == 0.0)
+    else:
+        eff = float(solver.get("auto_eq_preamp_db_effective", 1e9))
+        checks["auto_eq_preamp_link"] = (
+            ae_preamp is not None and ae_amount is not None
+            and abs(float(ae_preamp) * float(ae_amount) - eff) < 1e-6
+            and abs(float(solver.get("auto_eq_preamp_db_base", 1e9)) - float(ae_preamp)) < 1e-6
+        )
+    max_eff_gain = 0.0
+    if ae_amount is not None and ae_amount > 0.0:
+        gains = [float(b.get("gainDb", 0.0)) for b in (auto_eq.get("bands") or []) if isinstance(b, dict)]
+        max_eff_gain = max(0.0, max(gains, default=0.0)) * float(ae_amount)
+    checks["auto_eq_preamp_headroom"] = (
+        ae_amount == 0.0 or abs(-max_eff_gain - float(solver.get("auto_eq_preamp_db_effective", 1e9))) <= 0.011
+    )
+    vr_preset = preset.get("vocalRider") or {}
+    checks["vocalRider_passthrough_only"] = (isinstance(vr_preset, dict)
+                                              and set(vr_preset.keys()) == {"enabled", "amount"})
     for k, ok in checks.items():
         if not ok:
             v.err(f"report.{k}", "报告一致性检查失败")
