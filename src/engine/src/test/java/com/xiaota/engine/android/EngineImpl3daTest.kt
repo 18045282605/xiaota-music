@@ -84,6 +84,7 @@ class EngineImpl3daTest {
         assertEquals(OutputRoute.THREE_DA_12CH, report.route)
         assertTrue(report.details.any { it.contains("THREE_DA_12CH") })
         assertTrue(report.details.any { it.contains("packet=44472") })
+        assertTrue(report.details.any { it.contains("probe18") })
 
         engine.close()
         assertFalse(engine.status().opened)

@@ -27,6 +27,9 @@ import java.nio.ByteBuffer
  * 看门狗（CON-AUDIO-006 / dd9ab10）：只在 `playing == true` 时对写阻塞计时，超过
  * [STALL_TIMEOUT_MS] = 6000 ms 抛 `WriteException(-101)`；`play()`/`pause()` 清零计时，
  * 非播放态（冷启预缓冲灌静音占位）不误判。
+ *
+ * 口径来源：云屿 496 移交说明（3DA 打包器与看门狗/回退设计，协议层已验证到 MCR metadata 层；
+ * 真车出声仍待 probe18，本实现不把 JVM 单测当作真车出声结论）。
  */
 class Avtr3daAudioSink internal constructor(
     private val outputFactory: AudioOutputFactory,

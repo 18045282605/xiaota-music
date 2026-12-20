@@ -4,7 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 阿维塔 06 3DA 7.1.4 直出协议常量（来自云屿 probe17b / probe17c / probe17d 真车实测）。
+ * 阿维塔 06 3DA 7.1.4 直出协议常量（口径对齐云屿 496 基线 / probe17b、17c、17d；
+ * 协议层已验证到 MCR metadata 层，真车出声仍待 probe18）。
  *
  * 所有魔数/偏移只允许在本文件出现；打包器与 sink 都从这里取。
  *
