@@ -49,7 +49,7 @@ knowledge/
 
 ## 当前事实速查（截至 2026-12-20）
 
-- 仓库：`github.com/18045282605/xiaota-music`；`db/index.json` 共 **72 条**（verified 37 / unverified 4 / not_tested 13 / todo 18）。
+- 仓库：`github.com/18045282605/xiaota-music`；`db/index.json` 共 **74 条**（verified 38 / unverified 4 / not_tested 13 / todo 19）。
 - 云屿音乐最新：`com.cloudisle.music` versionCode **496** / `1.9.8-own.496`（工作区未提交改动待打 tag/入库；495/496 已装平板实测）。
 - 音源面板：网易 10 档、QQ 仅 Q001「全景声 5.1」、酷狗 5 档（`super/res/sq/hq/128`，面板母带/SQ 两槽）。
 - QQ 实测：Q001 真 5.1 FLAC（6ch/44.1k/16bit）优先；Q003「7.1.4」是 5.1 + 3 对重复/派生声道，不追；Q000 是 2ch 双耳成品。
