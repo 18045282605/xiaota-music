@@ -1,5 +1,8 @@
 package com.xiaota.app.shell
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,10 +122,31 @@ fun AuroraShell() {
     val inCall by AppGraph.inCall.collectAsState()
     val toast by AppGraph.toast.collectAsState()
     val bookmarks by AppGraph.bookmarks.collectAsState()
+    val localAudio by AppGraph.localAudio.collectAsState()
 
     // 测量文件选择（SAF）：选中后在 IO 线程读取文本，再交给 :core 的 stub 解析器预览
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    // 本地音乐扫描：Android 13+ 读媒体音频权限，12 及以下读外部存储；授权后走 MediaStore 扫描
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            AppGraph.scanLocalAudio()
+        } else {
+            AppGraph.showToast("未授予音频读取权限：无法扫描本地音乐（可在系统设置里开启）")
+        }
+    }
+    val requestLocalScan: () -> Unit = {
+        val granted = context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+        if (granted) AppGraph.scanLocalAudio() else audioPermissionLauncher.launch(audioPermission)
+    }
     val measurementPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -282,6 +306,13 @@ fun AuroraShell() {
                                 AppGraph.playFromSearch(index)
                                 destinationKey = AuroraDestination.NowPlaying.name
                             },
+                            local = localAudio,
+                            onScanLocal = requestLocalScan,
+                            onPlayLocal = { tracks, index ->
+                                AppGraph.playLocal(tracks, index)
+                                destinationKey = AuroraDestination.NowPlaying.name
+                            },
+                            onEnqueueLocal = AppGraph::enqueueLocal,
                         )
 
                         AuroraDestination.Sources -> SourceManageScreen(

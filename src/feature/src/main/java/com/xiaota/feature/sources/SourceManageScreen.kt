@@ -108,21 +108,29 @@ fun SourceManageScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // ---------- 三源卡片 ----------
-        Row(
+        // ---------- 在线音源卡片：按 3 列 × 2 行排（网易 / QQ / 酷狗 / 酷我 / 咪咕 / 哔哩哔哩） ----------
+        Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
         ) {
-            Source.values().forEach { source ->
-                SourceCard(
-                    item = state.item(source),
-                    onToggleEnabled = { onSetEnabled(source, !state.item(source).enabled) },
-                    onOpenImport = {
-                        importTarget = source
-                        importPayload = ""
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
+            Source.online.chunked(3).forEach { rowSources ->
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
+                ) {
+                    rowSources.forEach { source ->
+                        SourceCard(
+                            item = state.item(source),
+                            onToggleEnabled = { onSetEnabled(source, !state.item(source).enabled) },
+                            onOpenImport = {
+                                importTarget = source
+                                importPayload = ""
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                    repeat(3 - rowSources.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
 
@@ -134,7 +142,7 @@ fun SourceManageScreen(
             val footer = when {
                 state.healthError != null -> "状态刷新失败：${state.healthError}"
                 !state.healthChecked -> "尚未刷新登录态：点「刷新状态」读取各源账号"
-                else -> "登录态已刷新 · 启用 ${state.enabledSources.size}/3 个源参与搜索"
+                else -> "登录态已刷新 · 启用 ${state.enabledSources.size}/${Source.online.size} 个源参与搜索"
             }
             Text(
                 text = state.lastAction?.let { "$it · $footer" } ?: footer,
@@ -203,9 +211,9 @@ fun SourceManageScreen(
             )
 
             RiskAction.ClearAll -> Triple(
-                "风险确认 · 一键清除三源登录态",
-                "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（设备标识保留），清除后需要重新登录，" +
-                    "未登录时 QQ / 酷狗只能试听 128k。确认清除全部？",
+                "风险确认 · 一键清除全部音源登录态",
+                "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（酷我 / 咪咕 / 哔哩哔哩为游客接口，无本地会话；设备标识保留），" +
+                    "清除后需要重新登录，未登录时 QQ / 酷狗多数曲目只能试听或受 VIP 限制。确认清除全部？",
                 "确认清除",
             )
         }
