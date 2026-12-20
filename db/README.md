@@ -61,3 +61,4 @@ db/
 | 还有哪些没测 / 没做 | `db/not-tested/`、`db/todo/` |
 | 原厂 SDK 反射能不能用 | `db/unverified/CON-AUDIO-003-*` |
 | 外部开源播放器/音源哪些能抄、什么许可 | `db/resources/README.md`、`db/resources/catalog.json` |
+| 主流音乐 App 全景声真假、QQ Q001/Q003/Q005 区别 | `CON-AUDIO-024`、`CON-AUDIO-025`、`MEA-20261220-08` |
