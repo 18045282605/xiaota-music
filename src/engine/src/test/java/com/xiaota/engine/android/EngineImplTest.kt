@@ -92,7 +92,8 @@ class EngineImplTest {
         assertFalse(engine.open(OutputRoute.THREE_DA_12CH))
         val reason = engine.status().fallbackReason!!
         assertFalse(reason.contains("locked"))
-        assertTrue(reason.contains("skeleton"))
+        assertTrue(reason.contains("3DA"))
+        assertTrue(reason.contains("bus10_3da_out"))
     }
 
     @Test

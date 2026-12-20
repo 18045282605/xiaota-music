@@ -12,19 +12,34 @@ import java.nio.ByteOrder
  * 写完一个包立刻换到另一个 buffer 并先填好包头；pending 未吃完前不得再 pushFrame，
  * 避免覆写 AudioTrack 仍可能持有的数据（#50 反压规则）。
  *
+ * 打包参数可配置（默认取真车验证口径）：
+ *  - [metaFrames] = metadata 帧数 N（默认 826）
+ *  - [payloadFrames] = 每包 payload 帧数（默认 1024）
+ *  - [channels] = 每帧通道数（默认 12）
+ *  - [dither] / [seed] = TPDF 抖动开关与 RNG 种子
+ *
  * 输出前做 TPDF 抖动（±1 LSB 三角分布）到 16 bit；可关（dither=false 时用于金标准向量比对）。
  */
 class ThreeDaPacketizer(
     private val dither: Boolean = true,
     seed: Int = 0x5EED1234,
+    val metaFrames: Int = ThreeDaProtocol.META_FRAMES,
+    val payloadFrames: Int = ThreeDaProtocol.PAYLOAD_FRAMES,
+    val channels: Int = ThreeDaProtocol.CHANNELS,
 ) {
-    private val header = ThreeDaProtocol.buildHeaderTemplate()
+    /** 单包总字节数（默认 44,472 B）。 */
+    val packetBytes: Int = ThreeDaProtocol.packetBytes(metaFrames, payloadFrames, channels)
+
+    /** 包头字节数（默认 19,896 B）。 */
+    val headerBytes: Int = ThreeDaProtocol.headerBytes(metaFrames)
+
+    private val header = ThreeDaProtocol.buildHeaderTemplate(metaFrames, payloadFrames, channels)
     private val bufA = newPacketBuffer()
     private val bufB = newPacketBuffer()
     private var fill: ByteBuffer = bufA
     private var spare: ByteBuffer? = bufB
     private var pending: ByteBuffer? = null
-    private var payloadFrames = 0
+    private var filledFrames = 0
     private var rng = seed
 
     var packetsBuilt = 0L
@@ -33,16 +48,19 @@ class ThreeDaPacketizer(
         private set
 
     init {
+        require(metaFrames >= 0) { "metaFrames must be >= 0" }
+        require(payloadFrames > 0) { "payloadFrames must be > 0" }
+        require(channels > 0) { "channels must be > 0" }
         beginFill()
     }
 
     private fun newPacketBuffer(): ByteBuffer =
-        ByteBuffer.allocateDirect(ThreeDaProtocol.PACKET_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        ByteBuffer.allocateDirect(packetBytes).order(ByteOrder.LITTLE_ENDIAN)
 
     private fun beginFill() {
         fill.clear()
-        fill.put(header, 0, ThreeDaProtocol.HEADER_BYTES)
-        payloadFrames = 0
+        fill.put(header, 0, headerBytes)
+        filledFrames = 0
     }
 
     fun reset() {
@@ -55,14 +73,14 @@ class ThreeDaPacketizer(
         spare = bufB
         bufA.clear()
         bufB.clear()
-        payloadFrames = 0
+        filledFrames = 0
         beginFill()
     }
 
     fun hasPending(): Boolean = pending != null
-    fun hasPartial(): Boolean = payloadFrames > 0
+    fun hasPartial(): Boolean = filledFrames > 0
 
-    /** 当前待写出的整包（position=已写偏移，limit=44,472）；无 pending 时为 null。 */
+    /** 当前待写出的整包（position=已写偏移，limit=packetBytes）；无 pending 时为 null。 */
     fun pendingBuffer(): ByteBuffer? = pending
 
     fun pendingRemaining(): Int = pending?.remaining() ?: 0
@@ -77,21 +95,24 @@ class ThreeDaPacketizer(
     }
 
     /**
-     * 喂入一帧 12ch 样本（已乘前级、限幅后的 double，范围约 ±1）。
-     * 返回 true 表示此帧填满了 1024 帧 payload，可以 drain 了。
+     * 喂入一帧 [channels] 通道样本（已乘前级、限幅后的 double，范围约 ±1）。
+     * 返回 true 表示此帧填满了 [payloadFrames] 帧 payload，可以 drain 了。
      * 调用前必须保证 pending == null；否则说明上一包还没写完，调用方逻辑有误。
      */
     fun pushFrame(src: DoubleArray, offset: Int = 0): Boolean {
         check(pending == null) { "pushFrame while packet pending" }
-        for (c in 0 until ThreeDaProtocol.CHANNELS) {
+        require(offset >= 0 && offset + channels <= src.size) {
+            "frame buffer too small: offset=$offset channels=$channels size=${src.size}"
+        }
+        for (c in 0 until channels) {
             val v = src[offset + c]
             val x: Double = (if (v.isFinite()) v else 0.0) * 32768.0 + (if (dither) nextUnit() - nextUnit() else 0.0)
             val clamped = if (x > 32767.0) 32767.0 else if (x < -32768.0) -32768.0 else x
             val q = Math.round(clamped).toInt().coerceIn(-32768, 32767)
             fill.putShort(q.toShort())
         }
-        payloadFrames++
-        if (payloadFrames >= ThreeDaProtocol.PAYLOAD_FRAMES) {
+        filledFrames++
+        if (filledFrames >= payloadFrames) {
             finishPacket()
             return true
         }
@@ -101,7 +122,7 @@ class ThreeDaPacketizer(
     private fun finishPacket() {
         fill.flip()
         pending = fill
-        payloadFrames = 0
+        filledFrames = 0
         val next = spare
         check(next != null) { "no spare packet buffer" }
         spare = null
@@ -110,17 +131,17 @@ class ThreeDaPacketizer(
         packetsBuilt++
     }
 
-    /** 把不足 1024 帧的尾包用静音补满并封包；返回是否有 pending。 */
+    /** 把不足 [payloadFrames] 帧的尾包用静音补满并封包；返回是否有 pending。 */
     fun padTailToPacket(): Boolean {
         if (pending != null) return true
-        if (payloadFrames > 0) {
-            while (payloadFrames < ThreeDaProtocol.PAYLOAD_FRAMES) {
-                for (c in 0 until ThreeDaProtocol.CHANNELS) {
+        if (filledFrames > 0) {
+            while (filledFrames < payloadFrames) {
+                for (c in 0 until channels) {
                     val d = if (dither) nextUnit() - nextUnit() else 0.0
                     val q = Math.round(d).toInt().coerceIn(-32768, 32767)
                     fill.putShort(q.toShort())
                 }
-                payloadFrames++
+                filledFrames++
             }
             finishPacket()
         }

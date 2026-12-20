@@ -1,5 +1,6 @@
 package com.xiaota.engine.android
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -8,14 +9,18 @@ import com.xiaota.engine.api.EngineSpec
 import java.nio.ByteBuffer
 
 /**
- * 2ch PCM16 输出后端抽象：真机由 [AndroidAudioTrackOutput] 直出 AudioTrack；
- * JVM 单测（Android stub 环境 SDK_INT=0）用 [VirtualAudioOutput] 兜底，测试也可注入自定义 [AudioOutputFactory]。
+ * PCM 输出后端抽象：真机由 [AndroidAudioTrackOutput]（2ch）/[AndroidThreeDaAudioTrackOutput]（3DA 12ch）
+ * 直出 AudioTrack；JVM 单测（Android stub 环境 SDK_INT=0）用 [VirtualAudioOutput] 兜底，
+ * 测试也可注入自定义 [AudioOutputFactory]。
  */
 internal interface AudioOutput {
     val sampleRate: Int
     val bufferSizeBytes: Int
     val playbackHeadPosition: Int
     val underrunCount: Int
+
+    /** 3DA 路由命中的输出设备地址（`AudioDeviceInfo.address`）；2ch/虚拟后端为 null。 */
+    val deviceAddress: String? get() = null
 
     fun play(): Boolean
     fun pause()
@@ -30,18 +35,31 @@ internal interface AudioOutput {
     fun writeBlocking(buffer: ByteBuffer, size: Int): Int
 }
 
-internal fun interface AudioOutputFactory {
+internal interface AudioOutputFactory {
     fun open(sampleRate: Int, attributes: AudioAttributes?, sessionId: Int): AudioOutput?
+
+    /**
+     * 打开 3DA 12ch 输出（ENC=1001 / 48 kHz / mask 0x000B58FC / 按 address 选 `bus10_3da_out`）。
+     * 返回 null 表示设备不存在或建轨失败；默认实现返回 null，保持既有 2ch 假工厂兼容。
+     */
+    fun openThreeDa(sampleRate: Int, attributes: AudioAttributes?, sessionId: Int): AudioOutput? = null
 }
 
 /**
  * 默认输出工厂：真机（SDK_INT > 0）走 AudioTrack；JVM 单测的 Android stub 环境（SDK_INT == 0）
  * 返回虚拟后端，保持契约生命周期与诊断在无设备/无模拟器的单测里也可运行。
+ * 3DA 输出需要 [Context] 读取 `AudioManager.getDevices`，无设备/stub 环境返回 null。
  */
-internal object DefaultAudioOutputFactory : AudioOutputFactory {
+internal class DefaultAudioOutputFactory(private val context: Context? = null) : AudioOutputFactory {
     override fun open(sampleRate: Int, attributes: AudioAttributes?, sessionId: Int): AudioOutput? {
         if (Build.VERSION.SDK_INT == 0) return VirtualAudioOutput(sampleRate)
         return AndroidAudioTrackOutput.open(sampleRate, attributes, sessionId)
+    }
+
+    override fun openThreeDa(sampleRate: Int, attributes: AudioAttributes?, sessionId: Int): AudioOutput? {
+        if (Build.VERSION.SDK_INT == 0) return null
+        val ctx = context ?: return null
+        return AndroidThreeDaAudioTrackOutput.open(ctx, sampleRate, attributes, sessionId)
     }
 }
 
