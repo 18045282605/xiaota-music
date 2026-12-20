@@ -9,6 +9,7 @@ import com.aurora06.source.SourceException
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.SourceKit
 import com.aurora06.source.Track
+import com.aurora06.source.TrackMatcher
 import com.aurora06.source.userHint
 
 /**
@@ -29,6 +30,25 @@ class SourceRepository(context: Context) {
         kit.play(track, quality, allowFallback = true)
 
     suspend fun health(): List<SourceHealth> = kit.health()
+
+    /**
+     * 切源保进度用：在其它音源里找同曲（标题/歌手/时长匹配，阈值与跨源兜底一致）。
+     * 只做搜索匹配，不解析直链；解析仍走 [play]（含跨源兜底）。
+     */
+    suspend fun findOnOtherSources(track: Track, sources: List<Source>): Track? {
+        val candidates = sources.filter { it != track.source }
+        if (candidates.isEmpty()) return null
+        val keyword = listOf(track.title, track.artists.firstOrNull().orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        if (keyword.isBlank()) return null
+        val report = kit.searchAll(keyword, limit = 8, sources = candidates)
+        return report.allTracks
+            .map { it to TrackMatcher.score(track, it) }
+            .filter { (_, score) -> score >= 0.72 }
+            .maxByOrNull { it.second }
+            ?.first
+    }
 
     /**
      * 一键清除本机保存的三源登录会话（Cookie / token / 昵称缓存）。

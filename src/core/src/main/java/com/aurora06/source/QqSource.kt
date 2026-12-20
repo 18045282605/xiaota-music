@@ -202,7 +202,8 @@ class QqSource(
     private data class Tier(val prefix: String, val exts: List<String>, val label: String, val rank: Int)
 
     private val allTiers = listOf(
-        Tier("Q003", listOf(".ogg", ".mgg"), "全景声 7.1.4", 12),
+        // Q003 实测为 5.1 核心 + 三对重复/派生通道（秩 9），不是真 7.1.4：标签不得再写 7.1.4/全景声
+        Tier("Q003", listOf(".ogg", ".mgg"), "5.1 核心/扩展", 12),
         Tier("Q005", listOf(".ogg", ".mgg"), "全景声 4.0", 11),
         Tier("Q001", listOf(".flac"), "全景声 5.1", 10),
         Tier("AI00", listOf(".flac"), "母带", 9),

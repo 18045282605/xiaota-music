@@ -309,7 +309,30 @@ private fun SourceCard(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        // 分源歌单 / 书签（交互层对齐云屿 496；歌单源 API 未接，只展示占位，不伪造内容）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = item.playlistNote,
+                style = AuroraType.caption,
+                color = AuroraColors.TextDecoration,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "书签 ${item.bookmarkCount}",
+                style = AuroraType.caption,
+                color = if (item.bookmarkCount > 0) AuroraColors.Accent else AuroraColors.TextTertiary,
+                maxLines = 1,
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
         // 失败状态 / 启停说明
         Column(
             modifier = Modifier

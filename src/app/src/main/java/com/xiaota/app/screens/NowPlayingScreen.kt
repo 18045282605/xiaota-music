@@ -37,9 +37,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurora06.source.AudioQuality
 import com.aurora06.source.Track
 import com.xiaota.app.PlaceholderData
 import com.xiaota.core.player.PlaybackState
+import com.xiaota.core.player.QualityPolicy
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.feature.engine.PresetEntry
 import com.xiaota.feature.engine.SoundEffectEntry
@@ -83,6 +85,10 @@ fun NowPlayingScreen(
     onToggleSoundEffect: () -> Unit,
     onNextPreset: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectQuality: (AudioQuality) -> Unit = {},
+    onSwitchSource: () -> Unit = {},
+    bookmarked: Boolean = false,
+    onToggleBookmark: () -> Unit = {},
 ) {
     val driving = driveMode == DriveMode.Driving
     val track = state.track ?: state.requested
@@ -192,6 +198,79 @@ fun NowPlayingScreen(
                 }
             }
 
+            // 切档即时重载（保进度）+ 切源保进度 + 书签；档位标签跟随实际取流结果
+            Spacer(Modifier.height(AuroraSpacing.xxs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AudioQuality.entries.forEach { quality ->
+                    val selected = state.requestedQuality == quality
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (selected) AuroraColors.Accent.copy(alpha = 0.18f)
+                                else AuroraColors.Panel.copy(alpha = 0.72f)
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) AuroraColors.Accent.copy(alpha = 0.50f) else AuroraColors.Hairline,
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable(enabled = track != null) { onSelectQuality(quality) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = QualityPolicy.shortLabel(quality),
+                            style = AuroraType.caption,
+                            color = if (selected) AuroraColors.Accent else AuroraColors.TextSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            state.qualityHint?.let { hint ->
+                Spacer(Modifier.height(AuroraSpacing.xxs))
+                Text(
+                    text = hint,
+                    style = AuroraType.caption,
+                    color = AuroraColors.Warning,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(AuroraSpacing.xxs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ActionChip(
+                    label = if (state.resolving) "换源中…" else "切源保进度",
+                    enabled = track != null && !state.resolving,
+                    onClick = onSwitchSource,
+                )
+                ActionChip(
+                    label = if (bookmarked) "已加入书签" else "加入书签",
+                    enabled = track != null,
+                    active = bookmarked,
+                    onClick = onToggleBookmark,
+                )
+                if (state.note.isNotBlank()) {
+                    Text(
+                        text = state.note,
+                        style = AuroraType.caption,
+                        color = AuroraColors.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             state.error?.let { message ->
                 Spacer(Modifier.height(AuroraSpacing.xs))
                 Text(
@@ -290,6 +369,34 @@ fun NowPlayingScreen(
         }
     }
 }
+
+@Composable
+private fun ActionChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    val tint = when {
+        !enabled -> AuroraColors.TextDecoration
+        active -> AuroraColors.Accent
+        else -> AuroraColors.TextSecondary
+    }
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .clip(ClusterChipShape)
+            .background(if (active) AuroraColors.Accent.copy(alpha = 0.16f) else AuroraColors.Panel.copy(alpha = 0.72f))
+            .border(1.dp, if (active) AuroraColors.Accent.copy(alpha = 0.45f) else AuroraColors.Hairline, ClusterChipShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, style = AuroraType.caption, color = tint, maxLines = 1)
+    }
+}
+
+private val ClusterChipShape = RoundedCornerShape(8.dp)
 
 @Composable
 private fun PanelTab(

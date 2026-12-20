@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.app.SearchUiState
 import com.xiaota.ui.components.StatusCapsule
@@ -45,6 +46,7 @@ fun LibraryScreen(
     onSearch: () -> Unit,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    health: List<SourceHealth> = emptyList(),
 ) {
     val tracks = state.tracks
     val failed = state.outcomes.filter { it.error != null }
@@ -85,6 +87,21 @@ fun LibraryScreen(
             },
             style = AuroraType.caption,
             color = AuroraColors.TextTertiary,
+        )
+        // 分源登录态一栏：三源统一搜索时也能一眼看到哪个源是游客态
+        val loginLine = if (health.isEmpty()) {
+            "分源登录态未刷新（到「音源」页点刷新状态）"
+        } else {
+            "分源登录态：" + health.joinToString(" · ") { h ->
+                "${h.source.label} ${if (h.loggedIn) "已登录" else "游客"}"
+            }
+        }
+        Text(
+            text = loginLine,
+            style = AuroraType.caption,
+            color = AuroraColors.TextTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         failed.forEach { outcome ->
             Text(

@@ -79,6 +79,8 @@ fun TuningWorkbenchScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableStateOf(0) }
+    // 12ch 主工作台 / 16ch 内部母线摘要（16ch 引擎未合入，本版只读占位；口径：驻车可编辑、行车只读锁定）
+    var wideBus by rememberSaveable { mutableStateOf(false) }
     val channel = draft.channel(selectedIndex)
     val driving = engine.driving
     val fallback2ch = engine.status.route == OutputRoute.STEREO_2CH
@@ -118,6 +120,27 @@ fun TuningWorkbenchScreen(
                 tone = if (driving) StatusTone.Warning else StatusTone.Neutral,
                 showDot = false,
             )
+            Spacer(Modifier.width(AuroraSpacing.xs))
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(AuroraRadius.input))
+                    .background(AuroraColors.Overlay.copy(alpha = 0.55f))
+                    .border(1.dp, AuroraColors.Hairline, RoundedCornerShape(AuroraRadius.input))
+                    .padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BusTab(
+                    label = "12ch",
+                    selected = !wideBus,
+                    onClick = { wideBus = false },
+                )
+                BusTab(
+                    label = "16ch 摘要",
+                    selected = wideBus,
+                    onClick = { wideBus = true },
+                )
+            }
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onRequestMeasurementFile,
@@ -204,35 +227,42 @@ fun TuningWorkbenchScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // ---------- 主体：通道列表 / 曲线 / 编辑骨架 ----------
-        Row(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
-        ) {
-            ChannelDraftPanel(
-                draft = draft,
-                selectedIndex = selectedIndex,
-                fallback2ch = fallback2ch,
-                onSelect = { selectedIndex = it },
-                modifier = Modifier.width(248.dp).fillMaxHeight(),
+        // ---------- 主体：12ch 通道列表 / 曲线 / 编辑骨架，或 16ch 只读摘要 ----------
+        if (wideBus) {
+            SixteenChSummaryPanel(
+                driving = driving,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        } else {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
             ) {
-                FrequencyResponseChart(channel = channel, modifier = Modifier.weight(1f))
-                PhaseResponseChart(channel = channel, modifier = Modifier.weight(1f))
-            }
+                ChannelDraftPanel(
+                    draft = draft,
+                    selectedIndex = selectedIndex,
+                    fallback2ch = fallback2ch,
+                    onSelect = { selectedIndex = it },
+                    modifier = Modifier.width(248.dp).fillMaxHeight(),
+                )
 
-            TuningEditPanel(
-                channel = channel,
-                editsLocked = editsLocked,
-                lockText = lockText,
-                onDraftChange = onDraftChange,
-                draft = draft,
-                modifier = Modifier.width(298.dp).fillMaxHeight(),
-            )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FrequencyResponseChart(channel = channel, modifier = Modifier.weight(1f))
+                    PhaseResponseChart(channel = channel, modifier = Modifier.weight(1f))
+                }
+
+                TuningEditPanel(
+                    channel = channel,
+                    editsLocked = editsLocked,
+                    lockText = lockText,
+                    onDraftChange = onDraftChange,
+                    draft = draft,
+                    modifier = Modifier.width(298.dp).fillMaxHeight(),
+                )
+            }
         }
 
         // ---------- 测量文件导入预览条 ----------
@@ -340,6 +370,134 @@ private fun ChannelDraftPanel(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "12 路存在性已验证（p22 scan）；150 包 / 12ch 回采 / 30min 长稳未做",
+            style = AuroraType.caption,
+            color = AuroraColors.TextDecoration,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BusTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) AuroraColors.Accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = AuroraType.caption,
+            color = if (selected) AuroraColors.Accent else AuroraColors.TextSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 16ch 内部母线只读摘要（占位）：16 路 = 12 路主母线 B0–B11 + 4 路扩展 O0–O3。
+ * 16ch 引擎尚未合入本包（主输出仍为 12ch 3DA）；口径已定「驻车可编辑、行车只读锁定」，
+ * 本版按只读占位呈现，不提供任何可写控件。
+ */
+@Composable
+private fun SixteenChSummaryPanel(
+    driving: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(AuroraRadius.panel)
+    val buses = listOf(
+        "B0" to "FL", "B1" to "FR", "B2" to "FC", "B3" to "LFE",
+        "B4" to "BL", "B5" to "BR", "B6" to "SL", "B7" to "SR",
+        "B8" to "TFL", "B9" to "TFR", "B10" to "TBL", "B11" to "TBR",
+        "O0" to "上混扩展", "O1" to "上混扩展", "O2" to "上混扩展", "O3" to "上混扩展",
+    )
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(AuroraColors.Panel.copy(alpha = 0.55f))
+            .border(1.dp, AuroraColors.Hairline, shape)
+            .padding(AuroraSpacing.md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "16ch 内部母线 · 只读摘要",
+                style = AuroraType.title,
+                color = AuroraColors.TextPrimary,
+            )
+            Spacer(Modifier.width(AuroraSpacing.sm))
+            StatusCapsule(text = "16ch 引擎未合入 · 只读占位", tone = StatusTone.Warning, showDot = false)
+            Spacer(Modifier.width(AuroraSpacing.xs))
+            StatusCapsule(
+                text = if (driving) "行车锁定" else "驻车可编辑（待合入）",
+                tone = if (driving) StatusTone.Warning else StatusTone.Neutral,
+                showDot = false,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "主输出始终 12ch 3DA · 16ch 仅内部研究母线",
+                style = AuroraType.caption,
+                color = AuroraColors.TextTertiary,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (driving) {
+                "行车锁定：16ch 仅只读摘要，不提供编辑；16ch 引擎合入前保持占位。"
+            } else {
+                "驻车可编辑（已定口径）：16ch 引擎尚未合入本包，当前只读占位；合入后再开放母线编辑与 SpatialPreset。"
+            },
+            style = AuroraType.caption,
+            color = if (driving) AuroraColors.Warning else AuroraColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            buses.chunked(8).forEach { rowBuses ->
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rowBuses.forEach { (bus, name) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(AuroraRadius.input))
+                                .background(AuroraColors.Deepest.copy(alpha = 0.45f))
+                                .border(1.dp, AuroraColors.Hairline, RoundedCornerShape(AuroraRadius.input))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(text = bus, style = AuroraType.label, color = AuroraColors.TextSecondary)
+                            Text(
+                                text = name,
+                                style = AuroraType.caption,
+                                color = AuroraColors.TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(text = "— · 待接入", style = AuroraType.caption, color = AuroraColors.TextDecoration)
                         }
                     }
                 }
