@@ -84,6 +84,78 @@ class LiveSourceProbeTest {
         }
     }
 
+    /**
+     * 酷狗概念版（com.kugou.android.lite，platform=lite）游客态链路核实：
+     *  - 身份：appid=3116 / clientver=11440，签名盐 = 概念版 lite 盐；
+     *  - 搜索：/v2/search/song 额外带 clientver=201；
+     *  - 取流：/v5/url（pid=411、page_id=967177915、version=11430、ppage_id 概念版）。
+     * 只记录真实返回，不吞异常；用于确认「无账号是否能稳定取流」。
+     */
+    @Test
+    fun probeKugouLiteGuest() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val client = probeClient()
+        val salt = "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA"
+        val appid = "3116"
+        val mid = md5Hex("kglite-probe-mid")
+        val dfid = "kgliteprobedfid000000000"
+        val clienttime = (System.currentTimeMillis() / 1000).toString()
+        fun sign(p: Map<String, String>): String =
+            md5Hex(salt + p.toSortedMap().entries.joinToString("") { "${it.key}=${it.value}" } + salt)
+        fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+        fun getText(url: String, params: Map<String, String>, headers: Map<String, String>): Pair<Int, String> {
+            val full = url + "?" + params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+            val b = Request.Builder().url(full).header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
+            headers.forEach { (k, v) -> b.header(k, v) }
+            client.newCall(b.build()).execute().use { res -> return res.code to (res.body?.string().orEmpty()) }
+        }
+        runBlocking {
+            val commonHeaders = mapOf(
+                "dfid" to dfid, "mid" to mid, "clienttime" to clienttime,
+                "kg-rc" to "1", "kg-thash" to "5d816a0", "kg-rec" to "1", "kg-rf" to "B9EDA08A64250DEFFBCADDEE00F8F25F",
+            )
+            val sp = mutableMapOf(
+                "dfid" to dfid, "mid" to mid, "uuid" to "-", "appid" to appid, "clientver" to "201",
+                "clienttime" to clienttime, "keyword" to "海阔天空 Beyond", "page" to "1", "pagesize" to "5",
+                "platform" to "AndroidFilter", "iscorrection" to "1", "privilegefilter" to "0",
+                "area_code" to "1", "dopicfull" to "1",
+            )
+            sp["signature"] = sign(sp)
+            val (sc, sbody) = getText("https://gateway.kugou.com/v2/search/song", sp, commonHeaders + ("x-router" to "complexsearch.kugou.com"))
+            val so = runCatching { SourceJson.parseToJsonElement(sbody).obj() }.getOrNull()
+            val rows = so?.obj("data")?.arr("lists").orEmpty().filterIsInstance<kotlinx.serialization.json.JsonObject>()
+            println("KGLITE search http=$sc status=${so?.str("status")} errcode=${so?.str("errcode")} total=${so?.obj("data")?.str("total")} rows=${rows.size}")
+            rows.take(5).forEach { r ->
+                println("  row: ${r.str("SongName")} / ${r.str("SingerName")} hash=${r.str("FileHash")} privilege=${r.str("Privilege")} payType=${r.str("PayType")} failProcess=${r.str("FailProcess")} mixSongId=${r.str("MixSongID")}")
+            }
+            // 分别尝试 VIP 与免费曲，确认游客 /v5/url 的实际返回
+            listOf(0 to "first(VIP)", 1 to "second(free/live)").forEach { (idx, tag) ->
+                val r = rows.getOrNull(idx) ?: return@forEach
+                val hash = r.str("FileHash").orEmpty().lowercase()
+                for (q in listOf("128", "320", "flac")) {
+                    val p = mutableMapOf(
+                        "dfid" to dfid, "mid" to mid, "uuid" to "-", "appid" to appid, "clientver" to "11430",
+                        "clienttime" to clienttime, "album_id" to (r.str("AlbumID").orEmpty().ifBlank { "0" }),
+                        "area_code" to "1", "hash" to hash, "ssa_flag" to "is_fromtrack", "version" to "11430",
+                        "page_id" to "967177915", "quality" to q, "album_audio_id" to (r.str("MixSongID").orEmpty().ifBlank { "0" }),
+                        "behavior" to "play", "pid" to "411", "cmd" to "26", "pidversion" to "3001",
+                        "IsFreePart" to "0", "ppage_id" to "356753938,823673182,967485191", "cdnBackup" to "1", "module" to "",
+                        "key" to md5Hex(hash + "185672dd44712f60bb1736df5a377e82" + appid + mid + "0"),
+                    )
+                    p["signature"] = sign(p)
+                    val (hc, body) = getText("https://gateway.kugou.com/v5/url", p, commonHeaders + ("x-router" to "trackercdn.kugou.com"))
+                    val o = runCatching { SourceJson.parseToJsonElement(body).obj() }.getOrNull()
+                    val url = o?.str("url").orEmpty()
+                    println("KGLITE v5/url [$tag ${r.str("SongName")} q=$q] http=$hc status=${o?.str("status")} errcode=${o?.str("errcode")} error=${o?.str("error")} url=${url.take(80)}")
+                    if (url.startsWith("http")) {
+                        val pr = probeStream(client, url, referer = "https://www.kugou.com/")
+                        println("  playback probe: ${pr.summary()} hex=${pr.headHex}")
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun probeFreeTracks() {
         if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
