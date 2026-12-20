@@ -9,7 +9,10 @@ import com.aurora06.source.SourceException
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.SourceKit
 import com.aurora06.source.Track
+import com.aurora06.source.TrackMatcher
 import com.aurora06.source.userHint
+import com.xiaota.core.player.LrcParser
+import com.xiaota.core.player.TimedLyricLine
 
 /**
  * 音源门面：UI/播放器只依赖这里，不直接碰各音源实现。
@@ -19,12 +22,53 @@ class SourceRepository(context: Context) {
 
     val kit: SourceKit = SourceKit(PrefSourceSessionStore(context.applicationContext))
 
-    suspend fun searchAll(keyword: String, limit: Int = 10): SearchReport = kit.searchAll(keyword, limit)
+    suspend fun searchAll(
+        keyword: String,
+        limit: Int = 10,
+        sources: List<Source>? = null,
+    ): SearchReport = if (sources == null) kit.searchAll(keyword, limit) else kit.searchAll(keyword, limit, sources)
 
     suspend fun play(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): PlayResolution =
         kit.play(track, quality, allowFallback = true)
 
     suspend fun health(): List<SourceHealth> = kit.health()
+
+    /** 取当前曲目 LRC 并解析成行级歌词；没有歌词或解析失败返回空列表（不抛错）。 */
+    suspend fun lyrics(track: Track): List<TimedLyricLine> {
+        val result = kit.lyrics(track) ?: return emptyList()
+        val main = LrcParser.parse(result.lrc)
+        if (main.isNotEmpty()) return main
+        return LrcParser.parse(result.translation)
+    }
+
+    /**
+     * 切源保进度用：在其它音源里找同曲（标题/歌手/时长匹配，阈值与跨源兜底一致）。
+     * 只做搜索匹配，不解析直链；解析仍走 [play]（含跨源兜底）。
+     */
+    suspend fun findOnOtherSources(track: Track, sources: List<Source>): Track? {
+        val candidates = sources.filter { it != track.source }
+        if (candidates.isEmpty()) return null
+        val keyword = listOf(track.title, track.artists.firstOrNull().orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        if (keyword.isBlank()) return null
+        val report = kit.searchAll(keyword, limit = 8, sources = candidates)
+        return report.allTracks
+            .map { it to TrackMatcher.score(track, it) }
+            .filter { (_, score) -> score >= 0.72 }
+            .maxByOrNull { it.second }
+            ?.first
+    }
+
+    /**
+     * 一键清除本机保存的三源登录会话（Cookie / token / 昵称缓存）。
+     * 只调用各音源自己的 logout()，不动播放队列、历史与其它偏好；设备标识（kg.mid 等）保留。
+     */
+    fun clearAllSessions() {
+        kit.netease.logout()
+        kit.qq.logout()
+        kit.kugou.logout()
+    }
 
     suspend fun diagnoseText(keyword: String): String = kit.diagnoseText(keyword, AudioQuality.STANDARD)
 

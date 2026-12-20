@@ -69,6 +69,55 @@ object AuroraIcons {
         }
     }
 
+    /** 音源管理：三层堆叠（三源列表 / 会话管理）。 */
+    val Sources: ImageVector by lazy {
+        icon("AuroraSources") {
+            rect(4f, 5f, 20f, 7.4f)
+            rect(4f, 10.8f, 20f, 13.2f)
+            rect(4f, 16.6f, 20f, 19f)
+        }
+    }
+
+    /** 导入：向下箭头 + 托盘。 */
+    val Import: ImageVector by lazy {
+        icon("AuroraImport") {
+            moveTo(11f, 3f)
+            lineTo(13f, 3f)
+            lineTo(13f, 12.4f)
+            lineTo(16.2f, 12.4f)
+            lineTo(12f, 17f)
+            lineTo(7.8f, 12.4f)
+            lineTo(11f, 12.4f)
+            close()
+            rect(4f, 19f, 20f, 21f)
+        }
+    }
+
+    /** 清除：垃圾桶。 */
+    val Clear: ImageVector by lazy {
+        icon("AuroraClear") {
+            rect(9f, 3f, 15f, 4.6f)
+            rect(4f, 5.4f, 20f, 7f)
+            rect(6.4f, 8.2f, 8.3f, 19.4f)
+            rect(15.7f, 8.2f, 17.6f, 19.4f)
+            rect(6.4f, 18f, 17.6f, 20.2f)
+            rect(11.1f, 9.6f, 12.9f, 16.6f)
+        }
+    }
+
+    val Plus: ImageVector by lazy {
+        icon("AuroraPlus") {
+            rect(11f, 4f, 13f, 20f)
+            rect(4f, 11f, 20f, 13f)
+        }
+    }
+
+    val Remove: ImageVector by lazy {
+        icon("AuroraRemove") {
+            rect(4f, 11f, 20f, 13f)
+        }
+    }
+
     /** 设置：三条横向滑杆 + 滑钮。 */
     val Settings: ImageVector by lazy {
         icon("AuroraSettings") {

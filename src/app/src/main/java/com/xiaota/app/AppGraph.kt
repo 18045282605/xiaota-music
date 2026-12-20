@@ -1,19 +1,39 @@
 package com.xiaota.app
 
 import android.content.Context
+import com.aurora06.source.AudioQuality
 import com.aurora06.source.SearchOutcome
+import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
 import com.xiaota.core.player.AuroraPlayer
+import com.xiaota.core.player.CallStateMonitor
+import com.xiaota.core.source.SourceCredentialImporter
+import com.xiaota.core.source.SourceImportKind
+import com.xiaota.core.source.SourceImportRequest
+import com.xiaota.core.source.SourceImportResult
 import com.xiaota.core.source.SourceRepository
+import com.xiaota.core.source.StubSourceCredentialImporter
+import com.xiaota.core.tuning.EnginePresets
+import com.xiaota.core.tuning.MeasurementFile
+import com.xiaota.core.tuning.MeasurementParseResult
+import com.xiaota.core.tuning.MeasurementParser
+import com.xiaota.core.tuning.StubMeasurementParser
+import com.xiaota.core.tuning.TuningDraft
 import com.xiaota.engine.android.EngineImpl
+import com.xiaota.feature.sources.SourceManageUiState
+import com.xiaota.feature.tuning.MeasurementImportUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,19 +54,35 @@ data class DiagnosticsUiState(
     val error: String? = null,
 )
 
+/** 失败 toast（交互对齐云屿 496：失败 toast 回灌）：全局浮层，3.5 s 自动消失。 */
+data class UiToast(val id: Long, val text: String)
+
+/** 引擎诊断快照：engine.diagnosticsJson() 的原文 + 读取状态（设置页直接展示）。 */
+data class EngineDiagnosticsUiState(
+    val running: Boolean = false,
+    val text: String = "",
+    val error: String? = null,
+)
+
 /**
- * 进程级单例：音源仓库 + 播放器 + 搜索/诊断状态。
+ * 进程级单例：音源仓库 + 播放器 + 搜索/诊断/音源管理/调音草稿状态。
  * 车机只有一个 Activity、壳不重建，放这里比 ViewModel 更省事。
  */
 object AppGraph {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 导入执行层尚未接入：用 stub，只校验并返回失败，不写 Cookie/token。 */
+    private val credentialImporter: SourceCredentialImporter = StubSourceCredentialImporter()
+
+    /** 测量文件解析器：本轮为 stub，只做结构预览。 */
+    private val measurementParser: MeasurementParser = StubMeasurementParser()
 
     lateinit var repository: SourceRepository
         private set
     lateinit var player: AuroraPlayer
         private set
 
-    /** 引擎门面：正式路径挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 回退 2ch）；FakeEngine 只留给预览。 */
+    /** 引擎门面：只挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 自动回退 2ch）。 */
     lateinit var engine: EngineGateway
         private set
 
@@ -59,12 +95,89 @@ object AppGraph {
     private val _diagnostics = MutableStateFlow(DiagnosticsUiState())
     val diagnostics: StateFlow<DiagnosticsUiState> = _diagnostics.asStateFlow()
 
+    private val _sourceManage = MutableStateFlow(SourceManageUiState())
+    val sourceManage: StateFlow<SourceManageUiState> = _sourceManage.asStateFlow()
+
+    private val _tuningDraft = MutableStateFlow(EnginePresets.flatDraft())
+    val tuningDraft: StateFlow<TuningDraft> = _tuningDraft.asStateFlow()
+
+    /** 最近一次成功下发给引擎的草稿（用于「已下发 / 草稿未下发」判断）。 */
+    private val _tuningApplied = MutableStateFlow<TuningDraft?>(null)
+    val tuningApplied: StateFlow<TuningDraft?> = _tuningApplied.asStateFlow()
+
+    private val _engineDiagnostics = MutableStateFlow(EngineDiagnosticsUiState())
+    val engineDiagnostics: StateFlow<EngineDiagnosticsUiState> = _engineDiagnostics.asStateFlow()
+
+    private val _measurementImport = MutableStateFlow(MeasurementImportUiState())
+    val measurementImport: StateFlow<MeasurementImportUiState> = _measurementImport.asStateFlow()
+
+    private val _inCall = MutableStateFlow(false)
+    val inCall: StateFlow<Boolean> = _inCall.asStateFlow()
+
+    private val _toast = MutableStateFlow<UiToast?>(null)
+    val toast: StateFlow<UiToast?> = _toast.asStateFlow()
+
+    private val _bookmarks = MutableStateFlow<List<Track>>(emptyList())
+    val bookmarks: StateFlow<List<Track>> = _bookmarks.asStateFlow()
+
+    private var callMonitor: CallStateMonitor? = null
+    private var toastSeq = 0L
+    private var toastJob: Job? = null
+
     fun init(context: Context) {
         if (::player.isInitialized) return
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
+        _tuningApplied.value = _tuningDraft.value
+        refreshEngineDiagnostics()
+
+        // 通话态：3DA 被系统拒绝 → 瞬态回退 2ch（不锁死），挂断后重试 3DA
+        val monitor = CallStateMonitor(context.applicationContext)
+        callMonitor = monitor
+        scope.launch {
+            monitor.inCall.collect { inCall ->
+                _inCall.value = inCall
+                player.setInCall(inCall)
+                if (inCall) {
+                    engine.enterCallFallback()
+                    showToast("通话中：3DA 暂不可用，已瞬态回退 2ch；挂断后自动重试")
+                } else {
+                    engine.exitCallFallback()
+                }
+            }
+        }
+        monitor.start()
+
+        // 失败 toast / 音质回落提示：统一从播放状态回灌到全局浮层
+        scope.launch {
+            player.state.map { it.error }.distinctUntilChanged().collect { err ->
+                if (err != null) showToast(err)
+            }
+        }
+        scope.launch {
+            player.state.map { it.qualityHint }.distinctUntilChanged().collect { hint ->
+                if (hint != null) showToast(hint)
+            }
+        }
+    }
+
+    fun showToast(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val id = ++toastSeq
+        _toast.value = UiToast(id, trimmed)
+        toastJob?.cancel()
+        toastJob = scope.launch {
+            delay(3500L)
+            if (_toast.value?.id == id) _toast.value = null
+        }
+    }
+
+    fun dismissToast() {
+        toastJob?.cancel()
+        _toast.value = null
     }
 
     fun setQuery(query: String) {
@@ -74,15 +187,41 @@ object AppGraph {
     fun search() {
         val keyword = _search.value.query.trim()
         if (keyword.isEmpty()) return
+        val enabled = _sourceManage.value.enabledSources
+        if (enabled.isEmpty()) {
+            val message = "全部音源已禁用：请到「音源」页启用至少一个音源"
+            _search.update {
+                it.copy(loading = false, outcomes = emptyList(), error = message)
+            }
+            showToast(message)
+            return
+        }
         scope.launch {
             _search.update { it.copy(loading = true, error = null) }
             val result = runCatching {
-                withContext(Dispatchers.IO) { repository.searchAll(keyword) }
+                withContext(Dispatchers.IO) { repository.searchAll(keyword, sources = enabled) }
             }
             result.onSuccess { report ->
                 _search.update { it.copy(loading = false, outcomes = report.outcomes, error = null) }
+                val failures = report.outcomes.associate { it.source to it.error }
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source !in failures) {
+                                item
+                            } else {
+                                item.copy(failure = failures[item.source])
+                            }
+                        },
+                    )
+                }
+                report.outcomes.filter { it.error != null }.forEach { outcome ->
+                    showToast("${outcome.source.label} 搜索失败：${outcome.error}")
+                }
             }.onFailure { t ->
-                _search.update { it.copy(loading = false, error = repository.hint(t)) }
+                val message = repository.hint(t)
+                _search.update { it.copy(loading = false, error = message) }
+                showToast("搜索失败：$message")
             }
         }
     }
@@ -94,11 +233,66 @@ object AppGraph {
         player.play(tracks, index)
     }
 
+    /** 切档即时重载（保进度）。 */
+    fun setQuality(quality: AudioQuality) {
+        player.setQuality(quality)
+    }
+
+    /** 切源保进度重播（只在启用音源里找同曲；无匹配时回灌失败 toast）。 */
+    fun switchSource() {
+        val enabled = _sourceManage.value.enabledSources
+        player.switchSource(enabled.ifEmpty { Source.values().toList() })
+    }
+
+    /** 本地书签：不依赖任何账号/cookie，只记当前曲目引用（Source + id）。 */
+    fun toggleBookmark(track: Track?) {
+        if (track == null) return
+        val exists = _bookmarks.value.any { it.key == track.key }
+        val updated = if (exists) {
+            _bookmarks.value.filterNot { it.key == track.key }
+        } else {
+            _bookmarks.value + track
+        }
+        _bookmarks.value = updated
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    item.copy(bookmarkCount = updated.count { it.source == item.source })
+                },
+            )
+        }
+        showToast(if (exists) "已移出书签：${track.title}" else "已加入书签：${track.title}")
+    }
+
     fun refreshHealth() {
         scope.launch {
-            _health.value = runCatching {
+            val result = runCatching {
                 withContext(Dispatchers.IO) { repository.health() }
-            }.getOrDefault(emptyList())
+            }
+            result.onSuccess { list ->
+                _health.value = list
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            val health = list.firstOrNull { it.source == item.source }
+                            if (health == null) {
+                                item
+                            } else {
+                                item.copy(
+                                    loggedIn = health.loggedIn,
+                                    account = health.account,
+                                    failure = null,
+                                )
+                            }
+                        },
+                        healthChecked = true,
+                        healthError = null,
+                    )
+                }
+            }.onFailure { t ->
+                _health.value = emptyList()
+                _sourceManage.update { it.copy(healthError = repository.hint(t)) }
+            }
         }
     }
 
@@ -112,8 +306,174 @@ object AppGraph {
             result.onSuccess { text ->
                 _diagnostics.update { it.copy(running = false, text = text) }
             }.onFailure { t ->
-                _diagnostics.update { it.copy(running = false, error = repository.hint(t)) }
+                val message = repository.hint(t)
+                _diagnostics.update { it.copy(running = false, error = message) }
+                showToast("诊断失败：$message")
             }
         }
+    }
+
+    // ---------- 音源管理页 ----------
+
+    fun setSourceEnabled(source: Source, enabled: Boolean) {
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { if (it.source == source) it.copy(enabled = enabled) else it },
+                lastAction = "${source.label}已${if (enabled) "启用" else "禁用"}（仅过滤搜索请求）",
+            )
+        }
+    }
+
+    /** 导入入口：调用 :core 的 stub，明确记录失败/成功结果，不写任何凭据。 */
+    fun importSource(source: Source, payload: String) {
+        val result = credentialImporter.import(
+            SourceImportRequest(source, SourceImportKind.COOKIE_TEXT, payload),
+        )
+        when (result) {
+            is SourceImportResult.Failed -> {
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source == source) {
+                                item.copy(failure = "${result.code} · ${result.message}")
+                            } else {
+                                item
+                            }
+                        },
+                        lastAction = "导入 ${source.label} 失败（stub）",
+                    )
+                }
+                showToast("导入 ${source.label} 失败：${result.message}")
+            }
+
+            is SourceImportResult.Accepted -> {
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source == source) {
+                                item.copy(failure = null, loggedIn = true, account = result.account)
+                            } else {
+                                item
+                            }
+                        },
+                        lastAction = "${source.label} 登录态已导入",
+                    )
+                }
+                showToast("${source.label} 登录态已导入")
+            }
+        }
+    }
+
+    /** 一键清除：调用各音源 logout() 清掉本机会话，再刷新登录态。 */
+    fun clearAllSources() {
+        runCatching { repository.clearAllSessions() }
+        _health.value = emptyList()
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { it.copy(loggedIn = false, account = "", failure = null) },
+                lastAction = "已一键清除三源本地会话（Cookie / token）",
+                healthChecked = false,
+                healthError = null,
+            )
+        }
+        showToast("已一键清除三源本地登录会话")
+        refreshHealth()
+    }
+
+    // ---------- 调音工作台：真实预设 / 草稿下发 / 自检 / 引擎诊断 ----------
+
+    fun setTuningDraft(draft: TuningDraft) {
+        _tuningDraft.value = draft
+    }
+
+    /** 选预设：立即下发真实引擎，并把预设回填成可编辑草稿。 */
+    fun selectTuningPreset(id: String) {
+        engine.selectPreset(id)
+        engine.presetDraft(id)?.let { draft ->
+            _tuningDraft.value = draft
+            _tuningApplied.value = draft
+        }
+        refreshEngineDiagnostics()
+    }
+
+    /** 工作台「应用到引擎」：草稿 → 12 通道 10 段预设，守卫回缩后下发。 */
+    fun applyTuningDraft() {
+        val draft = _tuningDraft.value
+        val info = engine.applyDraft(draft)
+        _tuningApplied.value = draft
+        showToast(
+            if (info.rawOk) {
+                "已应用：${info.presetName}（守卫通过）"
+            } else {
+                "已应用：${info.presetName}（${info.label}，峰值 ${"%.1f".format(info.appliedReport.maxPeakDb)} dB）"
+            },
+        )
+        refreshEngineDiagnostics()
+    }
+
+    /** 重置草稿为直通（不下发，等用户点「应用到引擎」）。 */
+    fun resetTuningDraft() {
+        _tuningDraft.value = EnginePresets.flatDraft()
+    }
+
+    /** 音效总开关：关 → 直通，开 → 恢复当前预设或工作台草稿；随后刷新 diagnosticsJson。 */
+    fun toggleSoundEffect() {
+        engine.setSoundEffectEnabled(!engine.soundEffectEnabled.value)
+        refreshEngineDiagnostics()
+    }
+
+    /** 启动自检（驻车）：跑真实 selfTest()，并刷新 diagnosticsJson。 */
+    fun runEngineSelfTest() {
+        val report = runCatching { engine.runSelfTest() }.getOrNull()
+        refreshEngineDiagnostics()
+        if (report != null) {
+            showToast(
+                when {
+                    !report.passed -> "自检未通过：${report.details.firstOrNull().orEmpty().take(60)}"
+                    report.degraded -> "自检通过（降级）：${report.degradedReason.orEmpty().take(60)}"
+                    else -> "自检通过（${report.route ?: "-"}，${report.packetsWritten} 包）"
+                },
+            )
+        }
+    }
+
+    /** 读取 engine.diagnosticsJson() 原文；设置页直接展示，失败时保留错误信息。 */
+    fun refreshEngineDiagnostics() {
+        if (!::engine.isInitialized) return
+        scope.launch {
+            _engineDiagnostics.update { it.copy(running = true, error = null) }
+            val result = runCatching {
+                withContext(Dispatchers.Default) { engine.diagnosticsJson() }
+            }
+            result.onSuccess { text ->
+                _engineDiagnostics.value = EngineDiagnosticsUiState(running = false, text = text)
+            }.onFailure { t ->
+                _engineDiagnostics.value = EngineDiagnosticsUiState(
+                    running = false,
+                    error = "读取 diagnosticsJson 失败：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}",
+                )
+            }
+        }
+    }
+
+    fun importMeasurement(fileName: String, content: String) {
+        scope.launch {
+            _measurementImport.value = MeasurementImportUiState(fileName = fileName, loading = true)
+            val result = withContext(Dispatchers.Default) {
+                runCatching { measurementParser.parse(MeasurementFile(fileName, content)) }
+                    .getOrElse { t ->
+                        MeasurementParseResult.Failed("解析异常：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}")
+                    }
+            }
+            _measurementImport.value = MeasurementImportUiState(
+                fileName = fileName,
+                loading = false,
+                result = result,
+            )
+        }
+    }
+
+    fun dismissMeasurementImport() {
+        _measurementImport.value = MeasurementImportUiState()
     }
 }

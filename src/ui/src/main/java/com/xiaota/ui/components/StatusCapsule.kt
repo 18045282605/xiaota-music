@@ -27,7 +27,7 @@ enum class StatusTone {
 }
 
 /**
- * 状态胶囊：输出路由（`12CH · 48K · 7.1.4` / `STEREO FALLBACK`）、
+ * 状态胶囊：输出路由（`12CH · 48K · 3DA` / `STEREO FALLBACK`）、
  * 音源 badge、行车锁提示等共用。语义色只给圆点与文字，不刷色块。
  */
 @Composable

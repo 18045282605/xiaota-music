@@ -23,7 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xiaota.app.LyricLine
+import com.xiaota.core.player.TimedLyricLine
 import com.xiaota.ui.design.AuroraColors
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
@@ -35,7 +35,7 @@ import com.xiaota.ui.design.MotionSpec
  */
 @Composable
 fun LyricsStage(
-    lines: List<LyricLine>,
+    lines: List<TimedLyricLine>,
     positionMs: Long,
     driving: Boolean,
     modifier: Modifier = Modifier,
@@ -54,7 +54,7 @@ fun LyricsStage(
 
     if (lines.isEmpty()) {
         Text(
-            text = "暂无歌词 · 占位",
+            text = "暂无歌词（音源未返回 LRC）",
             style = AuroraType.body,
             color = AuroraColors.TextTertiary,
             modifier = modifier,
