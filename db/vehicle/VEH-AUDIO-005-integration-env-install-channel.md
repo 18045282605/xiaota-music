@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, integration, install, environment]
 source: docs/云屿496_移交说明_v1.md（项目负责人移交）；对话 2026-12-20 给原厂系统集成工程师的建议（未实测复核）
 evidence: []
-related: [CON-AUDIO-003, CON-AUDIO-005, CON-AUDIO-007, CON-AUDIO-020, CON-AUDIO-027, CON-AUDIO-028, CON-AUDIO-030, MEA-20261220-03, MEA-20261220-08, PND-AUDIO-016, PND-AUDIO-043]
+related: [CON-AUDIO-003, CON-AUDIO-005, CON-AUDIO-007, CON-AUDIO-020, CON-AUDIO-029, CON-AUDIO-030, CON-AUDIO-032, CON-AUDIO-033, MEA-20261220-03, MEA-20261220-08, PND-AUDIO-016, PND-AUDIO-043]
 owner: 原厂系统集成工程师
 ---
 
@@ -47,7 +47,7 @@ owner: 原厂系统集成工程师
 ## 明确判死的原厂路线（移交说明 v1）
 
 - 《云屿496_移交说明_v1.md》明确“原厂死路别再试”：**`AudioEffect session0`、`AudioSystem.setParameters`、horizon、`/cust`、root**。
-- 逐条机理与更多死路（`setSweetSpot(1)`、`setSmartVolumeMode(0)` 绕开、`ExciterEnable`、`AudioRecord UNPROCESSED`、共享 AudioTrack 跨线程 write 等）见 `CON-AUDIO-027`、`VEH-AUDIO-002`、`knowledge/03` §3.5；本条不重复展开。
+- 逐条机理与更多死路（`setSweetSpot(1)`、`setSmartVolumeMode(0)` 绕开、`ExciterEnable`、`AudioRecord UNPROCESSED`、共享 AudioTrack 跨线程 write 等）见 `CON-AUDIO-032`、`VEH-AUDIO-002`、`knowledge/03` §3.5；本条不重复展开。
 - 移交说明的其它“必须带走的坑”：3DA dev id 29 不能写死（`PND-AUDIO-045` / `VEH-AUDIO-001`）、写失败 / 6 s 看门狗锁 2ch（`CON-AUDIO-013` / `PND-AUDIO-045`）。
 
 ## carmediaui 白名单

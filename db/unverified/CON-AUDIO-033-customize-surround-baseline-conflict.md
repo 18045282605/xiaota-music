@@ -1,5 +1,5 @@
 ---
-id: CON-AUDIO-028
+id: CON-AUDIO-033
 title: 原厂 CUSTOMIZE / surround 恢复基线差异（不覆盖旧值）
 type: conclusion
 status: unverified
@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, oem-sdk, eq, surround, baseline]
 source: docs/云屿496_移交说明_v1.md（项目负责人移交）；对话 2026-12-20 系统集成建议；现有 db 实测记录
 evidence: []
-related: [VEH-AUDIO-002, PND-AUDIO-012, MEA-20261220-07, CON-AUDIO-004, CON-AUDIO-020, CON-AUDIO-022, CON-AUDIO-023, CON-AUDIO-027, PND-AUDIO-032, CON-AUDIO-030]
+related: [VEH-AUDIO-002, PND-AUDIO-012, MEA-20261220-07, CON-AUDIO-004, CON-AUDIO-020, CON-AUDIO-022, CON-AUDIO-023, CON-AUDIO-032, PND-AUDIO-032, CON-AUDIO-030]
 owner: 原厂系统集成工程师
 ---
 

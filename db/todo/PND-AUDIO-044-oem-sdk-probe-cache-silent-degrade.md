@@ -10,7 +10,7 @@ vehicle: none
 tags: [audio, oem-sdk, reflection, todo]
 source: 对话 2026-12-20 给原厂系统集成工程师的建议
 evidence: []
-related: [CON-AUDIO-003, CON-AUDIO-020, CON-AUDIO-027, PND-AUDIO-034, PND-AUDIO-045, PND-AUDIO-048]
+related: [CON-AUDIO-003, CON-AUDIO-020, CON-AUDIO-032, PND-AUDIO-034, PND-AUDIO-045, PND-AUDIO-048]
 owner: 原厂系统集成工程师
 ---
 
@@ -20,7 +20,7 @@ owner: 原厂系统集成工程师
 - 背景：
   - `app_process` 裸跑下 12 个 `ohos.rpc` getter 抛 `UnsatisfiedLinkError`（`CON-AUDIO-003`）；
   - `com.probe.p22` App 进程内已证可写子集（`CON-AUDIO-020`）；
-  - 完整 getter 矩阵仍待 `PND-AUDIO-034`；建议口径的能力分层见 `CON-AUDIO-027`；
+  - 完整 getter 矩阵仍待 `PND-AUDIO-034`；建议口径的能力分层见 `CON-AUDIO-032`；
   - 平板无 `com.huawei.hmsauto.audiocontrol`（`VEH-AUDIO-005`），探测结果应直接走 no-op / 2ch 降级。
 - 当前状态：**todo 未进行**——探测封装与缓存未写。
 - 注意：建议原文要求休眠唤醒后重新探测设备与原厂 SDK 状态，不能沿用休眠前缓存；缓存生命周期需与 `PND-AUDIO-048` 联动。
