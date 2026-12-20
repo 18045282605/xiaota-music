@@ -10,11 +10,11 @@ vehicle: R3258H241597
 tags: [audio, oem-dsp, eq, surround, conclusion]
 source: docs/裁决_20261220.md
 evidence: ["docs/裁决_20261220.md", "docs/引擎_真车验收清单_v1.md", "docs/真车大测试_20261220.md", "外部: measurements/from_cloudisle/p0_2_eq_overlay_results.json (sha256 4840f3d666bbdf833822f26d29e1931ebc76aa34ea65074c0cceb756f53d50a3)", "外部: aurora06/docs/factory_dsp_overlay.md"]
-related: [MEA-20261219-01, MEA-20261220-02, MEA-20261220-06, CON-AUDIO-005, CON-AUDIO-022, CON-AUDIO-014, CON-AUDIO-015, PND-AUDIO-005, PND-AUDIO-014]
+related: [MEA-20261219-01, MEA-20261220-02, MEA-20261220-06, MEA-20261220-07, CON-AUDIO-005, CON-AUDIO-022, CON-AUDIO-023, CON-AUDIO-014, CON-AUDIO-015, PND-AUDIO-005, PND-AUDIO-014]
 owner: 引擎线
 ---
 
-> **2026-12-20 13:00 修订（CON-AUDIO-022 / MEA-20261220-06）**：用户 9 段 EQ 仅在 `surround=1` 等非 2 模式生效；`surround=2` 下两条 SDK 路径的 EQ 写入都不产生可测响应。full2 G2 的 1:1 数据应是在 s1 下测得（原文 G2 surround=2 标注有误）；G0 的 <0.16 dB 是 s2 屏蔽 EQ 所致，而非「读回≠生效」。工程上默认 pin `surround=2` 即绕开用户 EQ 与 s1/s3/s5/s7 染色；只有选择非 2 模式才必须把 9 段写平并读回。HYBRID 原则保留，具体 surround 取值待 P0 #2b 五态复测定。
+> **2026-12-20 13:18 修订（CON-AUDIO-022/023、MEA-20261220-06/07）**：五态实测表明用户 9 段 EQ **仅在 `surround=1` 生效**；`s2/s3/s5/s7` 均屏蔽用户 EQ（两条 SDK 路径都无响应）。full2 G2 的 1:1 数据应是在 s1 下测得（原文 G2 surround=2 标注有误）；G0 的 <0.16 dB 是 s2 屏蔽 EQ 所致，而非「读回≠生效」。工程上默认 pin `surround=2` 即绕开用户 EQ 与 s1/s3/s5/s7 染色；只有选择 `surround=1` 才必须把 9 段写平并读回（s3/s5/s7 也屏蔽用户 EQ，但有各自声场染色）。HYBRID 原则保留，具体 surround 取值待 P0 #2b 五态复测定。
 
 # 结论
 
@@ -32,7 +32,7 @@ owner: 引擎线
 
 ## 工程策略（HYBRID）
 
-- 引擎启动时**显式 pin 原厂后级**：读回并固定 `surround=2`（屏蔽用户 EQ/声场染色）+ 9 段全 0 写入并读回（非 s2 时的保险）+ 其余开关快照留底
+- 引擎启动时**显式 pin 原厂后级**：读回并固定 `surround=2`（屏蔽用户 EQ/声场染色）+ 9 段全 0 写入并读回（切到 s1 时的必要保险）+ 其余开关快照留底
 - 退出/强杀/崩溃看门狗**恢复原厂快照**；原厂快照/恢复从可选项升级为 M1 必做真车项
 - P0 #2b 钉死 surround 取值前，先冻结现场原厂状态 s2；调音/测量前必须显式写定 + 读回（PND-AUDIO-005 / PND-AUDIO-014）
 
