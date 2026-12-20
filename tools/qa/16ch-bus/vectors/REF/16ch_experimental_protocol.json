@@ -1,0 +1,19 @@
+{
+  "test": "REF",
+  "title": "16ch 3DA 实验协议参考（不改变 12ch 输出测试）",
+  "status": "reference_only",
+  "note": "16ch 实验协议仅作参考，不用于主输出；主输出始终 12ch 3DA16 44,472 B 包，所有 T1–T12 判定仍按 12ch 输出",
+  "protocol": {
+    "packet_bytes": 52704,
+    "frames": 1647,
+    "total_chans": 12,
+    "buses": "B0–B11 + O0–O3（16 路内部母线）",
+    "note": "totalChans 必须写 12；16ch 仅内部研究/参考，不改变 12ch 主输出"
+  },
+  "related_db": [
+    "VEH-AUDIO-003",
+    "CON-AUDIO-021",
+    "CON-DSP-001",
+    "PND-AUDIO-010"
+  ]
+}

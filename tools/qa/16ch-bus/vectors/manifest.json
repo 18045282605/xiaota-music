@@ -36,7 +36,7 @@
     "f32": "little-endian float32, interleaved frames x channels",
     "pkt": "3DA16 44,472 B packet: 19,896 B header + 1024 frames x 12ch PCM16 LE"
   },
-  "total_bytes": 2815634,
+  "total_bytes": 2817520,
   "files": {
     "T1/input_16ch_default.f32": {
       "path": "T1/input_16ch_default.f32",
@@ -195,8 +195,8 @@
     },
     "T4/peq_expected.json": {
       "path": "T4/peq_expected.json",
-      "bytes": 5566,
-      "sha256": "11020a66c8a00cb90473be6333d081118210bec56d7d22a20489fab9fc925059"
+      "bytes": 5655,
+      "sha256": "054e17750bbf08964818be5a091474e981a313e9e117b7d7b0f3bf01351c4513"
     },
     "T4/delay_criteria.json": {
       "path": "T4/delay_criteria.json",
@@ -250,13 +250,13 @@
     },
     "T7/surround_policy.json": {
       "path": "T7/surround_policy.json",
-      "bytes": 773,
-      "sha256": "77cf67bcd4eb8f79e9b421f631dc49b911b20fef418ce7de636615b3845c2b20"
+      "bytes": 846,
+      "sha256": "42e5d873dbcb427a146066d64d07a270023dc9343d7d9f79b79311896f70c24a"
     },
     "T7/lifecycle_cases.json": {
       "path": "T7/lifecycle_cases.json",
-      "bytes": 5851,
-      "sha256": "33262088b5540e7352ceea23fce14a0d25c933c5bb8d3f188d9fe40280c0b1fe"
+      "bytes": 6455,
+      "sha256": "38befabbd9df9049f4b3aa78b1d9dfe6934e8cc6c2af7656e40a538a3cda3499"
     },
     "T8/ambience_off_config.json": {
       "path": "T8/ambience_off_config.json",
@@ -320,8 +320,13 @@
     },
     "CAP/capture_gaps.json": {
       "path": "CAP/capture_gaps.json",
-      "bytes": 1086,
-      "sha256": "fb2573e89faf9a7376d16177343f40862ae38d8e4bb0a047b97dc139f80f5e63"
+      "bytes": 1583,
+      "sha256": "d36726e0bd6050338487f686b07eecbf39b894c7a16b30160fbbd458bbc97e75"
+    },
+    "REF/16ch_experimental_protocol.json": {
+      "path": "REF/16ch_experimental_protocol.json",
+      "bytes": 623,
+      "sha256": "a51091278b6f0ba93119bd2b74fcc6c6e91778bb6529930eb14ee558f36dfd4b"
     }
   },
   "vectors": [
@@ -491,7 +496,15 @@
       "files": [
         "CAP/capture_gaps.json"
       ],
-      "criteria": "CAP-150 与 CAP-12CH 当前均 BLOCKED；无合法实车包样本/sha、无 12ch 采集通路"
+      "criteria": "CAP-150 仍 BLOCKED；CAP-12CH 存在性已验（p22 scan 34 s、12 路有声、44,472 B）、回采未做"
+    },
+    {
+      "id": "V-REF-16ch-experimental-protocol",
+      "test": "REF",
+      "files": [
+        "REF/16ch_experimental_protocol.json"
+      ],
+      "criteria": "参考项：52,704 B / 1647 帧 / totalChans=12 / B0–B11+O0–O3；不改变 12ch 输出测试"
     }
   ]
 }

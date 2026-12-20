@@ -628,8 +628,9 @@ def gen_t4(out: Path, mf: Manifest) -> None:
         "analytical_tolerance_db": 1e-4,
         "time_domain_tolerance_db": 0.1,
         "realcar_oem_eq_judgment_hz": [20, 8000],
-        "oem_eq_scope_note": "以上频点为离线引擎 DSP 参考；原厂 EQ 实车判定限 20–8000 Hz（>10 kHz 不可信），"
-                             "且仅 s1 下用户 EQ 生效（旧 seteq 与 Basic seteqbasic 等效）；s2/3/5/7 写入被屏蔽；"
+        "oem_eq_scope_note": "以上频点为离线引擎 DSP 参考；原厂 EQ 实车判定限 20–8000 Hz（>10 kHz 不可信）。"
+                             "G2 实测实际在 s1：b0–b7 约 1:1（40 Hz–8 kHz），b8 无响应；仅 s1 下用户 EQ 生效"
+                             "（旧 seteq 与 Basic seteqbasic 等效）；s2 屏蔽用户 EQ（s3/5/7 亦屏蔽）；"
                              "Advanced/b8 无数据，不纳入判定",
         "cases": peq_expected,
     })
@@ -857,11 +858,12 @@ def gen_t7(out: Path, mf: Manifest) -> None:
         "not_recommended": [5],
         "requires_flat_eq_write_and_readback": [1],
         "eq_activation": {
-            "s1": "用户 9 段 EQ 生效；旧 seteq 与 Basic seteqbasic 等效；pin 时必须写平 9 段并逐段读回校验",
-            "s2": "用户 EQ 写入被屏蔽（默认候选；仍写平并读回作冗余保险）",
-            "s3": "用户 EQ 写入被屏蔽",
-            "s5": "用户 EQ 写入被屏蔽；不建议作为默认值",
-            "s7": "用户 EQ 写入被屏蔽",
+            "s1": "用户 9 段 EQ 生效；G2 实测实际在 s1，b0–b7 约 1:1（40 Hz–8 kHz），b8 无响应；"
+                  "旧 seteq 与 Basic seteqbasic 等效；pin 时必须写平 9 段并逐段读回校验",
+            "s2": "屏蔽用户 EQ（默认候选；仍写平并读回作冗余保险；不得以声学响应判 EQ 生效）",
+            "s3": "屏蔽用户 EQ",
+            "s5": "屏蔽用户 EQ；不建议作为默认值",
+            "s7": "屏蔽用户 EQ",
         },
         "eq_scope": {
             "judgment_hz": [20, 8000],
@@ -957,18 +959,25 @@ def gen_t7(out: Path, mf: Manifest) -> None:
                 "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致；原厂不会自动恢复，依赖引擎 journal/恢复",
                 "dirty journal 启动恢复、正常 stop 恢复、强杀后下次启动恢复均通过",
                 "默认 surround 遵守策略：s2 候选、s5 不建议、s1 必须写平 9 段并读回校验",
-                "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；仅 s1 下用户 EQ 生效；s2/3/5/7 写入被屏蔽；"
-                "旧 seteq 与 Basic seteqbasic 等效；Advanced/b8 无数据不纳入判定",
+                "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；G2 实际在 s1：b0–b7 约 1:1（40 Hz–8 kHz），b8 无响应；"
+                "仅 s1 下用户 EQ 生效；s2 屏蔽用户 EQ（s3/5/7 亦屏蔽）；旧 seteq 与 Basic seteqbasic 等效；"
+                "Advanced/b8 无数据不纳入判定",
                 "失焦暂停与恢复不自动续播；切路由必须 reconfigure/reload 实际重建 3DA/2ch 输出并出声正常",
             ],
         },
         "call_state": {
             "id": "T7-call",
-            "status": "BLOCKED",
-            "note": "通话态无真车数据，待实测；不得用平板/推断结果判 PASS",
+            "status": "QUALIFIED_PENDING_REPRO",
+            "status_text": "已定性、全链路待复现",
+            "qualification": {
+                "486_failure": "蓝牙通话态（MODE_IN_CALL / HFP Call ACTIVE），AudioPolicy 拒绝 3DA direct 输出，status -38",
+                "487_behavior": "通话中瞬态回退不锁 failedThisBoot；挂断后 onRouteReallowed 重载当前曲并恢复 3DA",
+            },
+            "pending": "真车全链路复现：通话中瞬态回退不锁 + 挂断 onRouteReallowed 重载 + 恢复 3DA",
             "criteria": [
-                "通话中按既定瞬态回退策略处理且不锁死 failedThisBoot",
-                "挂断后能重新加载当前曲并恢复 3DA",
+                "通话中瞬态回退：route=2CH 且不锁死 failedThisBoot（可诊断原因 in-call/direct-out-refused）",
+                "挂断触发 onRouteReallowed → 重新加载当前曲 → 恢复 route=3DA",
+                "不得用平板/推断结果替代真车全链路复现证据",
             ],
         },
     }
@@ -1253,7 +1262,7 @@ def gen_cap(out: Path, mf: Manifest) -> None:
     gaps = {
         "test": "CAP",
         "section": "§5-1 / 实车采集缺口",
-        "note": "本地 AI 实车结论（2026-12-20）：以下两项无合法证据，当前标 BLOCKED，不得以旁证判 PASS",
+        "note": "本地 AI 实车结论（2026-12-20，v1.2 更新）：CAP-150 仍 BLOCKED；CAP-12CH 存在性已验、回采未做；不得以旁证或存在性结果替代完整回采/150 包自检",
         "items": [
             {
                 "id": "CAP-150",
@@ -1268,13 +1277,18 @@ def gen_cap(out: Path, mf: Manifest) -> None:
             },
             {
                 "id": "CAP-12CH",
-                "title": "12ch 逐通道回采",
-                "status": "BLOCKED",
-                "current_evidence": "无 12ch 采集通路；未做过逐通道回采",
+                "title": "12ch 逐通道存在性 / 回采",
+                "status": "EXISTENCE_VERIFIED_CAPTURE_PENDING",
+                "status_text": "存在性已验、回采未做",
+                "existence_verified": True,
+                "existence_evidence": "p22 scan 34 s 验证 12 路逐通道均有声，包长 44,472 B；仅存在性，不证明 25 喇叭物理映射/延时",
+                "capture_done": False,
+                "current_evidence": "p22 scan 34 s：12/12 路有声、44,472 B；无 12ch 采集通路，完整回采未做",
                 "required_for_pass": [
                     "建立 12ch 采集通路（外置校准麦/回采链路）",
                     "12/12 通道可辨且顺序与 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR 一致",
                     "判定频段 20–8000 Hz（>10 kHz 不可信）",
+                    "不得把存在性扫描当作完整回采/物理映射/延时验收",
                 ],
             },
         ],
@@ -1284,7 +1298,32 @@ def gen_cap(out: Path, mf: Manifest) -> None:
     mf.add_vector({
         "id": "V-CAP-realcar-gaps", "test": "CAP",
         "files": ["CAP/capture_gaps.json"],
-        "criteria": "CAP-150 与 CAP-12CH 当前均 BLOCKED；无合法实车包样本/sha、无 12ch 采集通路",
+        "criteria": "CAP-150 仍 BLOCKED；CAP-12CH 存在性已验（p22 scan 34 s、12 路有声、44,472 B）、回采未做",
+    })
+
+
+def gen_ref(out: Path, mf: Manifest) -> None:
+    d = out / "REF"
+    ref = {
+        "test": "REF",
+        "title": "16ch 3DA 实验协议参考（不改变 12ch 输出测试）",
+        "status": "reference_only",
+        "note": "16ch 实验协议仅作参考，不用于主输出；主输出始终 12ch 3DA16 44,472 B 包，所有 T1–T12 判定仍按 12ch 输出",
+        "protocol": {
+            "packet_bytes": 52704,
+            "frames": 1647,
+            "total_chans": 12,
+            "buses": "B0–B11 + O0–O3（16 路内部母线）",
+            "note": "totalChans 必须写 12；16ch 仅内部研究/参考，不改变 12ch 主输出",
+        },
+        "related_db": ["VEH-AUDIO-003", "CON-AUDIO-021", "CON-DSP-001", "PND-AUDIO-010"],
+    }
+    write_json(d / "16ch_experimental_protocol.json", ref)
+    mf.add_file("REF/16ch_experimental_protocol.json")
+    mf.add_vector({
+        "id": "V-REF-16ch-experimental-protocol", "test": "REF",
+        "files": ["REF/16ch_experimental_protocol.json"],
+        "criteria": "参考项：52,704 B / 1647 帧 / totalChans=12 / B0–B11+O0–O3；不改变 12ch 输出测试",
     })
 
 
@@ -1313,6 +1352,7 @@ def main() -> int:
     gen_t11(out, mf)
     gen_t12(out, mf)
     gen_cap(out, mf)
+    gen_ref(out, mf)
 
     manifest = {
         "schema": "qa.16ch-bus.vectors.v1",

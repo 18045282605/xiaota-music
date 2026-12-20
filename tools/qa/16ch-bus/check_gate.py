@@ -352,6 +352,14 @@ def check_cap_150(m: dict) -> list[str]:
 
 def check_cap_12ch(m: dict) -> list[str]:
     errs = []
+    if get(m, "existence_verified") is not True:
+        errs.append("existence_verified must be true")
+    if get(m, "channels_audible") != 12:
+        errs.append(f"channels_audible={get(m, 'channels_audible')} != 12")
+    if get(m, "packet_bytes") != 44472:
+        errs.append(f"packet_bytes={get(m, 'packet_bytes')} != 44472")
+    if get(m, "capture_done") is not True:
+        errs.append("capture_done must be true (存在性已验 != 回采完成)")
     if get(m, "channels_captured") != 12:
         errs.append(f"channels_captured={get(m, 'channels_captured')} != 12")
     if get(m, "judgment_hz") != [20, 8000]:
@@ -422,8 +430,14 @@ def main() -> int:
             continue
         status = entry.get("status")
         reasons = []
-        if status in ("BLOCKED", "NOT_RUN", None):
-            results.append({"id": tid, "status": status or "NOT_RUN", "reasons": ["not executed"]})
+        pending_statuses = {
+            "BLOCKED",
+            "NOT_RUN",
+            "QUALIFIED_PENDING_REPRO",
+            "EXISTENCE_VERIFIED_CAPTURE_PENDING",
+        }
+        if status in pending_statuses or status is None:
+            results.append({"id": tid, "status": status or "NOT_RUN", "reasons": ["not fully verified / pending"]})
             any_blocked = True
             continue
         if status != "PASS":

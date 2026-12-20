@@ -1,7 +1,7 @@
 {
   "test": "CAP",
   "section": "§5-1 / 实车采集缺口",
-  "note": "本地 AI 实车结论（2026-12-20）：以下两项无合法证据，当前标 BLOCKED，不得以旁证判 PASS",
+  "note": "本地 AI 实车结论（2026-12-20，v1.2 更新）：CAP-150 仍 BLOCKED；CAP-12CH 存在性已验、回采未做；不得以旁证或存在性结果替代完整回采/150 包自检",
   "items": [
     {
       "id": "CAP-150",
@@ -16,13 +16,18 @@
     },
     {
       "id": "CAP-12CH",
-      "title": "12ch 逐通道回采",
-      "status": "BLOCKED",
-      "current_evidence": "无 12ch 采集通路；未做过逐通道回采",
+      "title": "12ch 逐通道存在性 / 回采",
+      "status": "EXISTENCE_VERIFIED_CAPTURE_PENDING",
+      "status_text": "存在性已验、回采未做",
+      "existence_verified": true,
+      "existence_evidence": "p22 scan 34 s 验证 12 路逐通道均有声，包长 44,472 B；仅存在性，不证明 25 喇叭物理映射/延时",
+      "capture_done": false,
+      "current_evidence": "p22 scan 34 s：12/12 路有声、44,472 B；无 12ch 采集通路，完整回采未做",
       "required_for_pass": [
         "建立 12ch 采集通路（外置校准麦/回采链路）",
         "12/12 通道可辨且顺序与 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR 一致",
-        "判定频段 20–8000 Hz（>10 kHz 不可信）"
+        "判定频段 20–8000 Hz（>10 kHz 不可信）",
+        "不得把存在性扫描当作完整回采/物理映射/延时验收"
       ]
     }
   ]

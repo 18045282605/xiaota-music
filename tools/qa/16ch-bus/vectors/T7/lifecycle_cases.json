@@ -116,17 +116,23 @@
       "真车原厂 SDK 快照/读回/恢复全部字段与现场快照一致；原厂不会自动恢复，依赖引擎 journal/恢复",
       "dirty journal 启动恢复、正常 stop 恢复、强杀后下次启动恢复均通过",
       "默认 surround 遵守策略：s2 候选、s5 不建议、s1 必须写平 9 段并读回校验",
-      "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；仅 s1 下用户 EQ 生效；s2/3/5/7 写入被屏蔽；旧 seteq 与 Basic seteqbasic 等效；Advanced/b8 无数据不纳入判定",
+      "EQ 声学判定限 20–8000 Hz（>10 kHz 不可信）；G2 实际在 s1：b0–b7 约 1:1（40 Hz–8 kHz），b8 无响应；仅 s1 下用户 EQ 生效；s2 屏蔽用户 EQ（s3/5/7 亦屏蔽）；旧 seteq 与 Basic seteqbasic 等效；Advanced/b8 无数据不纳入判定",
       "失焦暂停与恢复不自动续播；切路由必须 reconfigure/reload 实际重建 3DA/2ch 输出并出声正常"
     ]
   },
   "call_state": {
     "id": "T7-call",
-    "status": "BLOCKED",
-    "note": "通话态无真车数据，待实测；不得用平板/推断结果判 PASS",
+    "status": "QUALIFIED_PENDING_REPRO",
+    "status_text": "已定性、全链路待复现",
+    "qualification": {
+      "486_failure": "蓝牙通话态（MODE_IN_CALL / HFP Call ACTIVE），AudioPolicy 拒绝 3DA direct 输出，status -38",
+      "487_behavior": "通话中瞬态回退不锁 failedThisBoot；挂断后 onRouteReallowed 重载当前曲并恢复 3DA"
+    },
+    "pending": "真车全链路复现：通话中瞬态回退不锁 + 挂断 onRouteReallowed 重载 + 恢复 3DA",
     "criteria": [
-      "通话中按既定瞬态回退策略处理且不锁死 failedThisBoot",
-      "挂断后能重新加载当前曲并恢复 3DA"
+      "通话中瞬态回退：route=2CH 且不锁死 failedThisBoot（可诊断原因 in-call/direct-out-refused）",
+      "挂断触发 onRouteReallowed → 重新加载当前曲 → 恢复 route=3DA",
+      "不得用平板/推断结果替代真车全链路复现证据"
     ]
   }
 }
