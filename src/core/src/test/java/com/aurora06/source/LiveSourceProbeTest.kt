@@ -11,10 +11,24 @@ import kotlin.test.Test
  */
 class LiveSourceProbeTest {
 
+    /** 沙箱里 curl 走 HTTP_PROXY，而线上客户端是直连（Proxy.NO_PROXY）；探针在沙箱里显式带上代理。 */
+    private fun probeClient(): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        val proxyUrl = System.getenv("HTTPS_PROXY") ?: System.getenv("https_proxy") ?: System.getenv("HTTP_PROXY")
+        if (!proxyUrl.isNullOrBlank()) {
+            val uri = java.net.URI(proxyUrl)
+            builder.proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress(uri.host, uri.port)))
+        }
+        return builder.build()
+    }
+
     @Test
     fun probeAllSources() {
         if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
-        val kit = SourceKit(MemorySessionStore())
+        val kit = SourceKit(MemorySessionStore(), probeClient())
         runBlocking {
             for (source in Source.values()) {
                 println("===== ${source.name} / ${source.label} =====")
@@ -48,9 +62,37 @@ class LiveSourceProbeTest {
     }
 
     @Test
+    fun probeFreeTracks() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val kit = SourceKit(MemorySessionStore(), probeClient())
+        runBlocking {
+            val keywords = listOf("海阔天空 Beyond", "小苹果 筷子兄弟", "平凡之路 朴树", "孤勇者 陈奕迅", "起风了 买辣椒也用券", "纯音乐 轻音乐")
+            for (source in listOf(Source.QQ, Source.KUGOU)) {
+                println("##### $source 免费曲探测 #####")
+                for (kw in keywords) {
+                    val tracks = runCatching { kit.search(source, kw, 2) }.getOrElse { e ->
+                        println("[$kw] search FAIL ${diagError(e)}"); emptyList()
+                    }
+                    tracks.take(2).forEach { tr ->
+                        for (q in listOf(AudioQuality.STANDARD, AudioQuality.EXHIGH)) {
+                            val r = runCatching { kit.resolve(tr, q) }
+                            r.onSuccess { s ->
+                                val pr = probeStream(probeClient(), s.url, refererFor(source))
+                                println("[$kw] ${tr.title}/${tr.artistText} id=${tr.id} [$q] OK q=${s.quality} trial=${s.trial} note=${s.note.take(90)} probe=${pr.summary()}")
+                            }.onFailure { e ->
+                                println("[$kw] ${tr.title}/${tr.artistText} id=${tr.id} [$q] FAIL ${diagError(e)} http=${(e as? SourceException)?.httpCode} detail=${(e as? SourceException)?.detail?.take(160)}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun probeKugouRaw() {
         if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
-        val client = defaultSourceHttp()
+        val client = probeClient()
         runBlocking {
             // 1) mobilecdn search raw
             val url = "https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=%E6%99%B4%E5%A4%A9&page=1&pagesize=3"
@@ -97,5 +139,5 @@ class LiveSourceProbeTest {
         else -> null
     }
 
-    private fun SourceKit.clientForProbe(): OkHttpClient = defaultSourceHttp()
+    private fun SourceKit.clientForProbe(): OkHttpClient = probeClient()
 }
