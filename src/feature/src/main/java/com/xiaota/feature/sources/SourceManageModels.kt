@@ -17,7 +17,7 @@ data class SourceManageItem(
 
 /** 音源管理页快照：执行层（导入/清除）未接的部分走 :core 的 stub 接口。 */
 data class SourceManageUiState(
-    val items: List<SourceManageItem> = Source.values().map { SourceManageItem(it) },
+    val items: List<SourceManageItem> = Source.online.map { SourceManageItem(it) },
     val lastAction: String? = null,
     val healthChecked: Boolean = false,
     val healthError: String? = null,

@@ -68,30 +68,42 @@ class SourceKit(
     val netease = NeteaseSource(store, client)
     val qq = QqSource(store, client)
     val kugou = KugouSource(store, client)
+    val kuwo = KuwoSource(client)
+    val migu = MiguSource(client)
+    val bilibili = BilibiliSource(client)
 
     suspend fun search(source: Source, keyword: String, limit: Int = 20): List<Track> = when (source) {
         Source.NETEASE -> netease.search(keyword, limit)
         Source.QQ -> qq.search(keyword, limit)
         Source.KUGOU -> kugou.search(keyword, limit)
+        Source.KUWO -> kuwo.search(keyword, limit)
+        Source.MIGU -> migu.search(keyword, limit)
+        Source.BILIBILI -> bilibili.search(keyword, limit)
+        Source.LOCAL -> emptyList()
     }
 
+    /** 统一并发搜索；每个源单独限时（默认 2 秒），超时/失败原因写进 outcome.error，不静默吞。 */
     suspend fun searchAll(
         keyword: String,
         limit: Int = 10,
-        sources: List<Source> = listOf(Source.NETEASE, Source.QQ, Source.KUGOU),
+        sources: List<Source> = Source.online,
+        perSourceTimeoutMs: Long = SOURCE_BUDGET_MS,
     ): SearchReport = coroutineScope {
         val jobs = sources.map { source ->
             async {
                 val t0 = System.currentTimeMillis()
-                val r = runCatching { search(source, keyword, limit) }
+                val r = withTimeoutOrNull(perSourceTimeoutMs) { runCatching { search(source, keyword, limit) } }
                 val elapsed = System.currentTimeMillis() - t0
-                val e = r.exceptionOrNull()
-                SearchOutcome(
-                    source = source,
-                    tracks = r.getOrDefault(emptyList()),
-                    error = e?.let { diagError(it) },
-                    elapsedMs = elapsed,
-                )
+                if (r == null) {
+                    SearchOutcome(source, emptyList(), "超时 ${perSourceTimeoutMs}ms", elapsed)
+                } else {
+                    SearchOutcome(
+                        source = source,
+                        tracks = r.getOrDefault(emptyList()),
+                        error = r.exceptionOrNull()?.let { diagError(it) },
+                        elapsedMs = elapsed,
+                    )
+                }
             }
         }
         SearchReport(keyword, jobs.awaitAll())
@@ -101,39 +113,69 @@ class SourceKit(
         Source.NETEASE -> netease.resolve(track, quality)
         Source.QQ -> qq.resolve(track, quality)
         Source.KUGOU -> kugou.resolve(track, quality)
+        Source.KUWO -> kuwo.resolve(track, quality)
+        Source.MIGU -> migu.resolve(track, quality)
+        Source.BILIBILI -> bilibili.resolve(track, quality)
+        Source.LOCAL -> ResolvedStream(
+            url = track.id,
+            quality = "本地文件",
+            contentType = "audio/*",
+            note = "local content uri",
+        )
     }
 
     suspend fun lyrics(track: Track): LyricResult? = when (track.source) {
         Source.NETEASE -> netease.lyrics(track.id)
         Source.QQ -> qq.lyrics(track)
         Source.KUGOU -> kugou.lyrics(track)
+        Source.KUWO -> kuwo.lyrics(track)
+        Source.MIGU -> migu.lyrics(track)
+        Source.BILIBILI -> bilibili.lyrics(track)
+        Source.LOCAL -> null
+    }
+
+    fun isLoggedIn(source: Source): Boolean = when (source) {
+        Source.NETEASE -> netease.isLoggedIn
+        Source.QQ -> qq.isLoggedIn
+        Source.KUGOU -> kugou.isLoggedIn
+        else -> false
     }
 
     /**
-     * 主源 -> 同曲跨源兜底。
-     * - 主源成功且非试听：直接返回（usedFallback=false）；
-     * - 主源失败/只给试听：用“歌名 + 第一歌手”在其它两源搜索，按标题/歌手/时长匹配，
-     *   取优先级最高的可播非试听结果；
+     * 主源 -> 同曲跨源兜底（统一策略）：
+     * - 本地文件（LOCAL）直出，不走网络；
+     * - 主源解析限时 2 秒：成功且非试听直接返回；失败/超时/仅试听则进入兜底；
+     * - 兜底：每个其它在线源各自在 2 秒总预算内完成「搜索 → 同曲匹配 → 取流」，所有源并发；
+     *   任一源先拿到非试听可播地址即胜出（usedFallback=true），音质标签/presence 以实际生效流为准；
      * - 其它源也只有试听：返回试听结果但 stream.trial=true，UI 必须显式标注；
-     * - 全部失败：抛主源异常（若主源是试听则抛 NO_STREAM），notes 带完整尝试记录。
+     * - 全部失败：抛主源异常（带各源失败/超时原因），notes 保留完整尝试记录。
      */
     suspend fun play(
         track: Track,
         quality: AudioQuality = AudioQuality.EXHIGH,
         allowFallback: Boolean = true,
-        alternativeTimeoutMs: Long = 8_000L,
+        alternativeTimeoutMs: Long = SOURCE_BUDGET_MS,
     ): PlayResolution {
         val notes = ArrayList<String>()
         var trialPrimary: PlayResolution? = null
         var primaryError: Throwable? = null
 
-        try {
+        if (track.source == Source.LOCAL) {
             val s = resolve(track, quality)
-            if (!s.trial) {
+            return PlayResolution(track, track, s, usedFallback = false, notes = listOf("本地文件直出"))
+        }
+
+        try {
+            val s = withTimeoutOrNull(alternativeTimeoutMs) { resolve(track, quality) }
+            if (s == null) {
+                primaryError = SourceException(FailureReason.NETWORK, "主源 ${track.source.label} 取流超时 ${alternativeTimeoutMs}ms")
+                notes += "${track.source.label} 失败: 取流超时 ${alternativeTimeoutMs}ms"
+            } else if (!s.trial) {
                 return PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 命中 ${s.quality}"))
+            } else {
+                trialPrimary = PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 仅试听(${s.trialSeconds}s)"))
+                notes += "${track.source.label}: 仅返回试听 ${s.trialSeconds}s"
             }
-            trialPrimary = PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 仅试听(${s.trialSeconds}s)"))
-            notes += "${track.source.label}: 仅返回试听 ${s.trialSeconds}s"
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             primaryError = e
@@ -146,43 +188,100 @@ class SourceKit(
         }
 
         val query = listOf(track.title, track.artists.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-        val altSources = Source.values().filter { it != track.source }
-        val searchReport = searchAll(query, limit = 8, sources = altSources)
-        searchReport.outcomes.forEach { o ->
-            if (o.error != null) notes += "${o.source.label} 兜底搜索失败: ${o.error}"
-            else notes += "${o.source.label} 兜底候选 ${o.tracks.size} 首"
-        }
-        val candidates = searchReport.allTracks
-            .map { t -> t to TrackMatcher.score(track, t) }
-            .filter { (_, score) -> score >= MATCH_THRESHOLD }
-            .sortedByDescending { it.second }
-            .map { it.first }
-            .distinctBy { it.key }
-            .take(5)
+        val altSources = Source.online.filter { it != track.source }
+        data class AltAttempt(
+            val source: Source,
+            val candidate: Track?,
+            val score: Double,
+            val stream: ResolvedStream?,
+            val error: String?,
+            val elapsedMs: Long,
+        )
 
-        var altTrial: PlayResolution? = null
-        for (cand in candidates) {
-            val r = try {
-                withTimeoutOrNull(alternativeTimeoutMs) { resolve(cand, quality) }
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                notes += "${cand.source.label}「${cand.title}」取流失败: ${diagError(e)}"
-                null
-            }
-            if (r == null) {
-                notes += "${cand.source.label}「${cand.title}」超时/无地址"
-                continue
-            }
-            if (!r.trial) {
-                notes += "换源成功: ${cand.source.label}「${cand.title}」→ ${r.quality}"
-                return PlayResolution(track, cand, r, usedFallback = true, notes = notes)
-            }
-            notes += "${cand.source.label}「${cand.title}」也是试听 ${r.trialSeconds}s"
-            if (altTrial == null) altTrial = PlayResolution(track, cand, r, usedFallback = true, notes = notes.toList())
+        // 每个备用源：在同一个 2 秒预算内串行完成「搜索 → 选最佳同曲 → 取流」，各源并发
+        val attempts = coroutineScope {
+            altSources.map { source ->
+                async {
+                    val t0 = System.currentTimeMillis()
+                    var cand: Track? = null
+                    var score = 0.0
+                    try {
+                        val outcome = withTimeoutOrNull(alternativeTimeoutMs) {
+                            val list = search(source, query, limit = 6)
+                            val best = list.map { t -> t to TrackMatcher.score(track, t) }
+                                .filter { it.second >= MATCH_THRESHOLD }
+                                .maxByOrNull { it.second }
+                            if (best == null) {
+                                AltAttempt(source, null, 0.0, null, "兜底搜索无匹配(候选${list.size}首)", System.currentTimeMillis() - t0)
+                            } else {
+                                cand = best.first
+                                score = best.second
+                                // 同一源最多试 2 个候选（优先最高分），仍在该源 2 秒预算内
+                                val ordered = list.map { t -> t to TrackMatcher.score(track, t) }
+                                    .filter { it.second >= MATCH_THRESHOLD }
+                                    .sortedByDescending { it.second }
+                                    .map { it.first }
+                                    .distinctBy { it.key }
+                                    .take(2)
+                                var trial: ResolvedStream? = null
+                                var lastErr: String? = null
+                                for (c in ordered) {
+                                    try {
+                                        val r = resolve(c, quality)
+                                        if (!r.trial) {
+                                            cand = c
+                                            return@withTimeoutOrNull AltAttempt(source, c, TrackMatcher.score(track, c), r, null, System.currentTimeMillis() - t0)
+                                        }
+                                        if (trial == null) {
+                                            trial = r
+                                            cand = c
+                                        }
+                                    } catch (e: Throwable) {
+                                        if (e is kotlinx.coroutines.CancellationException) throw e
+                                        lastErr = diagError(e)
+                                    }
+                                }
+                                AltAttempt(
+                                    source = source,
+                                    candidate = cand,
+                                    score = score,
+                                    stream = trial,
+                                    error = if (trial == null) (lastErr ?: "无可用播放地址") else null,
+                                    elapsedMs = System.currentTimeMillis() - t0,
+                                )
+                            }
+                        }
+                        if (outcome != null) return@async outcome
+                        AltAttempt(source, cand, score, null, "2 秒预算内未完成/超时", System.currentTimeMillis() - t0)
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        AltAttempt(source, cand, score, null, diagError(e), System.currentTimeMillis() - t0)
+                    }
+                }
+            }.awaitAll()
         }
 
-        altTrial?.let { return it.copy(notes = notes) }
-        trialPrimary?.let { return it.copy(notes = notes) }
+        attempts.forEach { a ->
+            notes += when {
+                a.stream != null && !a.stream.trial ->
+                    "${a.source.label} 换源成功「${a.candidate?.title}」→ ${a.stream.quality} (${a.elapsedMs}ms)"
+                a.stream != null ->
+                    "${a.source.label} 仅试听 ${a.stream.trialSeconds}s (${a.elapsedMs}ms)"
+                a.error != null -> "${a.source.label} 兜底失败: ${a.error} (${a.elapsedMs}ms)"
+                else -> "${a.source.label} 无结果 (${a.elapsedMs}ms)"
+            }
+        }
+
+        val winner = attempts.filter { it.stream != null && !it.stream.trial }
+            .maxByOrNull { it.score }
+        if (winner != null && winner.candidate != null && winner.stream != null) {
+            return PlayResolution(track, winner.candidate!!, winner.stream!!, usedFallback = true, notes = notes.toList())
+        }
+        val altTrial = attempts.filter { it.stream?.trial == true }.maxByOrNull { it.score }
+        if (altTrial != null && altTrial.candidate != null && altTrial.stream != null) {
+            return PlayResolution(track, altTrial.candidate!!, altTrial.stream!!, usedFallback = true, notes = notes.toList())
+        }
+        trialPrimary?.let { return it.copy(notes = notes.toList()) }
         if (primaryError is SourceException) {
             val e = primaryError as SourceException
             throw SourceException(e.reason, e.message.orEmpty(), e.httpCode, listOf(e.detail, notes.joinToString("; ")).filter { it.isNotBlank() }.joinToString(" || ").take(900), e)
@@ -194,10 +293,13 @@ class SourceKit(
         SourceHealth(Source.NETEASE, netease.isLoggedIn, netease.profile()?.nickname?.take(20).orEmpty()),
         SourceHealth(Source.QQ, qq.isLoggedIn, qq.profile()?.let { "QQ ${maskSecret(it.userId)}" }.orEmpty()),
         SourceHealth(Source.KUGOU, kugou.isLoggedIn, kugou.profile()?.nickname?.take(20).orEmpty()),
+        SourceHealth(Source.KUWO, kuwo.isLoggedIn, ""),
+        SourceHealth(Source.MIGU, migu.isLoggedIn, ""),
+        SourceHealth(Source.BILIBILI, bilibili.isLoggedIn, ""),
     )
 
     suspend fun diagnose(keyword: String, quality: AudioQuality = AudioQuality.EXHIGH): List<DiagnosticItem> = coroutineScope {
-        Source.values().map { source ->
+        Source.online.map { source ->
             async {
                 val t0 = System.currentTimeMillis()
                 var first: Track? = null
@@ -229,7 +331,7 @@ class SourceKit(
         val items = diagnose(keyword, quality)
         return buildString {
             appendLine("【AURORA-06 音源诊断】关键词=“$keyword” 目标音质=${quality.label}")
-            appendLine("账号: 网易云=${if (netease.isLoggedIn) "已登录" else "游客"} QQ=${if (qq.isLoggedIn) "已登录" else "游客"} 酷狗=${if (kugou.isLoggedIn) "已登录" else "游客"}")
+            appendLine("账号: " + Source.online.joinToString(" ") { "${it.label}=${if (isLoggedIn(it)) "已登录" else "游客"}" })
             items.forEach { it ->
                 appendLine("")
                 appendLine("== ${it.source.label} (${it.elapsedMs}ms) ==")
@@ -263,6 +365,9 @@ internal fun diagError(e: Throwable): String = when (e) {
 }
 
 private const val MATCH_THRESHOLD = 0.72
+
+/** 单源失败判定/换源预算：主源或任一备用源 2 秒内未出可播直链即判失败并切下一源。 */
+internal const val SOURCE_BUDGET_MS = 2_000L
 
 /** 同曲匹配：标题为主，歌手/时长做约束，避免兜底换到同名翻唱/伴奏。 */
 object TrackMatcher {

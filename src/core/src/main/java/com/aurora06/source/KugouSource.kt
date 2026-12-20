@@ -109,7 +109,9 @@ class KugouSource(
     // ---------------------------------------------------------------- search
 
     suspend fun search(keyword: String, limit: Int = 20): List<Track> = withContext(Dispatchers.IO) {
-        val primary = runCatching {
+        val notes = ArrayList<String>()
+        var primaryError: SourceException? = null
+        val primary = try {
             val params = mutableMapOf(
                 "appid" to APPID, "clientver" to CLIENTVER,
                 "clienttime" to (System.currentTimeMillis() / 1000).toString(),
@@ -119,12 +121,18 @@ class KugouSource(
             )
             val o = getJson(signedUrl("https://complexsearch.kugou.com/v2/search/song", params), "酷狗搜索")
             val lists = o.obj("data")?.arr("lists").orEmpty()
-            lists.mapNotNull { (it as? JsonObject)?.toComplexTrack() }
-        }.getOrNull()
-        if (!primary.isNullOrEmpty()) return@withContext primary
+            lists.mapNotNull { (it as? JsonObject)?.toComplexTrack() }.also {
+                if (it.isEmpty()) notes += "complexsearch:0首(total=${o.obj("data")?.int("total") ?: "?"})"
+            }
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            primaryError = e as? SourceException
+            notes += "complexsearch:${diagError(e).take(100)}"
+            emptyList()
+        }
+        if (primary.isNotEmpty()) return@withContext primary
 
-        // 回退：mobilecdn（部分网络下证书主机名不匹配，再试 http）
-        val failures = ArrayList<String>()
+        // 回退：mobilecdn（部分网络下证书主机名不匹配，再试 http；失败原因全部保留不吞）
         for (base in listOf("https://mobilecdn.kugou.com", "http://mobilecdn.kugou.com")) {
             try {
                 val url = "$base/api/v3/search/song".toHttpUrl().newBuilder()
@@ -137,11 +145,19 @@ class KugouSource(
                 val info = o.obj("data")?.arr("info").orEmpty()
                 val tracks = info.mapNotNull { (it as? JsonObject)?.toMobileTrack() }
                 if (tracks.isNotEmpty()) return@withContext tracks
+                notes += "${base.substringAfter("://")}:0首"
             } catch (e: Throwable) {
-                failures += "${base.substringAfter("://")}:${e.message?.take(60)}"
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                notes += "${base.substringAfter("://")}:${diagError(e).take(80)}"
             }
         }
-        throw SourceException(FailureReason.NOT_FOUND, "酷狗未搜索到“$keyword”", detail = failures.joinToString("; "))
+        val reason = primaryError?.reason ?: FailureReason.NOT_FOUND
+        throw SourceException(
+            reason,
+            "酷狗未搜索到“$keyword”",
+            httpCode = primaryError?.httpCode,
+            detail = notes.joinToString("; ").take(400),
+        )
     }
 
     private fun catalogHash(row: JsonObject): String? {
@@ -256,41 +272,67 @@ class KugouSource(
             notes += "未登录(仅尝试免登 128k)"
         }
 
-        // 2) 免登 128k 兜底（base hash）
+        // 2) 免登 128k 兜底（base hash）；失败细节（403 / fail_process / errcode）带进 notes，不静默吞
         val baseHash = (files.base ?: track.id).lowercase()
+        var mobileFailReason: FailureReason? = null
         try {
             val url = mobilePlayUrl(baseHash)
             if (!url.isNullOrBlank()) {
-                val pr = probeStream(client, url)
+                val pr = probeStream(client, url, referer = "https://www.kugou.com/", userAgent = UA)
                 if (pr.ok) {
+                    lastFailCode = pr.httpCode.takeIf { it == 403 } ?: lastFailCode
+                    val kbps = if (track.durationMs > 0 && pr.totalBytes > 0) {
+                        (pr.totalBytes * 8.0 / (track.durationMs / 1000.0) / 1000.0).toInt().coerceAtLeast(1)
+                    } else {
+                        128
+                    }
+                    val actualLabel = when {
+                        kbps >= 256 -> AudioQuality.EXHIGH.label
+                        kbps >= 160 -> AudioQuality.HIGHER.label
+                        else -> AudioQuality.STANDARD.label
+                    }
                     return@withContext ResolvedStream(
                         url = url,
-                        quality = AudioQuality.STANDARD.label,
+                        quality = actualLabel,
+                        bitrate = kbps * 1000,
                         contentType = pr.contentType,
                         contentLength = pr.contentLength,
-                        note = "mobile-128k hash=${baseHash.take(12)}… ${pr.summary()}" +
+                        note = "mobile-kbps=$kbps hash=${baseHash.take(12)}… ${pr.summary()}" +
                             if (notes.isNotEmpty()) " | ${notes.joinToString(",").take(200)}" else "",
                     )
                 }
-                notes += "mobile:probe-fail(${pr.summary()})"
+                notes += "mobile:probe-fail(http=${pr.httpCode} ${pr.error.take(50)})"
+                if (pr.httpCode == 403) lastFailCode = 403
             } else {
                 notes += "mobile:empty-url"
             }
         } catch (e: Throwable) {
-            notes += "mobile:${e.message?.take(70)}"
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val se = e as? SourceException
+            mobileFailReason = se?.reason
+            if (se?.httpCode != null) lastFailCode = se.httpCode
+            if (se?.reason == FailureReason.REGION_BLOCKED) lastFailCode = 403
+            notes += "mobile:${diagError(e).take(120)}"
         }
 
-        val reason = when (lastFailCode) {
-            401 -> FailureReason.LOGIN_REQUIRED
-            403 -> FailureReason.VIP_REQUIRED
-            429 -> FailureReason.RATE_LIMITED
-            else -> if (!isLoggedIn) FailureReason.LOGIN_REQUIRED else FailureReason.VIP_REQUIRED
+        val reason = when {
+            lastFailCode == 403 -> FailureReason.REGION_BLOCKED
+            lastFailCode == 429 -> FailureReason.RATE_LIMITED
+            lastFailCode == 401 -> FailureReason.LOGIN_REQUIRED
+            mobileFailReason == FailureReason.VIP_REQUIRED -> FailureReason.VIP_REQUIRED
+            mobileFailReason == FailureReason.NO_STREAM -> FailureReason.NO_STREAM
+            !isLoggedIn -> FailureReason.LOGIN_REQUIRED
+            else -> FailureReason.VIP_REQUIRED
         }
         throw SourceException(
             reason,
-            if (isLoggedIn) "酷狗没有可用播放地址（可能需要 VIP/数字专辑，或当前网络被限制）"
-            else "酷狗免登只能播 128k 免费曲；该曲需要登录账号或换源",
-            detail = notes.joinToString("; ").take(500),
+            when {
+                lastFailCode == 403 -> "酷狗 CDN 拒绝访问（HTTP 403，可能地区/防盗链受限）"
+                isLoggedIn -> "酷狗没有可用播放地址（可能需要 VIP/数字专辑，或当前网络被限制）"
+                else -> "酷狗免登只返回 VIP/版权受限曲（fail_process=12/空直链）；需登录或换源"
+            },
+            httpCode = lastFailCode.takeIf { it != 0 },
+            detail = notes.joinToString("; ").take(600),
         )
     }
 
@@ -313,15 +355,21 @@ class KugouSource(
             .addQueryParameter("hash", hash)
             .build()
         val o = getJson(url.toString(), "酷狗免登取流")
-        // status=1 才是有播放地址；status=0/fail_process=12 表示需要会员/版权
+        // status=1 才是有播放地址；status=0/fail_process=12/errcode=104009 表示需要会员/版权
         val fail = o.numStr("fail_process") ?: "0"
+        val errCode = listOf("errcode", "error_code", "err_code").firstNotNullOfOrNull { o.numStr(it) } ?: "0"
         val u = extractUrl(o)
         if (!u.isNullOrBlank()) return u.https()
-        if (o.int("status") == 0 || fail != "0") {
+        if (o.int("status") == 0 || fail != "0" || errCode != "0") {
+            val reason = when (errCode) {
+                "403", "104009" -> if (errCode == "403") FailureReason.REGION_BLOCKED else FailureReason.VIP_REQUIRED
+                else -> FailureReason.VIP_REQUIRED
+            }
             throw SourceException(
-                FailureReason.VIP_REQUIRED,
-                "酷狗免登返回空直链（fail_process=$fail）",
-                detail = o.toString().take(180),
+                reason,
+                "酷狗免登返回空直链（fail_process=$fail errcode=$errCode status=${o.int("status") ?: -1}）",
+                httpCode = errCode.toIntOrNull()?.takeIf { it == 403 },
+                detail = o.toString().take(200),
             )
         }
         return null
