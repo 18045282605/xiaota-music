@@ -30,4 +30,23 @@ data class EngineUiState(
             OutputRoute.STEREO_2CH -> if (status.fallbackReason != null) "STEREO FALLBACK" else "STEREO · 48K"
             null -> "引擎未就绪"
         }
+
+    /**
+     * 降级态：自检报告标记 degraded，或当前路由为 2ch 且带有回退原因（3DA 不可用 → 2ch 合法降级）。
+     * 2ch 正常回退不算失败，但必须在界面上说明降级与原因。
+     */
+    val degraded: Boolean
+        get() = selfTest?.degraded == true ||
+            (status.route == OutputRoute.STEREO_2CH && status.fallbackReason != null)
+
+    val degradedReason: String?
+        get() = selfTest?.degradedReason?.takeIf { it.isNotBlank() }
+            ?: status.fallbackReason?.takeIf { it.isNotBlank() }
+
+    val degradedLabel: String
+        get() = if (status.route == OutputRoute.THREE_DA_12CH) {
+            "降级运行"
+        } else {
+            "2ch 降级"
+        }
 }

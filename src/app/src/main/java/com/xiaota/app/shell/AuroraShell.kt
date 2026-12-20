@@ -1,5 +1,8 @@
 package com.xiaota.app.shell
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaota.app.AppGraph
@@ -40,7 +45,11 @@ import com.xiaota.app.screens.LibraryScreen
 import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
 import com.xiaota.feature.engine.EngineUiState
+import com.xiaota.feature.sources.SourceManageScreen
 import com.xiaota.feature.tuning.TuningWorkbenchScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.xiaota.ui.components.DriveModeToggle
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.MiniPlayerBar
@@ -56,10 +65,11 @@ import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
 
-/** 一级导航：播放 / 资料库（搜索）/ 调音 / 设置（音源状态与诊断）。 */
+/** 一级导航：播放 / 资料库（搜索）/ 音源（管理）/ 调音 / 设置（引擎与诊断）。 */
 enum class AuroraDestination(val label: String, val icon: ImageVector) {
     NowPlaying("播放", AuroraIcons.Play),
     Library("资料库", AuroraIcons.Library),
+    Sources("音源", AuroraIcons.Sources),
     Tuning("调音", AuroraIcons.Tuning),
     Settings("设置", AuroraIcons.Settings),
 }
@@ -91,6 +101,56 @@ fun AuroraShell() {
     val search by AppGraph.search.collectAsState()
     val health by AppGraph.health.collectAsState()
     val diagnostics by AppGraph.diagnostics.collectAsState()
+    val sourceManage by AppGraph.sourceManage.collectAsState()
+    val tuningDraft by AppGraph.tuningDraft.collectAsState()
+    val measurementImport by AppGraph.measurementImport.collectAsState()
+
+    // 测量文件选择（SAF）：选中后在 IO 线程读取文本，再交给 :core 的 stub 解析器预览
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val measurementPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val resolver = context.contentResolver
+                        var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "测量文件"
+                        resolver.query(
+                            uri,
+                            arrayOf(OpenableColumns.DISPLAY_NAME),
+                            null,
+                            null,
+                            null,
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                displayName = cursor.getString(0) ?: displayName
+                            }
+                        }
+                        val text = resolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(1_000_001)
+                            var total = 0
+                            while (total < buffer.size) {
+                                val read = reader.read(buffer, total, buffer.size - total)
+                                if (read < 0) break
+                                total += read
+                            }
+                            String(buffer, 0, total.coerceAtMost(1_000_000))
+                        }.orEmpty()
+                        displayName to text
+                    }
+                }
+                picked.onSuccess { (name, text) -> AppGraph.importMeasurement(name, text) }
+                    .onFailure { t ->
+                        AppGraph.importMeasurement(
+                            uri.lastPathSegment?.substringAfterLast('/') ?: "测量文件",
+                            "",
+                        )
+                    }
+            }
+        }
+    }
 
     val engineStatus by AppGraph.engine.status.collectAsState()
     val soundEffectEnabled by AppGraph.engine.soundEffectEnabled.collectAsState()
@@ -109,7 +169,9 @@ fun AuroraShell() {
     )
 
     LaunchedEffect(destination) {
-        if (destination == AuroraDestination.Settings) AppGraph.refreshHealth()
+        if (destination == AuroraDestination.Settings || destination == AuroraDestination.Sources) {
+            AppGraph.refreshHealth()
+        }
     }
 
     val onPlayPause: () -> Unit = {
@@ -201,10 +263,23 @@ fun AuroraShell() {
                             },
                         )
 
+                        AuroraDestination.Sources -> SourceManageScreen(
+                            state = sourceManage,
+                            onRefresh = AppGraph::refreshHealth,
+                            onSetEnabled = AppGraph::setSourceEnabled,
+                            onImport = AppGraph::importSource,
+                            onClearAll = AppGraph::clearAllSources,
+                        )
+
                         AuroraDestination.Tuning -> TuningWorkbenchScreen(
                             engine = engineUi,
+                            draft = tuningDraft,
+                            measurementImport = measurementImport,
                             onSelectPreset = { AppGraph.engine.selectPreset(it) },
                             onRunSelfTest = { AppGraph.engine.runSelfTest() },
+                            onDraftChange = AppGraph::setTuningDraft,
+                            onRequestMeasurementFile = { measurementPicker.launch(arrayOf("*/*")) },
+                            onDismissMeasurement = AppGraph::dismissMeasurementImport,
                         )
 
                         AuroraDestination.Settings -> SettingsScreen(
