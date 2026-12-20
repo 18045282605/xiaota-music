@@ -24,6 +24,9 @@ android {
 }
 
 dependencies {
+    // 引擎契约类型（AudioEngine / EngineStatus / TuningPreset…）随门面对外可见
+    api(project(":engine"))
+
     // 音源套件（com.aurora06.source，MIT，见 THIRD_PARTY_NOTICES.md）需要的运行时
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

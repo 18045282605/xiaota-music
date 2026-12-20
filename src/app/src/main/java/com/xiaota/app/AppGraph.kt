@@ -4,6 +4,7 @@ import android.content.Context
 import com.aurora06.source.SearchOutcome
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
+import com.xiaota.core.engine.EngineGateway
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.source.SourceRepository
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,10 @@ object AppGraph {
     lateinit var player: AuroraPlayer
         private set
 
+    /** 引擎门面：当前挂 FakeEngine（联调用），真引擎就绪后整体替换。 */
+    lateinit var engine: EngineGateway
+        private set
+
     private val _search = MutableStateFlow(SearchUiState())
     val search: StateFlow<SearchUiState> = _search.asStateFlow()
 
@@ -57,6 +62,8 @@ object AppGraph {
         if (::player.isInitialized) return
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
+        engine = EngineGateway()
+        engine.start()
     }
 
     fun setQuery(query: String) {

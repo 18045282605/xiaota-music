@@ -39,7 +39,8 @@ import com.xiaota.app.AppGraph
 import com.xiaota.app.screens.LibraryScreen
 import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
-import com.xiaota.app.screens.TuningScreen
+import com.xiaota.feature.engine.EngineUiState
+import com.xiaota.feature.tuning.TuningWorkbenchScreen
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.MiniPlayerBar
 import com.xiaota.ui.components.MiniPlayerUiState
@@ -77,6 +78,22 @@ fun AuroraShell() {
     val search by AppGraph.search.collectAsState()
     val health by AppGraph.health.collectAsState()
     val diagnostics by AppGraph.diagnostics.collectAsState()
+
+    val engineStatus by AppGraph.engine.status.collectAsState()
+    val soundEffectEnabled by AppGraph.engine.soundEffectEnabled.collectAsState()
+    val activePresetId by AppGraph.engine.activePresetId.collectAsState()
+    val lastGuard by AppGraph.engine.lastGuard.collectAsState()
+    val selfTest by AppGraph.engine.selfTest.collectAsState()
+
+    val engineUi = EngineUiState(
+        status = engineStatus,
+        soundEffectEnabled = soundEffectEnabled,
+        activePresetId = activePresetId,
+        presets = AppGraph.engine.presets,
+        lastGuard = lastGuard,
+        selfTest = selfTest,
+        driving = glassLevel == GlassLevel.Driving,
+    )
 
     LaunchedEffect(destination) {
         if (destination == AuroraDestination.Settings) AppGraph.refreshHealth()
@@ -148,6 +165,11 @@ fun AuroraShell() {
                             onNext = { AppGraph.player.next() },
                             onPrevious = { AppGraph.player.previous() },
                             onSeek = { AppGraph.player.seekTo(it) },
+                            engine = engineUi,
+                            onToggleSoundEffect = {
+                                AppGraph.engine.setSoundEffectEnabled(!engineUi.soundEffectEnabled)
+                            },
+                            onNextPreset = { AppGraph.engine.selectNextPreset() },
                         )
 
                         AuroraDestination.Library -> LibraryScreen(
@@ -160,14 +182,17 @@ fun AuroraShell() {
                             },
                         )
 
-                        AuroraDestination.Tuning -> TuningScreen(
+                        AuroraDestination.Tuning -> TuningWorkbenchScreen(
+                            engine = engineUi,
                             glassLevel = glassLevel,
-                            driving = glassLevel == GlassLevel.Driving,
+                            onSelectPreset = { AppGraph.engine.selectPreset(it) },
+                            onRunSelfTest = { AppGraph.engine.runSelfTest() },
                         )
 
                         AuroraDestination.Settings -> SettingsScreen(
                             health = health,
                             diagnostics = diagnostics,
+                            engine = engineUi,
                             onRefreshHealth = AppGraph::refreshHealth,
                             onRunDiagnostics = AppGraph::runDiagnostics,
                         )

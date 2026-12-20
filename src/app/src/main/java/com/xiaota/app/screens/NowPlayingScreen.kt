@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xiaota.app.PlaceholderData
 import com.xiaota.core.player.PlaybackState
+import com.xiaota.feature.engine.EngineUiState
+import com.xiaota.feature.engine.PresetEntry
+import com.xiaota.feature.engine.SoundEffectEntry
 import com.xiaota.ui.components.AuroraCoverPlaceholder
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.StatusCapsule
@@ -56,6 +59,9 @@ fun NowPlayingScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    engine: EngineUiState,
+    onToggleSoundEffect: () -> Unit,
+    onNextPreset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val track = state.track ?: state.requested
@@ -142,6 +148,25 @@ fun NowPlayingScreen(
                         color = AuroraColors.Warning,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.height(AuroraSpacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+                ) {
+                    SoundEffectEntry(
+                        enabled = engine.soundEffectEnabled,
+                        active = engine.ready,
+                        onToggle = onToggleSoundEffect,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PresetEntry(
+                        presetName = engine.activePresetName,
+                        active = engine.ready,
+                        onNext = onNextPreset,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

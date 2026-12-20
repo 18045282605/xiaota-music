@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurora06.source.SourceHealth
 import com.xiaota.app.DiagnosticsUiState
+import com.xiaota.engine.api.EngineSpec
+import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.ui.components.StatusCapsule
 import com.xiaota.ui.components.StatusTone
 import com.xiaota.ui.design.AuroraColors
@@ -32,18 +34,46 @@ import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 
 /**
- * 设置页 = 音源状态 + 逐源诊断。
+ * 设置页 = 引擎状态（FakeEngine 占位）+ 音源状态 + 逐源诊断。
  * 某源 Cookie 失效/被风控时，这里能看到账号状态与失败原因，播放走跨源兜底。
  */
 @Composable
 fun SettingsScreen(
     health: List<SourceHealth>,
     diagnostics: DiagnosticsUiState,
+    engine: EngineUiState,
     onRefreshHealth: () -> Unit,
     onRunDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(AuroraRadius.input))
+                .background(AuroraColors.Panel.copy(alpha = 0.72f))
+                .padding(horizontal = AuroraSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = "引擎", style = AuroraType.title, color = AuroraColors.TextPrimary)
+            Spacer(Modifier.width(AuroraSpacing.sm))
+            Text(
+                text = "API v${EngineSpec.API_VERSION} · ${engine.activePresetName} · " +
+                    (engine.selfTest?.let { if (it.passed) "自检通过" else "自检未通过" } ?: "未自检"),
+                style = AuroraType.caption,
+                color = AuroraColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            StatusCapsule(
+                text = engine.routeLabel,
+                tone = if (engine.ready) StatusTone.Active else StatusTone.Warning,
+            )
+        }
+
+        Spacer(Modifier.height(AuroraSpacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

@@ -46,9 +46,12 @@ android {
 }
 
 dependencies {
-    // UI 线内部依赖：app → ui + core（音源与播放），不依赖 :engine
+    // UI 线内部依赖：app → ui + core（音源 / 播放 / 引擎门面）+ feature（调音工作台与引擎入口）
     implementation(project(":ui"))
     implementation(project(":core"))
+    implementation(project(":feature"))
+    // 引擎契约类型（EngineSpec / EngineStatus…），仅用于展示与调用点
+    implementation(project(":engine"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
