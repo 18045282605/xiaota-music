@@ -34,7 +34,7 @@
 - ID：`<VEH|MEA|CON|PND>-<AUDIO|DISPLAY|SYS|SIG|APP|UI|PLAY|DSP|MISC>-序号`；实测 `MEA-YYYYMMDD-NN`。
 - 状态目录：`verified/`、`unverified/`、`not_tested/`、`todo/`；`vehicle/` 原车接口，`measured/` 实测；状态升级要移文件并改 `index.json` 的 path 与 counts（同 commit）。
 - 一结论一条目；ID 终身不变；被推翻保留旧条目并在正文顶部写「已被 <ID> 推翻（日期）」；不写密钥/token/账号/手机号。
-- `db/index.json` 的条目数组键是 `entries`；当前 75 条（40 verified / 4 unverified / 13 not_tested / 18 todo）。
+- `db/index.json` 的条目数组键是 `entries`；当前 76 条（40 verified / 4 unverified / 13 not_tested / 19 todo）。
 - 旧通用库 `cockpit/阿维塔座舱知识库.db` 是另一套（39 表）——知识归档用，不替代 `db/`。
 
 ## 4. 车机（阿维塔 06，Android 12 / API 31 / user 12 / 无 root）
