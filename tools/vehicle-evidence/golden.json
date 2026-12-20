@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "updated": "2026-12-20",
+  "note": "可执行阈值副本；与 docs/实车测试协作规范_v1.md §8.1、docs/引擎_真车验收清单_v1.md 同步维护，冲突时以文档为准。",
+  "vehicle": {
+    "id": "R3258H241597",
+    "model": "ICHU3200E16-ADV",
+    "android_release": "12",
+    "api": 31,
+    "user": 12
+  },
+  "device": {
+    "address_substring": "bus10_3da_out",
+    "sample_rate": 48000,
+    "channels": 12,
+    "protocol_mask": "0x000B58FC",
+    "hal_layout_mask": "0x0002d63f",
+    "hal_format": "0x3d000001",
+    "packet_bytes": 44472,
+    "packet_bytes_16ch": 52704
+  },
+  "transport": {
+    "underruns_max": 0,
+    "short_writes_max": 0,
+    "buffer_ms_min": 150,
+    "selftest_packets": 150,
+    "selftest_seconds": 3.13,
+    "soak_minutes": 30
+  },
+  "loudness": {
+    "reference_signal": "1 kHz -20 dBFS stereo",
+    "lufs": -20.0,
+    "tolerance_lu": 0.1
+  },
+  "dsp": {
+    "rt_min_warn": 20,
+    "rt_normal_min": 100,
+    "avg_block_ms_warn": 1.0,
+    "cpu_single_core_pct_warn": 15.0,
+    "biquad_vs_python_max_db": 0.0001
+  },
+  "channels": ["FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR", "TFL", "TFR", "TBL", "TBR"]
+}
