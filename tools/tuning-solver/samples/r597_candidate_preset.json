@@ -122,23 +122,14 @@
     "capSideSoftDb": 1.2,
     "capModalDb": 7.0
   },
-  "meta": {
-    "name": "R597 车舱 AutoEQ 候选（provisional）",
-    "source": "solver:tuning-solver/1.0;run=20261220-R597;input=p0_2b_5modes_analysis.json::s2_flat;candidate;provisional",
-    "seat": "cabin",
-    "createdAt": "2026-12-20T21:18:57+08:00",
-    "factoryBaselineHash": ""
-  },
   "preampDb": 0.0,
   "limiter": {
     "thresholdDb": -1.0
   },
   "autoEq": {
     "enabled": true,
+    "strategy": "natural",
     "name": "r597-candidate-autoeq.json",
-    "strategy": "exact",
-    "amount": 1.0,
-    "preampDb": -3.0,
     "bands": [
       {
         "type": "LS",
@@ -150,49 +141,49 @@
         "type": "PK",
         "fcHz": 90.3,
         "gainDb": 0.0,
-        "q": 1.4142135623730951
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 118.3,
         "gainDb": 0.0,
-        "q": 1.4142135623730951
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 149.1,
         "gainDb": 0.0,
-        "q": 1.4142135623730951
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 230.0,
         "gainDb": 3.0,
-        "q": 1.4142135623730951
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 480.0,
-        "gainDb": 0.23,
-        "q": 1.4142135623730951
+        "gainDb": 1.07,
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 910.0,
-        "gainDb": 0.25,
-        "q": 1.4142135623730951
+        "gainDb": -0.37,
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 2000.0,
-        "gainDb": 2.14,
-        "q": 1.4142135623730951
+        "gainDb": 2.02,
+        "q": 1.0
       },
       {
         "type": "PK",
         "fcHz": 3600.0,
-        "gainDb": 1.5,
-        "q": 1.4142135623730951
+        "gainDb": 1.36,
+        "q": 1.0
       },
       {
         "type": "HS",
@@ -200,10 +191,19 @@
         "gainDb": 0.0,
         "q": 0.7071067811865476
       }
-    ]
+    ],
+    "preampDb": -3.0,
+    "amount": 1.0
   },
   "vocalRider": {
     "enabled": false,
     "amount": 0.0
+  },
+  "meta": {
+    "name": "R597 车舱 AutoEQ 候选（provisional）",
+    "source": "solver:tuning-solver/1.0;run=20261220-R597;input=p0_2b_5modes_analysis.json::s2_flat;candidate;provisional",
+    "seat": "cabin",
+    "createdAt": "2026-12-20T21:25:29+08:00",
+    "factoryBaselineHash": ""
   }
 }

@@ -44,6 +44,7 @@ def default_channels():
 
 
 def default_preset_base():
+    """按 8cff229 TuningPreset v1.2 声明顺序返回字段；默认值与 EngineModels.kt 一致。"""
     return {
         "schemaVersion": 1,
         "id": "default",
@@ -57,6 +58,14 @@ def default_preset_base():
             "capSideSoftDb": GUARD_CAPS.capSideSoftDb,
             "capModalDb": GUARD_CAPS.capModalDb,
         },
+        "preampDb": 0.0,
+        "limiter": {"thresholdDb": -1.0},
+        # 字段顺序与 EngineModels.kt AutoEqCfg 一致：enabled, strategy, name, bands, preampDb, amount
+        "autoEq": {
+            "enabled": False, "strategy": "natural", "name": "", "bands": [],
+            "preampDb": 0.0, "amount": 1.0,
+        },
+        "vocalRider": {"enabled": False, "amount": 0.0},
         "meta": {
             "name": "", "source": "", "seat": "driver",
             "createdAt": "", "factoryBaselineHash": "",
@@ -232,11 +241,11 @@ def build_preset(parsed, solved_bands, effective_amount, global_preamp_db, auto_
     p["limiter"] = {"thresholdDb": -1.0}
     p["autoEq"] = {
         "enabled": bool(effective_amount > 0.0),
-        "name": auto_eq_name,
         "strategy": strategy,
-        "amount": float(effective_amount),
-        "preampDb": float(auto_eq_preamp_db),
+        "name": auto_eq_name,
         "bands": [b.as_dict() for b in solved_bands],
+        "preampDb": float(auto_eq_preamp_db),
+        "amount": float(effective_amount),
     }
     # vocalRider 仅契约与 JSON 透传，不进实时链、不影响音频
     p["vocalRider"] = {
@@ -263,7 +272,7 @@ def build_preset(parsed, solved_bands, effective_amount, global_preamp_db, auto_
 
 
 def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
-          lam=DEFAULT_LAMBDA, strategy="exact", strict_provisional=False):
+          lam=DEFAULT_LAMBDA, strategy="natural", strict_provisional=False):
     if not (0.0 <= amount <= 1.0):
         raise ValueError("amount 必须在 [0,1]")
     curve = select_curve(parsed, run_key)
@@ -462,6 +471,15 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
         "schema_version": "tuning-solver.report.v1",
         "tool": {"name": TOOL_NAME, "version": TOOL_VERSION, "adapter_id": parsed["adapter_id"],
                  "adapter_version": parsed["adapter_version"]},
+        "contract_baseline": {
+            "engine_commit": "8cff229",
+            "api_version": 3,
+            "preset_schema_version": 1,
+            "autoEq_strategy_default": "natural",
+            "autoEq_amount_default": 1.0,
+            "autoEq_field_order": ["enabled", "strategy", "name", "bands", "preampDb", "amount"],
+            "vocalRider_semantics": "JSON passthrough only; not in realtime chain; no audio effect",
+        },
         "run_id": curve.get("run_id"),
         "candidate": True,
         "production_ready": False,
@@ -583,6 +601,10 @@ def build_solver_input(parsed, run_key, amount, lam, strategy):
     supported, unsupported = target_interp(parsed, curve)
     return {
         "schema": "tuning-solver.input.v1",
+        "engine_contract": {
+            "commit": "8cff229", "api_version": 3, "preset_schema_version": 1,
+            "autoEq_strategy_default": "natural", "autoEq_amount_default": 1.0,
+        },
         "run_id": curve.get("run_id"),
         "note": "由 evidence/20261220-R597/measurement 解析得到的候选输入；R597 内置麦未校准/单次，仅 20-8000 Hz 可信",
         "measured_curve": {
@@ -636,7 +658,8 @@ def main(argv=None):
     ap.add_argument("--run-key", default="p0_2b_5modes_analysis.json::s2_flat")
     ap.add_argument("--amount", type=float, default=1.0)
     ap.add_argument("--lambda", dest="lam", type=float, default=DEFAULT_LAMBDA)
-    ap.add_argument("--strategy", default="exact", choices=["exact", "natural", "grid"])
+    ap.add_argument("--strategy", default="natural", choices=["exact", "natural", "grid"],
+                    help="AutoEQ 策略档位（默认 natural，对齐 8cff229 EngineModels.AutoEqCfg）")
     ap.add_argument("--strict-provisional", action="store_true",
                     help="仅 valid 实测曲线才求解；当前样本全 provisional，会输出旁路候选")
     ap.add_argument("--out-preset", default=str(HERE / "samples" / "r597_candidate_preset.json"))

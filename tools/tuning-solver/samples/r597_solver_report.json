@@ -6,6 +6,22 @@
     "adapter_id": "tuning-solver/parse_measurements",
     "adapter_version": "1.0"
   },
+  "contract_baseline": {
+    "engine_commit": "8cff229",
+    "api_version": 3,
+    "preset_schema_version": 1,
+    "autoEq_strategy_default": "natural",
+    "autoEq_amount_default": 1.0,
+    "autoEq_field_order": [
+      "enabled",
+      "strategy",
+      "name",
+      "bands",
+      "preampDb",
+      "amount"
+    ],
+    "vocalRider_semantics": "JSON passthrough only; not in realtime chain; no audio effect"
+  },
   "run_id": "20261220-R597",
   "candidate": true,
   "production_ready": false,
@@ -209,7 +225,7 @@
       "deepValleyThresholdDb": 6.0,
       "deepValleyAction": "hint_only_no_boost"
     },
-    "strategy": "exact",
+    "strategy": "natural",
     "auto_eq_name": "r597-candidate-autoeq.json",
     "amount": 1.0,
     "active_set_iterations": 2,
@@ -248,7 +264,7 @@
         "band_index": 4,
         "hz": 230.0,
         "value": 3.0,
-        "unconstrained_value_db": 9.2233,
+        "unconstrained_value_db": 11.2435,
         "reason": "bound_high"
       }
     ],
@@ -258,10 +274,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.2348,
-      "910.0": 0.2547,
-      "2000.0": 2.1446,
-      "3600.0": 1.5034,
+      "480.0": 1.0727,
+      "910.0": -0.374,
+      "2000.0": 2.0178,
+      "3600.0": 1.3622,
       "14000.0": 0.0
     },
     "rounded_base_gains_db": {
@@ -270,10 +286,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.23,
-      "910.0": 0.25,
-      "2000.0": 2.14,
-      "3600.0": 1.5,
+      "480.0": 1.07,
+      "910.0": -0.37,
+      "2000.0": 2.02,
+      "3600.0": 1.36,
       "14000.0": 0.0
     },
     "stored_autoEq_gains_db": {
@@ -282,10 +298,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.23,
-      "910.0": 0.25,
-      "2000.0": 2.14,
-      "3600.0": 1.5,
+      "480.0": 1.07,
+      "910.0": -0.37,
+      "2000.0": 2.02,
+      "3600.0": 1.36,
       "14000.0": 0.0
     },
     "preamp_rule": "全局 preampDb=0.0（中性）；autoEq.preampDb 基础值 = -max(0, max stored band gainDb)；层内有效 preampDb_eff = autoEq.preampDb * amount；amount=0 时层内 preamp 归零（导出字段写 0.0）",
@@ -319,84 +335,84 @@
       "max_abs_db": 25.593998
     },
     "post": {
-      "rmse_db": 10.954142,
-      "mae_db": 7.219069,
-      "max_abs_db": 25.475359
+      "rmse_db": 10.798115,
+      "mae_db": 7.14265,
+      "max_abs_db": 25.355031
     },
-    "improvement_rmse_db": 0.430445,
-    "improvement_mae_db": 1.063898,
+    "improvement_rmse_db": 0.586471,
+    "improvement_mae_db": 1.140316,
     "bands": [
       {
         "freq_hz": 60.0,
         "target_db": 1.8,
         "measured_db": -23.794,
         "pre_err_db": 25.594,
-        "eq_response_db": 0.118639,
-        "post_err_db": 25.4754
+        "eq_response_db": 0.238968,
+        "post_err_db": 25.355
       },
       {
         "freq_hz": 90.3,
         "target_db": 1.37,
         "measured_db": -13.6296,
         "pre_err_db": 14.9996,
-        "eq_response_db": 0.304082,
-        "post_err_db": 14.6955
+        "eq_response_db": 0.577811,
+        "post_err_db": 14.4218
       },
       {
         "freq_hz": 118.3,
         "target_db": 1.07,
         "measured_db": -11.2852,
         "pre_err_db": 12.3552,
-        "eq_response_db": 0.609456,
-        "post_err_db": 11.7458
+        "eq_response_db": 1.0609,
+        "post_err_db": 11.2943
       },
       {
         "freq_hz": 149.1,
         "target_db": 0.71,
         "measured_db": -8.8004,
         "pre_err_db": 9.5104,
-        "eq_response_db": 1.180622,
-        "post_err_db": 8.3298
+        "eq_response_db": 1.781627,
+        "post_err_db": 7.7288
       },
       {
         "freq_hz": 230.0,
         "target_db": 0.0,
         "measured_db": -5.2132,
         "pre_err_db": 5.2132,
-        "eq_response_db": 3.063418,
-        "post_err_db": 2.1498
+        "eq_response_db": 3.305829,
+        "post_err_db": 1.9074
       },
       {
         "freq_hz": 480.0,
         "target_db": 0.0,
         "measured_db": 0.759,
         "pre_err_db": -0.759,
-        "eq_response_db": 0.854209,
-        "post_err_db": -1.6132
+        "eq_response_db": 1.929369,
+        "post_err_db": -2.6884
       },
       {
         "freq_hz": 910.0,
         "target_db": 0.12,
         "measured_db": -0.5463,
         "pre_err_db": 0.6663,
-        "eq_response_db": 0.757274,
-        "post_err_db": -0.091
+        "eq_response_db": 0.794782,
+        "post_err_db": -0.1285
       },
       {
         "freq_hz": 2000.0,
         "target_db": 0.0,
         "measured_db": -3.11,
         "pre_err_db": 3.11,
-        "eq_response_db": 2.555917,
-        "post_err_db": 0.5541
+        "eq_response_db": 2.552545,
+        "post_err_db": 0.5575
       },
       {
         "freq_hz": 3600.0,
         "target_db": -0.39,
         "measured_db": -2.729,
         "pre_err_db": 2.339,
-        "eq_response_db": 2.021848,
-        "post_err_db": 0.3172
+        "eq_response_db": 2.13674,
+        "post_err_db": 0.2023
       }
     ]
   },
@@ -414,8 +430,8 @@
     },
     "before": {
       "ok": true,
-      "maxPeakDb": 3.0634180069263994,
-      "modalMaxDb": 1.7400704825471336,
+      "maxPeakDb": 3.305828512585946,
+      "modalMaxDb": 2.328718259188639,
       "modalBasePeakDb": 0.0,
       "modalRelCeilingDb": 7.0,
       "sideWorstDb": 0.0,
@@ -425,7 +441,7 @@
         "cap_curve": {
           "pass": true,
           "limit": 8.0,
-          "actual": 3.0634
+          "actual": 3.3058
         },
         "cap_side": {
           "pass": true,
@@ -437,14 +453,14 @@
           "pass": true,
           "limit": 7.0,
           "basePeak": 0.0,
-          "actual": 1.7401
+          "actual": 2.3287
         }
       }
     },
     "after": {
       "ok": true,
-      "maxPeakDb": 3.0634180069263994,
-      "modalMaxDb": 1.7400704825471336,
+      "maxPeakDb": 3.305828512585946,
+      "modalMaxDb": 2.328718259188639,
       "modalBasePeakDb": 0.0,
       "modalRelCeilingDb": 7.0,
       "sideWorstDb": 0.0,
@@ -454,7 +470,7 @@
         "cap_curve": {
           "pass": true,
           "limit": 8.0,
-          "actual": 3.0634
+          "actual": 3.3058
         },
         "cap_side": {
           "pass": true,
@@ -466,7 +482,7 @@
           "pass": true,
           "limit": 7.0,
           "basePeak": 0.0,
-          "actual": 1.7401
+          "actual": 2.3287
         }
       }
     },

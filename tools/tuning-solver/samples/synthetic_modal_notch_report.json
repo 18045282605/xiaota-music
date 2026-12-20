@@ -6,6 +6,22 @@
     "adapter_id": "tuning-solver/selftest",
     "adapter_version": "1.0"
   },
+  "contract_baseline": {
+    "engine_commit": "8cff229",
+    "api_version": 3,
+    "preset_schema_version": 1,
+    "autoEq_strategy_default": "natural",
+    "autoEq_amount_default": 1.0,
+    "autoEq_field_order": [
+      "enabled",
+      "strategy",
+      "name",
+      "bands",
+      "preampDb",
+      "amount"
+    ],
+    "vocalRider_semantics": "JSON passthrough only; not in realtime chain; no audio effect"
+  },
   "run_id": "SYNTHETIC-SELFTEST",
   "candidate": true,
   "production_ready": false,

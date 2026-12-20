@@ -122,23 +122,14 @@
     "capSideSoftDb": 1.2,
     "capModalDb": 7.0
   },
-  "meta": {
-    "name": "AutoEQ candidate",
-    "source": "solver:tuning-solver/1.0;run=SYNTHETIC-SELFTEST;input=synthetic_modal_notch_input.json::flat_with_modal_and_notch;candidate;provisional",
-    "seat": "cabin",
-    "createdAt": "2026-12-20T21:18:58+08:00",
-    "factoryBaselineHash": ""
-  },
   "preampDb": 0.0,
   "limiter": {
     "thresholdDb": -1.0
   },
   "autoEq": {
     "enabled": true,
-    "name": "candidate-autoeq.json",
     "strategy": "exact",
-    "amount": 1.0,
-    "preampDb": -1.25,
+    "name": "candidate-autoeq.json",
     "bands": [
       {
         "type": "LS",
@@ -200,10 +191,19 @@
         "gainDb": 0.0166,
         "q": 0.7071067811865476
       }
-    ]
+    ],
+    "preampDb": -1.25,
+    "amount": 1.0
   },
   "vocalRider": {
     "enabled": false,
     "amount": 0.0
+  },
+  "meta": {
+    "name": "AutoEQ candidate",
+    "source": "solver:tuning-solver/1.0;run=SYNTHETIC-SELFTEST;input=synthetic_modal_notch_input.json::flat_with_modal_and_notch;candidate;provisional",
+    "seat": "cabin",
+    "createdAt": "2026-12-20T21:25:30+08:00",
+    "factoryBaselineHash": ""
   }
 }

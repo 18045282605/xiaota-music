@@ -106,9 +106,23 @@ def run_tests():
           and norm["curves"]["p0_2b_5modes_analysis.json::s2_flat"]["validity"] == "provisional",
           "target/room modes/curve validity")
 
-    # ---------- 2. R597 求解 ----------
-    preset, report = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3, "exact")
+    # ---------- 2. R597 求解（默认档位必须是 natural，对齐 8cff229 AutoEqCfg） ----------
+    preset, report = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3)
     check("r597_candidate_flag", report["candidate"] and not report["production_ready"])
+    check("r597_default_strategy_natural",
+          preset["autoEq"]["strategy"] == "natural" and report["solver"]["strategy"] == "natural"
+          and report["contract_baseline"]["api_version"] == 3
+          and report["contract_baseline"]["preset_schema_version"] == 1
+          and report["contract_baseline"]["autoEq_strategy_default"] == "natural"
+          and report["contract_baseline"]["autoEq_amount_default"] == 1.0,
+          {"preset": preset["autoEq"]["strategy"], "report": report["solver"]["strategy"]})
+    check("r597_natural_score_and_guards",
+          abs(report["scoring"]["post"]["rmse_db"] - 10.798115) < 1e-6
+          and abs(report["guards"]["after"]["maxPeakDb"] - 3.3058285) < 1e-6
+          and abs(report["guards"]["after"]["modalMaxDb"] - 2.3287183) < 1e-6
+          and report["guards"]["after"]["ok"] is True,
+          {"post": report["scoring"]["post"], "maxPeak": report["guards"]["after"]["maxPeakDb"],
+           "modal": report["guards"]["after"]["modalMaxDb"]})
     check("r597_deep_valleys", [d["freq_hz"] for d in report["deep_valleys"]] == [60.0, 90.3, 118.3, 149.1],
           report["deep_valleys"])
     check("r597_unsupported_14k", [u["freq_hz"] for u in report["coverage"]["unsupported_target_bands"]] == [14000.0])
@@ -121,16 +135,25 @@ def run_tests():
           preset["autoEq"]["enabled"] is True
           and preset["autoEq"]["name"] == "r597-candidate-autoeq.json"
           and preset["autoEq"]["name"] not in ("exact", "natural", "grid")
-          and preset["autoEq"]["strategy"] == "exact"
+          and preset["autoEq"]["strategy"] == "natural"
           and preset["autoEq"]["preampDb"] == -3.0
           and preset["preampDb"] == 0.0
+          and preset["autoEq"]["amount"] == 1.0
           and report["solver"]["auto_eq_preamp_db_effective"] == -3.0,
           {k: preset["autoEq"].get(k) for k in ("enabled", "name", "strategy", "amount", "preampDb")})
     check("r597_vocalRider_passthrough",
           preset["vocalRider"] == {"enabled": False, "amount": 0.0},
           preset["vocalRider"])
-    check("r597_validator", vp.validate_preset(preset).checks["summary"]["passed"] is True,
-          vp.validate_preset(preset).errors)
+    v_r597 = vp.validate_preset(preset)
+    check("r597_validator", v_r597.checks["summary"]["passed"] is True and not v_r597.errors,
+          v_r597.errors)
+    check("r597_contract_loadability",
+          v_r597.checks["contract_loadability"]["passed"] is True
+          and all(v_r597.checks["contract_alignment"][k]["passed"]
+                  for k in ("strategy_match", "name", "preampDb_linkage", "vocalRider_passthrough"))
+          and v_r597.checks["contract_loadability"]["checks"]["auto_eq_defaults_match"] is True
+          and v_r597.checks["contract_loadability"]["checks"]["no_serial_name_annotations"] is True,
+          v_r597.checks["contract_loadability"].get("checks"))
 
     # 三档 strategy 均写入输出并可校验（exact/natural/grid）
     for strat in ("exact", "natural", "grid"):
@@ -141,10 +164,11 @@ def run_tests():
               {"strategy": ps_s["autoEq"]["strategy"], "bands": len(ps_s["autoEq"]["bands"]),
                "errors": pv.errors})
 
-    # ---------- 3. amount=0 逐位等价旁路 ----------
-    p0, r0 = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 0.0, 0.3, "exact")
+    # ---------- 3. amount=0 逐位等价旁路（默认 natural 档） ----------
+    p0, r0 = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 0.0, 0.3)
     check("amount0_report_flag", r0["bypass_bitwise"] is True)
     check("amount0_preset_bypass", p0["autoEq"]["enabled"] is False and p0["autoEq"]["amount"] == 0.0
+          and p0["autoEq"]["strategy"] == "natural"
           and p0["preampDb"] == 0.0 and p0["autoEq"]["preampDb"] == 0.0
           and r0["solver"]["auto_eq_preamp_db_effective"] == 0.0, p0["autoEq"])
     eff0 = [cg.PeqBand(b["type"], b["fcHz"], b["gainDb"] * p0["autoEq"]["amount"], b["q"])
@@ -159,7 +183,7 @@ def run_tests():
     check("amount0_validator", vp.validate_preset(p0).checks["summary"]["passed"] is True,
           vp.validate_preset(p0).errors)
     # 0.5 有效增益检查（规格 gainDb_eff = gainDb * amount；RBJ 响应在 dB 上对 gain 近似线性，非逐位线性）
-    p_half, r_half = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 0.5, 0.3, "exact")
+    p_half, r_half = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 0.5, 0.3)
     eff_half = [cg.PeqBand(b["type"], b["fcHz"], b["gainDb"] * p_half["autoEq"]["amount"], b["q"])
                 for b in p_half["autoEq"]["bands"]]
     base_full = [cg.PeqBand(b["type"], b["fcHz"], b["gainDb"], b["q"]) for b in p_half["autoEq"]["bands"]]
@@ -177,10 +201,10 @@ def run_tests():
           {"base": preamp_base_half, "effective": preamp_eff_half})
 
     # ---------- 4. strict-provisional 门禁 ----------
-    ps, rs = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3, "exact", strict_provisional=True)
+    ps, rs = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3, strict_provisional=True)
     check("strict_provisional_bypass", rs["bypass_bitwise"] is True and ps["autoEq"]["amount"] == 0.0
           and ps["autoEq"]["enabled"] is False and ps["autoEq"]["preampDb"] == 0.0
-          and ps["autoEq"]["name"] == "r597-candidate-autoeq.json" and ps["autoEq"]["strategy"] == "exact")
+          and ps["autoEq"]["name"] == "r597-candidate-autoeq.json" and ps["autoEq"]["strategy"] == "natural")
 
     # ---------- 5. 合成样本：主动集 + 深谷 + cap_modal rel 回缩 ----------
     syn = make_synthetic_parsed()

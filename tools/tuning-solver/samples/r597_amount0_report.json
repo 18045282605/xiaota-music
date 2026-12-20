@@ -6,6 +6,22 @@
     "adapter_id": "tuning-solver/parse_measurements",
     "adapter_version": "1.0"
   },
+  "contract_baseline": {
+    "engine_commit": "8cff229",
+    "api_version": 3,
+    "preset_schema_version": 1,
+    "autoEq_strategy_default": "natural",
+    "autoEq_amount_default": 1.0,
+    "autoEq_field_order": [
+      "enabled",
+      "strategy",
+      "name",
+      "bands",
+      "preampDb",
+      "amount"
+    ],
+    "vocalRider_semantics": "JSON passthrough only; not in realtime chain; no audio effect"
+  },
   "run_id": "20261220-R597",
   "candidate": true,
   "production_ready": false,
@@ -209,7 +225,7 @@
       "deepValleyThresholdDb": 6.0,
       "deepValleyAction": "hint_only_no_boost"
     },
-    "strategy": "exact",
+    "strategy": "natural",
     "auto_eq_name": "r597-candidate-autoeq.json",
     "amount": 0.0,
     "active_set_iterations": 2,
@@ -248,7 +264,7 @@
         "band_index": 4,
         "hz": 230.0,
         "value": 3.0,
-        "unconstrained_value_db": 9.2233,
+        "unconstrained_value_db": 11.2435,
         "reason": "bound_high"
       }
     ],
@@ -258,10 +274,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.2348,
-      "910.0": 0.2547,
-      "2000.0": 2.1446,
-      "3600.0": 1.5034,
+      "480.0": 1.0727,
+      "910.0": -0.374,
+      "2000.0": 2.0178,
+      "3600.0": 1.3622,
       "14000.0": 0.0
     },
     "rounded_base_gains_db": {
@@ -270,10 +286,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.23,
-      "910.0": 0.25,
-      "2000.0": 2.14,
-      "3600.0": 1.5,
+      "480.0": 1.07,
+      "910.0": -0.37,
+      "2000.0": 2.02,
+      "3600.0": 1.36,
       "14000.0": 0.0
     },
     "stored_autoEq_gains_db": {
@@ -282,10 +298,10 @@
       "118.3": 0.0,
       "149.1": 0.0,
       "230.0": 3.0,
-      "480.0": 0.23,
-      "910.0": 0.25,
-      "2000.0": 2.14,
-      "3600.0": 1.5,
+      "480.0": 1.07,
+      "910.0": -0.37,
+      "2000.0": 2.02,
+      "3600.0": 1.36,
       "14000.0": 0.0
     },
     "preamp_rule": "全局 preampDb=0.0（中性）；autoEq.preampDb 基础值 = -max(0, max stored band gainDb)；层内有效 preampDb_eff = autoEq.preampDb * amount；amount=0 时层内 preamp 归零（导出字段写 0.0）",

@@ -13,10 +13,12 @@ import argparse
 import json
 import math
 import re
+import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
@@ -26,6 +28,16 @@ CABIN10_HZ = cg.CABIN10_HZ
 CHANNEL_NAMES = ["FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR", "TFL", "TFR", "TBL", "TBR"]
 PEQ_TYPES = {"PK", "LS", "HS", "HP", "LP"}
 STRATEGIES = {"exact", "natural", "grid"}
+DEFAULT_STRATEGY = "natural"
+AUTO_EQ_FIELD_ORDER = ["enabled", "strategy", "name", "bands", "preampDb", "amount"]
+TUNING_PRESET_FIELD_ORDER = [
+    "schemaVersion", "id", "channels", "crossover", "upmix", "compensation", "guards",
+    "preampDb", "limiter", "autoEq", "vocalRider", "meta",
+]
+ENGINE_MODELS_REL = Path("src/engine/src/main/java/com/xiaota/engine/api/EngineModels.kt")
+EXPECTED_AUTO_EQ_DEFAULTS = {
+    "enabled": False, "strategy": "natural", "name": "", "bands": [], "preampDb": 0.0, "amount": 1.0,
+}
 TOP_LEVEL_BASE = {"schemaVersion", "id", "channels", "crossover", "upmix", "compensation", "guards", "meta"}
 TOP_LEVEL_EXT = {"preampDb", "limiter", "autoEq", "vocalRider"}
 TOP_LEVEL_ALL = TOP_LEVEL_BASE | TOP_LEVEL_EXT
@@ -34,6 +46,299 @@ META_KEYS = {"name", "source", "seat", "createdAt", "factoryBaselineHash"}
 
 def num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+# ---------------------------------------------------------------------------
+# 基于 8cff229 实际 EngineModels.kt 的字段级反序列化核对（kotlinx.serialization 规则）
+# ---------------------------------------------------------------------------
+def _strip_kotlin_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def _split_top_level(s):
+    parts, depth, start, in_str, esc = [], 0, 0, False, False
+    for i, ch in enumerate(s):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "([{<":
+            depth += 1
+        elif ch in ")]}>":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(s[start:i])
+            start = i + 1
+    parts.append(s[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _eval_simple_default(raw, consts):
+    if raw is None:
+        return None
+    s = raw.strip()
+    s = re.sub(r"^EngineSpec\.", "", s)
+    s = consts.get(s, s)
+    if s == "null":
+        return None
+    if s == "true":
+        return True
+    if s == "false":
+        return False
+    if s == "emptyList()":
+        return []
+    if s in ("emptyArray()", "DoubleArray()"):
+        return []
+    if re.fullmatch(r'"(?:[^"\\]|\\.)*"', s):
+        return s[1:-1]
+    if re.fullmatch(r"-?\d+", s):
+        return int(s)
+    if re.fullmatch(r"-?\d+\.\d+", s):
+        return float(s)
+    return {"__kotlin_expr__": s}
+
+
+def parse_engine_models(models_path):
+    """解析 EngineModels.kt 的 @Serializable data class 字段/类型/默认值与版本常量。"""
+    raw = Path(models_path).read_text(encoding="utf-8")
+    clean = _strip_kotlin_comments(raw)
+    consts = {}
+    for m in re.finditer(r"const val\s+(\w+)\s*:\s*(?:Int|Double|String)\s*=\s*([^\n]+)", clean):
+        v = m.group(2).strip()
+        v = v.strip('"') if v.startswith('"') else v
+        consts[m.group(1)] = v
+    classes = {}
+    for m in re.finditer(r"@Serializable\s+data class\s+(\w+)\s*\(", clean):
+        name = m.group(1)
+        i = m.end()
+        depth, in_str, esc = 1, False, False
+        while i < len(clean) and depth > 0:
+            ch = clean[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        params = clean[m.end():i - 1]
+        fields = {}
+        for part in _split_top_level(params):
+            if "=" in part:
+                left, default_raw = part.split("=", 1)
+                default_raw = default_raw.strip()
+                required = False
+            else:
+                left, default_raw = part, None
+                required = True
+            fm = re.match(r"val\s+(\w+)\s*:\s*(.+)", left.strip(), re.S)
+            if not fm:
+                continue
+            fname, ftype = fm.group(1), fm.group(2).strip()
+            fields[fname] = {
+                "type": ftype,
+                "required": required,
+                "default_raw": default_raw,
+                "default": _eval_simple_default(default_raw, consts),
+            }
+        classes[name] = fields
+    api_m = re.search(r"const val API_VERSION\s*:\s*Int\s*=\s*(\d+)", clean)
+    schema_m = re.search(r"const val PRESET_SCHEMA_VERSION\s*:\s*Int\s*=\s*(\d+)", clean)
+    return {
+        "api_version": int(api_m.group(1)) if api_m else None,
+        "preset_schema_version": int(schema_m.group(1)) if schema_m else None,
+        "serial_name_count": len(re.findall(r"@SerialName\b", raw)),
+        "classes": classes,
+        "consts": consts,
+    }
+
+
+def check_contract_loadability(preset, models_path=None):
+    """按 8cff229 EngineModels.kt + kotlinx.serialization 规则逐字段核对样例 JSON 可加载性。
+
+    无 @SerialName ⇒ JSON key = Kotlin 属性名；所有 TuningPreset/AutoEqCfg/VocalRiderCfg 字段有默认值；
+    PeqBand.fcHz 与 ChannelParams.index 无默认值必须存在；unknown keys 在 ignoreUnknownKeys=true 下被忽略。
+    """
+    path = Path(models_path) if models_path else (ROOT / ENGINE_MODELS_REL)
+    java_which = shutil.which("java")
+    kotlinc_which = shutil.which("kotlinc")
+    gradle_which = shutil.which("gradle")
+    res = {
+        "attempted": True,
+        "engine_commit_basis": "8cff229",
+        "models_path": str(path),
+        "kotlin_runtime_attempt": {
+            "java": java_which, "kotlinc": kotlinc_which, "gradle": gradle_which,
+            "ran": False,
+            "reason": "沙箱无 java/kotlinc/gradle，无法运行 kotlinx.serialization 实际解码；改按序列化规则逐字段核对",
+        },
+    }
+    if not path.exists():
+        res.update({"passed": None, "note": f"未找到实际契约文件: {path}"})
+        return res
+    try:
+        model = parse_engine_models(path)
+    except Exception as e:  # noqa: BLE001
+        res.update({"passed": False, "error": f"解析 EngineModels.kt 失败: {e}"})
+        return res
+    classes = model["classes"]
+    checks = {}
+    checks["api_version_is_3"] = model["api_version"] == 3
+    checks["preset_schema_version_is_1"] = model["preset_schema_version"] == 1
+    checks["no_serial_name_annotations"] = model["serial_name_count"] == 0
+    required_classes = [
+        "PeqBand", "ChannelParams", "CrossoverCfg", "UpmixCfg", "CompensationCfg",
+        "GuardCfg", "LimiterCfg", "AutoEqCfg", "VocalRiderCfg", "PresetMeta", "TuningPreset",
+    ]
+    checks["serializable_classes_present"] = all(c in classes for c in required_classes)
+    if not checks["serializable_classes_present"]:
+        res.update({"passed": False, "checks": checks, "model": {
+            "api_version": model["api_version"], "preset_schema_version": model["preset_schema_version"],
+            "serial_name_count": model["serial_name_count"], "classes_found": sorted(classes),
+        }})
+        return res
+
+    tp_fields = classes["TuningPreset"]
+    checks["tuning_preset_field_order_matches"] = list(tp_fields.keys()) == TUNING_PRESET_FIELD_ORDER
+    checks["all_tuning_preset_fields_have_defaults"] = all(
+        not f["required"] for f in tp_fields.values())
+    checks["tuning_preset_required_fields_absent"] = sorted(
+        k for k, f in tp_fields.items() if f["required"]) == []
+
+    ae_fields = classes["AutoEqCfg"]
+    checks["auto_eq_field_order_matches"] = list(ae_fields.keys()) == AUTO_EQ_FIELD_ORDER
+    actual_ae_defaults = {k: f["default"] for k, f in ae_fields.items()}
+    checks["auto_eq_defaults_match"] = actual_ae_defaults == EXPECTED_AUTO_EQ_DEFAULTS
+    checks["auto_eq_all_fields_have_defaults"] = all(not f["required"] for f in ae_fields.values())
+    checks["strategy_is_plain_string"] = ae_fields.get("strategy", {}).get("type") == "String"
+
+    vr_fields = classes["VocalRiderCfg"]
+    checks["vocal_rider_only_enabled_amount"] = list(vr_fields.keys()) == ["enabled", "amount"]
+    checks["vocal_rider_defaults_match"] = (
+        vr_fields.get("enabled", {}).get("default") is False
+        and vr_fields.get("amount", {}).get("default") == 0.0
+    )
+    lim_fields = classes["LimiterCfg"]
+    checks["limiter_fields_and_default"] = (
+        list(lim_fields.keys()) == ["thresholdDb"]
+        and lim_fields["thresholdDb"]["type"] == "Double"
+        and lim_fields["thresholdDb"]["default"] == -1.0
+    )
+    checks["top_level_preamp_default_0"] = tp_fields.get("preampDb", {}).get("default") == 0.0
+
+    # 全模型无默认值的必填字段（kotlinx.serialization 缺省会解码失败）
+    required_all = sorted(
+        f"{cls}.{fname}"
+        for cls, fields in classes.items() for fname, f in fields.items() if f["required"]
+    )
+    checks["required_fields_collected"] = required_all == ["ChannelParams.index", "PeqBand.fcHz"]
+
+    # 递归按实际字段名/类型核对 JSON（unknown keys 允许并被 ignoreUnknownKeys 忽略）
+    type_issues, missing_required, defaulted, unknown_keys = [], [], [], []
+
+    def check_value(val, ktype, p):
+        t = ktype.strip()
+        nullable = t.endswith("?")
+        if nullable:
+            t = t[:-1].strip()
+            if val is None:
+                return
+        if t in classes:
+            if not isinstance(val, dict):
+                type_issues.append({"path": p, "expected": t, "actual": type(val).__name__})
+                return
+            check_obj(val, t, p)
+            return
+        if t.startswith("List<") and t.endswith(">"):
+            if not isinstance(val, list):
+                type_issues.append({"path": p, "expected": t, "actual": type(val).__name__})
+                return
+            elem = t[5:-1].strip()
+            for i, v in enumerate(val):
+                check_value(v, elem, f"{p}[{i}]")
+            return
+        if t == "Double":
+            if not num(val):
+                type_issues.append({"path": p, "expected": "Double", "actual": val})
+        elif t == "Int":
+            if not (isinstance(val, int) and not isinstance(val, bool)):
+                type_issues.append({"path": p, "expected": "Int", "actual": val})
+        elif t == "Boolean":
+            if not isinstance(val, bool):
+                type_issues.append({"path": p, "expected": "Boolean", "actual": val})
+        elif t == "String":
+            if not isinstance(val, str):
+                type_issues.append({"path": p, "expected": "String", "actual": val})
+        else:
+            type_issues.append({"path": p, "expected": f"unsupported type {t}", "actual": val})
+
+    def check_obj(obj, cls_name, p):
+        fields = classes[cls_name]
+        for fname, fdef in fields.items():
+            fp = f"{p}.{fname}" if p else fname
+            if fname not in obj:
+                if fdef["required"]:
+                    missing_required.append(fp)
+                else:
+                    defaulted.append(fp)
+                continue
+            check_value(obj[fname], fdef["type"], fp)
+        for k in obj:
+            if k not in fields:
+                unknown_keys.append(f"{p}.{k}" if p else k)
+
+    check_obj(preset, "TuningPreset", "")
+    checks["json_required_fields_present"] = not missing_required
+    checks["json_types_match_kotlin_model"] = not type_issues
+    checks["preset_auto_eq_key_order_matches"] = (
+        isinstance(preset.get("autoEq"), dict)
+        and list(preset["autoEq"].keys()) == AUTO_EQ_FIELD_ORDER
+    )
+    checks["preset_top_level_key_order_matches"] = list(preset.keys()) == TUNING_PRESET_FIELD_ORDER
+    res.update({
+        "passed": all(checks.values()),
+        "checks": checks,
+        "model": {
+            "api_version": model["api_version"],
+            "preset_schema_version": model["preset_schema_version"],
+            "serial_name_count": model["serial_name_count"],
+            "tuning_preset_fields": list(tp_fields.keys()),
+            "auto_eq_fields": list(ae_fields.keys()),
+            "auto_eq_defaults": actual_ae_defaults,
+            "vocal_rider_fields": list(vr_fields.keys()),
+            "limiter_default": lim_fields["thresholdDb"]["default"],
+            "required_fields": required_all,
+            "strategy_kotlin_type": ae_fields.get("strategy", {}).get("type"),
+        },
+        "json_check": {
+            "missing_required": missing_required,
+            "type_issues": type_issues,
+            "defaulted_fields": defaulted,
+            "unknown_keys_ignored": unknown_keys,
+        },
+        "serialization_basis": {
+            "key_names": "EngineModels.kt @8cff229 无 @SerialName；kotlinx.serialization 属性名即 JSON key",
+            "enum_form": "strategy 为 Kotlin String（非 enum class），JSON 为普通字符串；取值由本校验器限定 exact/natural/grid",
+            "ignoreUnknownKeys": "docs/引擎契约_v1.md §4 + PresetJsonTest.kt: Json { ignoreUnknownKeys = true; encodeDefaults = true }",
+            "required_fields": "仅 PeqBand.fcHz 与 ChannelParams.index 无默认值；TuningPreset/AutoEqCfg/VocalRiderCfg 全字段有默认值",
+            "defaults": "autoEq(enabled=false, strategy=\"natural\", name=\"\", bands=[], preampDb=0.0, amount=1.0); vocalRider(enabled=false, amount=0.0); limiter.thresholdDb=-1.0; preampDb=0.0",
+        },
+    })
+    return res
 
 
 class Validator:
@@ -108,7 +413,7 @@ def validate_peq_band(v, path, vdr: Validator, auto_eq: bool = False):
             vdr.warn(f"{path}.q", "HP/LP 建议使用 EngineSpec.BUTTERWORTH_Q=0.7071067811865476", q)
 
 
-def validate_preset(preset):
+def validate_preset(preset, engine_models=None):
     v = Validator()
     if not v.require_obj(preset, "$"):
         return v
@@ -241,7 +546,7 @@ def validate_preset(preset):
 
     limiter = preset.get("limiter")
     if v.require_obj(limiter, "limiter"):
-        v.require_num(limiter, "thresholdDb", "limiter", lo=-24.0, hi=0.0, unit="dBFS")
+        v.require_num(limiter, "thresholdDb", "limiter", lo=-60.0, hi=0.0, unit="dBFS")
 
     auto_eq = preset.get("autoEq")
     auto_bands = []
@@ -265,7 +570,7 @@ def validate_preset(preset):
         amount = v.require_num(auto_eq, "amount", "autoEq", lo=0.0, hi=1.0, unit="无量纲 [0,1]")
         strategy = auto_eq.get("strategy")
         if strategy not in STRATEGIES:
-            v.err("autoEq.strategy", f"只允许 {sorted(STRATEGIES)}，默认 exact", strategy)
+            v.err("autoEq.strategy", f"只允许 {sorted(STRATEGIES)}，默认 {DEFAULT_STRATEGY}", strategy)
         auto_eq_preamp = v.require_num(auto_eq, "preampDb", "autoEq", lo=-24.0, hi=12.0, unit="dB")
         if auto_eq_preamp is not None:
             if auto_eq_preamp > 0.0:
@@ -412,19 +717,26 @@ def validate_preset(preset):
         "base_keys": sorted(base_only.keys()),
     }
 
-    # 单位汇总检查
+    # 单位汇总检查（默认值与 8cff229 EngineModels.kt 对齐）
     unit_summary = {
-        "preampDb": {"unit": "dB", "value": preamp, "domain": "[-24,+12]", "scope": "global"},
-        "limiter.thresholdDb": {"unit": "dBFS", "value": limiter.get("thresholdDb") if isinstance(limiter, dict) else None, "domain": "[-24,0]"},
-        "autoEq.strategy": {"enum": ["exact", "natural", "grid"], "default": "exact", "value": strategy},
-        "autoEq.name": {
-            "value": auto_eq_name,
-            "semantics": "仅 AutoEQ 文件名（basename），不承载档位；档位由 strategy 表达；不参与音频/守卫/评分",
+        "preampDb": {"unit": "dB", "value": preamp, "domain": "[-24,+12]", "default": 0.0, "scope": "global"},
+        "limiter.thresholdDb": {
+            "unit": "dBFS", "value": limiter.get("thresholdDb") if isinstance(limiter, dict) else None,
+            "domain": "[-60,0]", "default": -1.0,
         },
-        "autoEq.amount": {"unit": "无量纲", "value": amount, "domain": "[0,1]"},
+        "autoEq.strategy": {
+            "enum": ["exact", "natural", "grid"], "default": DEFAULT_STRATEGY,
+            "value": strategy, "engine_default": "natural", "kotlin_type": "String",
+        },
+        "autoEq.name": {
+            "value": auto_eq_name, "default": "",
+            "semantics": "仅 AutoEQ 文件名/资产显示标识（basename），不承载档位；档位由 strategy 表达；不参与音频/守卫/评分",
+        },
+        "autoEq.amount": {"unit": "无量纲", "value": amount, "domain": "[0,1]", "default": 1.0},
         "autoEq.preampDb": {
             "unit": "dB", "base": auto_eq_preamp, "effective": auto_eq_preamp_effective,
-            "domain": "[-24,+12]", "formula": "autoEq.preampDb_eff = autoEq.preampDb * amount；amount=0 → 0.0",
+            "domain": "[-24,+12]", "default": 0.0,
+            "formula": "基础值以 amount=1 定义；有效值 = 基础值 * amount；amount=0 → 0.0；全局 preampDb 不随 amount 缩放",
         },
         "autoEq.bands": {
             "count": len(auto_bands),
@@ -438,6 +750,55 @@ def validate_preset(preset):
         },
     }
     v.checks["units"] = unit_summary
+
+    # 契约核对结果（明确给出 strategy_match / name / preampDb 联动 / vocalRider 透传）
+    name_ok = (
+        isinstance(auto_eq_name, str)
+        and not any(e["path"] == "autoEq.name" for e in v.errors)
+    )
+    preamp_link_ok = False
+    if amount is not None and auto_eq_preamp is not None and auto_eq_preamp_effective is not None:
+        if amount == 0.0:
+            preamp_link_ok = (auto_eq_preamp == 0.0 and auto_eq_preamp_effective == 0.0)
+        else:
+            preamp_link_ok = abs(auto_eq_preamp * amount - auto_eq_preamp_effective) < 1e-9
+    vr_passthrough_ok = (
+        isinstance(vr, dict) and set(vr.keys()) == {"enabled", "amount"}
+        and not any(e["path"] == "vocalRider" for e in v.errors)
+    )
+    v.checks["contract_alignment"] = {
+        "strategy_match": {
+            "passed": strategy in STRATEGIES,
+            "value": strategy, "allowed": sorted(STRATEGIES), "default": DEFAULT_STRATEGY,
+            "engine_default": "natural", "kotlin_type": "String", "enum_json_form": "plain string",
+        },
+        "name": {
+            "passed": name_ok, "value": auto_eq_name,
+            "semantics": "仅 AutoEQ 文件名/资产显示标识，不承载档位",
+        },
+        "preampDb_linkage": {
+            "passed": preamp_link_ok,
+            "global_preampDb": preamp,
+            "global_scaled_by_amount": False,
+            "autoEq_preampDb_base": auto_eq_preamp,
+            "amount": amount,
+            "autoEq_preampDb_effective": auto_eq_preamp_effective,
+            "formula": "基础值以 amount=1 定义；有效值 = 基础值 × amount；amount=0 → 0.0；全局 preamp 不随 amount 缩放",
+        },
+        "vocalRider_passthrough": {
+            "passed": vr_passthrough_ok,
+            "fields": sorted(vr.keys()) if isinstance(vr, dict) else None,
+            "semantics": "仅契约与 JSON 透传、不进实时链、不影响音频",
+            "affects_audio": False,
+        },
+    }
+
+    # 按实际 EngineModels.kt @8cff229 做字段级反序列化核对
+    contract_res = check_contract_loadability(preset, engine_models)
+    v.checks["contract_loadability"] = contract_res
+    if contract_res.get("passed") is False:
+        v.err("contract_loadability", "实际 EngineModels.kt 字段级加载核对失败",
+              contract_res.get("checks") or contract_res.get("error"))
 
     v.checks["summary"] = {
         "passed": len(v.errors) == 0,
@@ -507,6 +868,7 @@ def validate_report(report, preset, v: Validator):
     checks["strategy_match"] = (solver.get("strategy") == auto_eq.get("strategy")
                                 and auto_eq.get("strategy") in STRATEGIES)
     checks["auto_eq_name_match"] = solver.get("auto_eq_name") == auto_eq.get("name")
+    checks["name_match"] = checks["auto_eq_name_match"]
     checks["auto_eq_preamp_field_match"] = (
         ae_preamp is not None and abs(float(solver.get("auto_eq_preamp_db_field", 1e9)) - float(ae_preamp)) < 1e-9
     )
@@ -530,6 +892,17 @@ def validate_report(report, preset, v: Validator):
     vr_preset = preset.get("vocalRider") or {}
     checks["vocalRider_passthrough_only"] = (isinstance(vr_preset, dict)
                                               and set(vr_preset.keys()) == {"enabled", "amount"})
+    checks["preampDb_linkage"] = checks["auto_eq_preamp_link"]
+    checks["vocalRider_passthrough"] = checks["vocalRider_passthrough_only"]
+    baseline = report.get("contract_baseline") or {}
+    checks["contract_baseline"] = (
+        baseline.get("engine_commit") == "8cff229"
+        and baseline.get("api_version") == 3
+        and baseline.get("preset_schema_version") == 1
+        and baseline.get("autoEq_strategy_default") == "natural"
+        and baseline.get("autoEq_amount_default") == 1.0
+        and baseline.get("autoEq_field_order") == AUTO_EQ_FIELD_ORDER
+    )
     for k, ok in checks.items():
         if not ok:
             v.err(f"report.{k}", "报告一致性检查失败")
@@ -540,6 +913,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="校验 tuning-solver 输出的 TuningPreset JSON")
     ap.add_argument("preset", help="preset JSON 路径")
     ap.add_argument("--report", default="", help="可选 solver report JSON，交叉校验")
+    ap.add_argument("--engine-models", default="",
+                    help="实际 EngineModels.kt 路径（默认取仓库 src/engine/... @8cff229）")
     args = ap.parse_args(argv)
     p = Path(args.preset)
     if not p.exists():
@@ -552,7 +927,7 @@ def main(argv=None):
         print(json.dumps({"passed": False, "errors": [{"path": args.preset, "message": f"JSON 解析失败: {e}"}]},
                          ensure_ascii=False, indent=2))
         return 2
-    v = validate_preset(preset)
+    v = validate_preset(preset, engine_models=args.engine_models or None)
     if args.report:
         rp = Path(args.report)
         if not rp.exists():

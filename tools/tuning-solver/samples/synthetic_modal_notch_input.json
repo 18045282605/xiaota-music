@@ -1,5 +1,12 @@
 {
   "schema": "tuning-solver.input.v1",
+  "engine_contract": {
+    "commit": "8cff229",
+    "api_version": 3,
+    "preset_schema_version": 1,
+    "autoEq_strategy_default": "natural",
+    "autoEq_amount_default": 1.0
+  },
   "run_id": "SYNTHETIC-SELFTEST",
   "note": "合成行为自测输入（非实测数据）：三模态 + 910Hz 8dB 深谷 + 2000Hz 峰",
   "measured_curve": {

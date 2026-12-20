@@ -9,7 +9,7 @@
 | `parse_measurements.py` | 解析 15 个测量样本（CSV/JSON + BOM），按数据模型 v1 校验：网格、通道、幅度、时间/延时、diff 方向、provisional/origin/validity、manifest sha256 |
 | `curve_guard.py` | Python 参考 RBJ/Biquad 响应；三道守卫 `cap_curve 8.0 → cap_side 2.5 → cap_modal 7.0 (rel)`；曲线域二分回缩 |
 | `solve.py` | 最小闭环：选 R597 直接测量曲线 → 目标曲线与容差 → 主动集（越界边界冻结）+ 正则 λ=0.3 → 深谷 >6 dB 只提示 → 回缩 → 输出 preset + report + sample input |
-| `validate_preset.py` | 校验输出 JSON 的 schema、取值域、单位、旧 `TuningPreset` 兼容性、`amount=0` 旁路、守卫复算，并可与 report 交叉校验 |
+| `validate_preset.py` | 校验输出 JSON 的 schema、取值域、单位、旧 `TuningPreset` 兼容性、`amount=0` 旁路、守卫复算，并可与 report 交叉校验；另读取 `8cff229` `EngineModels.kt` 做 `contract_loadability` 字段级反序列化核对 |
 | `selftest.py` | 29 项行为自测（旁路、主动集、守卫顺序/rel/回缩、深谷、校验器），同时生成 synthetic 样例 |
 | `samples/` | 真实 R597 样例输入/输出/报告/解析校验报告 + synthetic 行为样例 |
 
@@ -48,11 +48,12 @@ python3 tools/tuning-solver/solve.py --strict-provisional
 - **边界**：抬谷 `+3 dB`、削峰 `−6 dB`（2:1）；主动集把越界变量钉到最近边界并冻结后重解其余变量。深谷 `err = target − measured > 6 dB` 只写入 `deep_valleys` 提示，对应段冻结 0 不补偿；14000 Hz 超出 20–8000 可信区，冻结 0 并在 `coverage.unsupported_target_bands` 说明。
 - **正则**：`λ=0.3` 加入正规方程 `(AᵀA + λI)g = Aᵀerr`；`A[i][j]` 为第 j 段 +1 dB 的响应基，最终曲线/守卫/评分用精确 RBJ biquad 重算。
 - **三道守卫**：`cap_curve 8.0 → cap_side 2.5（软 1.2）→ cap_modal 80–170 Hz 7.0（rel：上限 `max(7.0, 基准峰+0.5)`，只收保护点 ±0.35 oct 内正增益）`；超限时对 AutoEQ 有效增益整体二分回缩（不逐段裁剪）。
-- **AutoEQ 口径**：`strategy ∈ {exact, natural, grid}`（默认 `exact`，输出写入实际策略）；`name` 只作 AutoEQ 文件名（如 `r597-candidate-autoeq.json`），不承载档位；`autoEq.preampDb` 基础值 = `-max(0, max stored band gainDb)`，层内有效值 `autoEq.preampDb_eff = autoEq.preampDb * amount`，`amount=0` 时层内 preamp 归零（导出字段写 `0.0`）。全局 `preampDb=0.0` 中性，总前级 = `全局 preampDb + autoEq.preampDb_eff`。
-- **amount**：`0..1` 线性缩放 AutoEQ 有效增益与层内 preamp；`amount=0` 跳过整个 AutoEQ 层（含 preamp），响应在每个探测点精确 `0.0`，评分与旁路逐位相同。
+- **AutoEQ 口径（对齐 `8cff229`）**：`strategy ∈ {exact, natural, grid}`（**默认 `natural`**，输出写入实际策略；`natural` 10 段 Q=1.0、`exact` 10 段 Q=1.414、`grid` 5 段 Q=1）；`name` 只作 AutoEQ 文件名/资产标识（如 `r597-candidate-autoeq.json`），不承载档位；`autoEq.preampDb` 基础值 = `-max(0, max stored band gainDb)`（以 `amount=1` 定义），层内有效值 `autoEq.preampDb_eff = autoEq.preampDb * amount`，`amount=0` 时层内 preamp 归零（导出字段写 `0.0`）。全局 `preampDb=0.0` 中性且不随 `amount` 缩放，总前级 = `全局 preampDb + autoEq.preampDb_eff`。
+- **amount**：`0..1` 线性缩放 AutoEQ 有效增益与层内 preamp；`amount=0` 跳过整个 AutoEQ 层（含 preamp），响应在每个探测点精确 `0.0`，评分与旁路逐位相同。实际契约 `AutoEqCfg.amount` 默认值为 `1.0`（`enabled` 默认 `false`，缺省仍旁路）。
 - **vocalRider**：只保留 `enabled` / `amount`，仅契约与 JSON 透传、不进实时链、不影响音频；求解器固定输出 `{"enabled": false, "amount": 0.0}`。
-- **扩展字段默认**：`limiter.thresholdDb=-1.0 dBFS`；`vocalRider` 两字段透传；AutoEQ 的 `name/strategy/amount/preampDb` 均按上述规则派生写入。
-- **版本分层**：`EngineSpec.API_VERSION`（引擎接口版本，当前 `2`，不进 JSON）与 `TuningPreset.schemaVersion`（JSON schema 版本，保持 `1`，除非引擎线另有定义）独立；详见规格 §1.1。
+- **扩展字段默认与实际序列化**：`limiter.thresholdDb=-1.0 dBFS`（域 `[-60,0]`）；`TuningPreset`/`AutoEqCfg` 无 `@SerialName`，JSON key=Kotlin 属性名；`strategy` 为普通 `String`；输出 key 顺序对齐 EngineModels（`AutoEqCfg`: enabled/strategy/name/bands/preampDb/amount；顶层 preampDb/limiter/autoEq/vocalRider 在 guards 与 meta 之间）；`ignoreUnknownKeys=true`、`encodeDefaults=true`。
+- **版本分层**：`EngineSpec.API_VERSION=3`（契约 v1.2，不入 JSON）与 `TuningPreset.schemaVersion=1`（JSON schema 版本，除非引擎线另有定义保持 1）独立；详见规格 §1.1/§1.3。
+- **契约加载核对**：沙箱无 java/kotlinc/gradle，无法跑真实 JVM 解码；`validate_preset.py` 直接解析 `8cff229` 的 `EngineModels.kt`，按 kotlinx.serialization 规则核对字段名、类型、默认值、必填项、未知字段与 key 顺序，输出 `contract_loadability` 与 `contract_alignment`（`strategy_match` / `name` / `preampDb_linkage` / `vocalRider_passthrough`）。
 
 ## 样例文件
 

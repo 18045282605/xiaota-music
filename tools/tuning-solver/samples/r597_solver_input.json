@@ -1,5 +1,12 @@
 {
   "schema": "tuning-solver.input.v1",
+  "engine_contract": {
+    "commit": "8cff229",
+    "api_version": 3,
+    "preset_schema_version": 1,
+    "autoEq_strategy_default": "natural",
+    "autoEq_amount_default": 1.0
+  },
   "run_id": "20261220-R597",
   "note": "由 evidence/20261220-R597/measurement 解析得到的候选输入；R597 内置麦未校准/单次，仅 20-8000 Hz 可信",
   "measured_curve": {
@@ -218,7 +225,7 @@
   "solver_config": {
     "amount": 1.0,
     "lambda": 0.3,
-    "strategy": "exact",
+    "strategy": "natural",
     "auto_eq_name": "r597-candidate-autoeq.json",
     "preamp_link": "autoEq.preampDb_eff = autoEq.preampDb * amount；amount=0 → 0.0（层内 preamp 一并归零）",
     "bounds": {
