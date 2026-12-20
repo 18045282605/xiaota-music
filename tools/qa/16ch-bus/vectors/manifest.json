@@ -1,0 +1,510 @@
+{
+  "schema": "qa.16ch-bus.vectors.v1",
+  "generated_by": "tools/qa/16ch-bus/gen_vectors.py",
+  "baseline_commit": "ee007cb1c374fdad0fd6e9776dfdb94fec7910a1",
+  "constants": {
+    "sample_rate": 48000,
+    "in_channels": 16,
+    "out_channels": 12,
+    "packet_bytes": 44472,
+    "payload_frames": 1024,
+    "header_bytes": 19896,
+    "magic": "0xFFFFAF3D",
+    "default_dither_seed": "0x5EED1234",
+    "channel_names": [
+      "FL",
+      "FR",
+      "FC",
+      "LFE",
+      "BL",
+      "BR",
+      "SL",
+      "SR",
+      "TFL",
+      "TFR",
+      "TBL",
+      "TBR"
+    ],
+    "ext_names": [
+      "O0/AUX0",
+      "O1/AUX1",
+      "O2/AUX2",
+      "O3/AUX3"
+    ]
+  },
+  "formats": {
+    "f32": "little-endian float32, interleaved frames x channels",
+    "pkt": "3DA16 44,472 B packet: 19,896 B header + 1024 frames x 12ch PCM16 LE"
+  },
+  "total_bytes": 2817520,
+  "files": {
+    "T1/input_16ch_default.f32": {
+      "path": "T1/input_16ch_default.f32",
+      "bytes": 65536,
+      "sha256": "858c94b529303df18fb8686462fa5e38fb7912ca1dcd50e75d1cc7f64fb18ec9"
+    },
+    "T1/input_12ch_default.f32": {
+      "path": "T1/input_12ch_default.f32",
+      "bytes": 49152,
+      "sha256": "e335f058b52f8009f10c77dd5d9478c9d8258b3bb9917e29b9d87960d273b2d2"
+    },
+    "T1/expected_12ch_dither_off.pkt": {
+      "path": "T1/expected_12ch_dither_off.pkt",
+      "bytes": 44472,
+      "sha256": "b7eba3af284a757752e67d3b2f35c6e3b84f8100d036617524085c5db5e7fe31"
+    },
+    "T1/expected_12ch_dither_on_seed5EED1234.pkt": {
+      "path": "T1/expected_12ch_dither_on_seed5EED1234.pkt",
+      "bytes": 44472,
+      "sha256": "62c8db049f57fde0be5215457a8850c0e115e747d81a7fb3ac15348a9ab327f4"
+    },
+    "T1/case.json": {
+      "path": "T1/case.json",
+      "bytes": 3536,
+      "sha256": "845cb2d57aff3f5a8d3deef6a7d2429245400b507397d094824bff038a09b19c"
+    },
+    "T2/input_16ch_ext_only.f32": {
+      "path": "T2/input_16ch_ext_only.f32",
+      "bytes": 65536,
+      "sha256": "17609f3e141c171abf4dc77f352f9cf4a1f8af7887db97d55f050b48d6619d5a"
+    },
+    "T2/expected_12ch_zero_dither_off.pkt": {
+      "path": "T2/expected_12ch_zero_dither_off.pkt",
+      "bytes": 44472,
+      "sha256": "cbf5215bfd89954357066e6fe0b48bdb830b7813962c732ace97fefdce91f946"
+    },
+    "T2/expected_12ch_zero_dither_on_seed5EED1234.pkt": {
+      "path": "T2/expected_12ch_zero_dither_on_seed5EED1234.pkt",
+      "bytes": 44472,
+      "sha256": "68b10a7e4934f8b70fc6f34c87c55f378dd139b85a81d6acc3fe5aa1b81f42e9"
+    },
+    "T2/case.json": {
+      "path": "T2/case.json",
+      "bytes": 3361,
+      "sha256": "40300c3d4093e9dfefbc75526b962401729d0b1b3fc677bea659ce072b5fda3e"
+    },
+    "T3/input_single.f32": {
+      "path": "T3/input_single.f32",
+      "bytes": 65536,
+      "sha256": "064516cc00b6d346803ba6f829b7a523021ba2366e338a39011373b98a6e603d"
+    },
+    "T3/expected_single.f32": {
+      "path": "T3/expected_single.f32",
+      "bytes": 49152,
+      "sha256": "25da98af70de5fda57bad4808c5113541bc5de09f4afafa9cc8f06d8ba70a53b"
+    },
+    "T3/expected_single.pkt": {
+      "path": "T3/expected_single.pkt",
+      "bytes": 44472,
+      "sha256": "5956d997e0f6ae3c81036abff21ce138fc1fa3b52ae722c1e856614ddb999212"
+    },
+    "T3/case_single.json": {
+      "path": "T3/case_single.json",
+      "bytes": 3038,
+      "sha256": "4f85d10074ef5e4c2de83aad9e6648f09219ba0259cc75f6d4eaad284d31faaa"
+    },
+    "T3/input_sum.f32": {
+      "path": "T3/input_sum.f32",
+      "bytes": 65536,
+      "sha256": "33a5aaca22aced03434173fc746afcec151196be8c3f20d6f042f2f4c9e4638d"
+    },
+    "T3/expected_sum.f32": {
+      "path": "T3/expected_sum.f32",
+      "bytes": 49152,
+      "sha256": "ab3611068bc5a7429204afb220828d4bca026da43fa104b63447d8cf95c8a1c0"
+    },
+    "T3/expected_sum.pkt": {
+      "path": "T3/expected_sum.pkt",
+      "bytes": 44472,
+      "sha256": "d6685059d74ab2799997d3474156f333e64daafe4637dd13e4de31aa8db0f19a"
+    },
+    "T3/case_sum.json": {
+      "path": "T3/case_sum.json",
+      "bytes": 3062,
+      "sha256": "0f30aa12bb7e5ebd5ffab807141232c748acdb59fc3944065ff30c736a6f74be"
+    },
+    "T3/input_sparse.f32": {
+      "path": "T3/input_sparse.f32",
+      "bytes": 65536,
+      "sha256": "8e23d7e5e3d6f59e0bd3cc9156dc2f4abb490c16b9058223e024d98f45d2dc68"
+    },
+    "T3/expected_sparse.f32": {
+      "path": "T3/expected_sparse.f32",
+      "bytes": 49152,
+      "sha256": "b119cdbce0ffb07eeb3223fb2b73d30c97c17b71354af588c64d4f9163b99b13"
+    },
+    "T3/expected_sparse.pkt": {
+      "path": "T3/expected_sparse.pkt",
+      "bytes": 44472,
+      "sha256": "712393be9439385e93404dfdb39d48bc3cc3d13b91716be3bda5b4634542d632"
+    },
+    "T3/case_sparse.json": {
+      "path": "T3/case_sparse.json",
+      "bytes": 3188,
+      "sha256": "5e474e82fe3975b80577e86901e2ccf74b5174adb4db473c65cf3b24af10226a"
+    },
+    "T3/input_irrational.f32": {
+      "path": "T3/input_irrational.f32",
+      "bytes": 65536,
+      "sha256": "9b2daf0d5721b1c9b0bb38491d58e223bfbc87e730d2ab9c76cdf19c760a3055"
+    },
+    "T3/expected_irrational.f32": {
+      "path": "T3/expected_irrational.f32",
+      "bytes": 49152,
+      "sha256": "55131d35eaa69de0974a92bf9d263dc7d497137baf6b5d45030473bb488ab134"
+    },
+    "T3/expected_irrational.pkt": {
+      "path": "T3/expected_irrational.pkt",
+      "bytes": 44472,
+      "sha256": "1bdff2f5fd060071f152c73d1d58aee95c2ecee4571c6f65267296d18179ccce"
+    },
+    "T3/case_irrational.json": {
+      "path": "T3/case_irrational.json",
+      "bytes": 3087,
+      "sha256": "cc864aa98e382df40327fd6758c37ca556fe134b139c8c123c931afc3eb94087"
+    },
+    "T3/cases_index.json": {
+      "path": "T3/cases_index.json",
+      "bytes": 931,
+      "sha256": "b55364609ee9aeb806ff6dbf4bf16efa7d0de400c49e667501319694d678224e"
+    },
+    "T4/impulse_ch0_1024f.f32": {
+      "path": "T4/impulse_ch0_1024f.f32",
+      "bytes": 65536,
+      "sha256": "5b8ccfaf5b0ab00dfc39b952ea72c1ecc8351d53e5fb634616dfaad6b6aa3748"
+    },
+    "T4/impulse_ch12_1024f.f32": {
+      "path": "T4/impulse_ch12_1024f.f32",
+      "bytes": 65536,
+      "sha256": "2099f08c70440cc6f3182d49a08d953052ed8c7dd8b553ed0c6901d3b0d1e7ac"
+    },
+    "T4/sine1k_ch0_1024f.f32": {
+      "path": "T4/sine1k_ch0_1024f.f32",
+      "bytes": 65536,
+      "sha256": "2b081bf3698c48a6e6c0347058e8cd1d85f2eb4bb2903d42de72f8e381ed82f6"
+    },
+    "T4/sine1k_ch12_1024f.f32": {
+      "path": "T4/sine1k_ch12_1024f.f32",
+      "bytes": 65536,
+      "sha256": "152811d082e845b8241848136b275e7573ccbd5657d730dc82530eefd7dc970f"
+    },
+    "T4/sine1k_all16_1024f.f32": {
+      "path": "T4/sine1k_all16_1024f.f32",
+      "bytes": 65536,
+      "sha256": "4493ddf536c2410591b3b31b0f8ef97766d4b72585f32ca9595ff06c808c2ab1"
+    },
+    "T4/peq_expected.json": {
+      "path": "T4/peq_expected.json",
+      "bytes": 5655,
+      "sha256": "054e17750bbf08964818be5a091474e981a313e9e117b7d7b0f3bf01351c4513"
+    },
+    "T4/delay_criteria.json": {
+      "path": "T4/delay_criteria.json",
+      "bytes": 1328,
+      "sha256": "c53bed3fe727c7d1cdd46f244b689c6041b53137442d3f5a0f6a391671561cf1"
+    },
+    "T4/dsp_cases.json": {
+      "path": "T4/dsp_cases.json",
+      "bytes": 1933,
+      "sha256": "c07f96678f6ee4dad6ed79a8c61337a7a6ceac49c6ba4e50f03035f85b17a5b3"
+    },
+    "T5/input_16ch_bypass_2048f.f32": {
+      "path": "T5/input_16ch_bypass_2048f.f32",
+      "bytes": 131072,
+      "sha256": "cdd6b113de377c93e33fa12fc091c31501a1086a50520873cf9e6865a2156e6b"
+    },
+    "T5/input_12ch_bypass_2048f.f32": {
+      "path": "T5/input_12ch_bypass_2048f.f32",
+      "bytes": 98304,
+      "sha256": "c705b3f8486090aee90d5f1e96ffd10bd238c60a35ae5120220be9229f27b46d"
+    },
+    "T5/expected_12ch_bypass_2pkts_dither_off.pkt": {
+      "path": "T5/expected_12ch_bypass_2pkts_dither_off.pkt",
+      "bytes": 88944,
+      "sha256": "4e078384342284085b5c1383a55c9361a41fb47cbdf4eb5ba4b7bc595f7055ea"
+    },
+    "T5/expected_12ch_bypass_2pkts_dither_on_seed5EED1234.pkt": {
+      "path": "T5/expected_12ch_bypass_2pkts_dither_on_seed5EED1234.pkt",
+      "bytes": 88944,
+      "sha256": "e3c1b6d7b16719439368632deb7e2fff38fcdaf798b7ab734a0ecaff0488db28"
+    },
+    "T5/case.json": {
+      "path": "T5/case.json",
+      "bytes": 3250,
+      "sha256": "e4998ccd55bcce14b205cfea2f0eed3cd3d0b98bf86cee6b95aeedf84ff1e8ec"
+    },
+    "T6/input_block_256f_16ch.f32": {
+      "path": "T6/input_block_256f_16ch.f32",
+      "bytes": 16384,
+      "sha256": "bcd94b154ddfa18088292f10a12f596b4c81e2fecce869aa47b126f9c072309c"
+    },
+    "T6/perf_config.json": {
+      "path": "T6/perf_config.json",
+      "bytes": 10750,
+      "sha256": "2b3b1ca1b73d1c5e454ab4fd10133e956f705d131a6f1b50b3d2bf03b6f220fc"
+    },
+    "T7/oem_snapshot_fixture.json": {
+      "path": "T7/oem_snapshot_fixture.json",
+      "bytes": 739,
+      "sha256": "ed2ab22e666ea5a5e3b0fb6e0f57b778de44be551dd051c99dd446e50d0d64d9"
+    },
+    "T7/surround_policy.json": {
+      "path": "T7/surround_policy.json",
+      "bytes": 846,
+      "sha256": "42e5d873dbcb427a146066d64d07a270023dc9343d7d9f79b79311896f70c24a"
+    },
+    "T7/lifecycle_cases.json": {
+      "path": "T7/lifecycle_cases.json",
+      "bytes": 6455,
+      "sha256": "38befabbd9df9049f4b3aa78b1d9dfe6934e8cc6c2af7656e40a538a3cda3499"
+    },
+    "T8/ambience_off_config.json": {
+      "path": "T8/ambience_off_config.json",
+      "bytes": 3644,
+      "sha256": "807185891c7f50048baf68523475900e56bdd2c302e2614cdce994c485c36be4"
+    },
+    "T9/input_aux_ref_2048f.f32": {
+      "path": "T9/input_aux_ref_2048f.f32",
+      "bytes": 131072,
+      "sha256": "d9b874c91dd0f07db875d54ba034aa27fd0692d5100a00c4e83d289484519eef"
+    },
+    "T9/input_aux_impulse_1024f.f32": {
+      "path": "T9/input_aux_impulse_1024f.f32",
+      "bytes": 65536,
+      "sha256": "2099f08c70440cc6f3182d49a08d953052ed8c7dd8b553ed0c6901d3b0d1e7ac"
+    },
+    "T9/input_mono_low_4096f.f32": {
+      "path": "T9/input_mono_low_4096f.f32",
+      "bytes": 262144,
+      "sha256": "c04e3b105bebb0b92fdd87ec3fd0539bbd66abc6a78384d550ade82ca248f5fa"
+    },
+    "T9/input_aux_hot_2048f.f32": {
+      "path": "T9/input_aux_hot_2048f.f32",
+      "bytes": 131072,
+      "sha256": "fde33d4afd30ad819785924c79ddf94f787cd744646f5a8f91f641e8d41d5d97"
+    },
+    "T9/aux_cases.json": {
+      "path": "T9/aux_cases.json",
+      "bytes": 1947,
+      "sha256": "c21ca3c44494a80afde4bccdbe2e108ee4e011129ae02169ad50a0180ea108f9"
+    },
+    "T10/input_sine997_1024f.f32": {
+      "path": "T10/input_sine997_1024f.f32",
+      "bytes": 65536,
+      "sha256": "b6facbaa22a5bd2da38468426acd762096f726bd62a31ca8ff7d1f3f1a1444a8"
+    },
+    "T10/preset_switch_cases.json": {
+      "path": "T10/preset_switch_cases.json",
+      "bytes": 4284,
+      "sha256": "a43728d1794ce41644ac8de9fd6e882db3826ddf8b4bf703a6866b2b8f800bfe"
+    },
+    "T11/input_overload_1024f.f32": {
+      "path": "T11/input_overload_1024f.f32",
+      "bytes": 65536,
+      "sha256": "0fb1b5c70a7ce9d1f48ee858e468348129cfdd733fc37085a628e3d3d0ee7c9f"
+    },
+    "T11/input_overload_burst_4096f.f32": {
+      "path": "T11/input_overload_burst_4096f.f32",
+      "bytes": 262144,
+      "sha256": "4e48aa61cb550ff07764d9d7f060d71041b191ef9d675961c5931078964eb8bf"
+    },
+    "T11/overload_config.json": {
+      "path": "T11/overload_config.json",
+      "bytes": 715,
+      "sha256": "8f264e237bbf05b95c493d225e5654800218677207bba163ccb8f78c1532311d"
+    },
+    "T12/soak_schedule.json": {
+      "path": "T12/soak_schedule.json",
+      "bytes": 24445,
+      "sha256": "b1e1ee230d4ca8933bb61855b9fef5d7072269bc22eb8908bc0a2772df94c681"
+    },
+    "CAP/capture_gaps.json": {
+      "path": "CAP/capture_gaps.json",
+      "bytes": 1583,
+      "sha256": "d36726e0bd6050338487f686b07eecbf39b894c7a16b30160fbbd458bbc97e75"
+    },
+    "REF/16ch_experimental_protocol.json": {
+      "path": "REF/16ch_experimental_protocol.json",
+      "bytes": 623,
+      "sha256": "a51091278b6f0ba93119bd2b74fcc6c6e91778bb6529930eb14ee558f36dfd4b"
+    }
+  },
+  "vectors": [
+    {
+      "id": "V-T1-default-passthrough",
+      "test": "T1",
+      "files": [
+        "T1/input_16ch_default.f32",
+        "T1/input_12ch_default.f32",
+        "T1/expected_12ch_dither_off.pkt",
+        "T1/expected_12ch_dither_on_seed5EED1234.pkt"
+      ],
+      "expected_packet_bytes": 44472,
+      "criteria": "dither off: 0 byte diff / 0 LSB; dither on(seed 0x5EED1234): 0 byte diff / 0 LSB"
+    },
+    {
+      "id": "V-T2-ext-isolation",
+      "test": "T2",
+      "files": [
+        "T2/input_16ch_ext_only.f32",
+        "T2/expected_12ch_zero_dither_off.pkt",
+        "T2/expected_12ch_zero_dither_on_seed5EED1234.pkt"
+      ],
+      "criteria": "dither off: payload 全 0; dither on: max |q| <= 1 且无信号相关分量"
+    },
+    {
+      "id": "V-T3-matrix",
+      "test": "T3",
+      "cases": [
+        {
+          "name": "single",
+          "tolerance_lsb": 0,
+          "files": [
+            "T3/input_single.f32",
+            "T3/expected_single.f32",
+            "T3/expected_single.pkt",
+            "T3/case_single.json"
+          ]
+        },
+        {
+          "name": "sum",
+          "tolerance_lsb": 0,
+          "files": [
+            "T3/input_sum.f32",
+            "T3/expected_sum.f32",
+            "T3/expected_sum.pkt",
+            "T3/case_sum.json"
+          ]
+        },
+        {
+          "name": "sparse",
+          "tolerance_lsb": 0,
+          "files": [
+            "T3/input_sparse.f32",
+            "T3/expected_sparse.f32",
+            "T3/expected_sparse.pkt",
+            "T3/case_sparse.json"
+          ]
+        },
+        {
+          "name": "irrational",
+          "tolerance_lsb": 1,
+          "files": [
+            "T3/input_irrational.f32",
+            "T3/expected_irrational.f32",
+            "T3/expected_irrational.pkt",
+            "T3/case_irrational.json"
+          ]
+        }
+      ],
+      "criteria": "单路径/叠加/稀疏：dither off 逐样本 0 LSB；非 2 的幂系数 ≤1 LSB；且 G[j][i]=0 的路径必须精确为 0"
+    },
+    {
+      "id": "V-T4-dsp",
+      "test": "T4",
+      "files": [
+        "T4/impulse_ch0_1024f.f32",
+        "T4/sine1k_ch0_1024f.f32",
+        "T4/peq_expected.json",
+        "T4/delay_criteria.json",
+        "T4/dsp_cases.json"
+      ],
+      "criteria": "增益 ≤0.01 dB；极性/整数延时/静音 0 LSB；分数延时按 envelope；PEQ 解析 ≤1e-4 dB / 时域 ≤0.1 dB；相邻串扰 ≤-120 dBFS 或 0 LSB"
+    },
+    {
+      "id": "V-T5-bypass-consistency",
+      "test": "T5",
+      "files": [
+        "T5/input_16ch_bypass_2048f.f32",
+        "T5/input_12ch_bypass_2048f.f32",
+        "T5/expected_12ch_bypass_2pkts_dither_off.pkt",
+        "T5/expected_12ch_bypass_2pkts_dither_on_seed5EED1234.pkt"
+      ],
+      "criteria": "同 dither 配置下 0 LSB；硬门限 ≤1 LSB（超过即 FAIL）；包长 44472 B"
+    },
+    {
+      "id": "V-T6-perf",
+      "test": "T6",
+      "files": [
+        "T6/input_block_256f_16ch.f32",
+        "T6/perf_config.json"
+      ],
+      "criteria": "xRT≥50×; p99≤2.667ms; deadline miss=0; 音频线程稳态分配=0B; 10min=112500 blocks=28125 packets 无异常"
+    },
+    {
+      "id": "V-T7-lifecycle",
+      "test": "T7",
+      "files": [
+        "T7/oem_snapshot_fixture.json",
+        "T7/surround_policy.json",
+        "T7/lifecycle_cases.json"
+      ],
+      "criteria": "7 个 fake 状态机用例（含 dirty journal 启动恢复）全 PASS；T7-realcar/T7-call 单独标记；原厂不会自动恢复"
+    },
+    {
+      "id": "V-T8-ambience-off-identity",
+      "test": "T8",
+      "files": [
+        "T8/ambience_off_config.json",
+        "T1/expected_12ch_dither_off.pkt",
+        "T5/expected_12ch_bypass_2pkts_dither_off.pkt"
+      ],
+      "criteria": "氛围/AUX 全关：输出与 12ch 直通逐字节一致（0 byte diff / 0 LSB / 44472 B 包）"
+    },
+    {
+      "id": "V-T9-aux-quality",
+      "test": "T9",
+      "files": [
+        "T9/input_aux_ref_2048f.f32",
+        "T9/input_aux_impulse_1024f.f32",
+        "T9/input_mono_low_4096f.f32",
+        "T9/input_aux_hot_2048f.f32",
+        "T9/aux_cases.json"
+      ],
+      "criteria": "湿/干 -25..-15 dB；早期反射 10–40 ms；峰值 ≤-1 dBFS；<120Hz side/mid ≤-20 dB 且相关 ≥0.98；无爆音/削波"
+    },
+    {
+      "id": "V-T10-preset-smoothness",
+      "test": "T10",
+      "files": [
+        "T10/input_sine997_1024f.f32",
+        "T10/preset_switch_cases.json"
+      ],
+      "criteria": "过渡 150–300 ms；无爆音；|ΔLUFS|≤1.0 LU；峰值 ≤-1 dBFS"
+    },
+    {
+      "id": "V-T11-limiter-overload",
+      "test": "T11",
+      "files": [
+        "T11/input_overload_1024f.f32",
+        "T11/input_overload_burst_4096f.f32",
+        "T11/overload_config.json"
+      ],
+      "criteria": "+6 dB 过载下 max sample peak ≤ -1.0 dBFS、true peak ≤ -1.0 dBTP、越 ceiling 样本数=0、无 NaN/DC 偏移"
+    },
+    {
+      "id": "V-T12-10min-switching-soak",
+      "test": "T12",
+      "files": [
+        "T12/soak_schedule.json"
+      ],
+      "criteria": "10 min（112500 blocks / 28125 packets）：popViolations=0、延迟漂移 ≤1 sample、峰值 ≤-1 dBFS、无异常/NaN"
+    },
+    {
+      "id": "V-CAP-realcar-gaps",
+      "test": "CAP",
+      "files": [
+        "CAP/capture_gaps.json"
+      ],
+      "criteria": "CAP-150 仍 BLOCKED；CAP-12CH 存在性已验（p22 scan 34 s、12 路有声、44,472 B）、回采未做"
+    },
+    {
+      "id": "V-REF-16ch-experimental-protocol",
+      "test": "REF",
+      "files": [
+        "REF/16ch_experimental_protocol.json"
+      ],
+      "criteria": "参考项：52,704 B / 1647 帧 / totalChans=12 / B0–B11+O0–O3；不改变 12ch 输出测试"
+    }
+  ]
+}

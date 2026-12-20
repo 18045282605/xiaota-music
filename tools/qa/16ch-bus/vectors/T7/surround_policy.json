@@ -1,0 +1,24 @@
+{
+  "note": "默认 surround 策略（本地 AI 实车结论，2026-12-20）：s2 候选、s5 不建议、s1 需写平校验",
+  "default_candidate": 2,
+  "not_recommended": [
+    5
+  ],
+  "requires_flat_eq_write_and_readback": [
+    1
+  ],
+  "eq_activation": {
+    "s1": "用户 9 段 EQ 生效；G2 实测实际在 s1，b0–b7 约 1:1（40 Hz–8 kHz），b8 无响应；旧 seteq 与 Basic seteqbasic 等效；pin 时必须写平 9 段并逐段读回校验",
+    "s2": "屏蔽用户 EQ（默认候选；仍写平并读回作冗余保险；不得以声学响应判 EQ 生效）",
+    "s3": "屏蔽用户 EQ",
+    "s5": "屏蔽用户 EQ；不建议作为默认值",
+    "s7": "屏蔽用户 EQ"
+  },
+  "eq_scope": {
+    "judgment_hz": [
+      20,
+      8000
+    ],
+    "note": ">10 kHz 不可信；Advanced/b8 无数据，不纳入判定"
+  }
+}

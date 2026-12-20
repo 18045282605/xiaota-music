@@ -1,0 +1,1228 @@
+{
+  "test": "T12",
+  "section": "§7-5",
+  "description": "连续 10 分钟切歌 / 切预设 / 开关氛围，无累积爆音和延迟漂移",
+  "sample_rate": 48000,
+  "block_frames": 256,
+  "duration_s": 600,
+  "total_blocks": 112500,
+  "expected_packets": 28125,
+  "marker": {
+    "channel": 11,
+    "period_s": 1.0,
+    "amplitude": 0.25,
+    "note": "ch11 作为干路标记通道：所有预设保持 gain=0/delay=0，不参与切换；仅用于测量延迟漂移"
+  },
+  "events": [
+    {
+      "time_s": 0.0,
+      "block": 0,
+      "type": "song_change",
+      "song_index": 0,
+      "freq_hz": 440.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 3.0,
+      "block": 562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 5.0,
+      "block": 937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 10.0,
+      "block": 1875,
+      "type": "song_change",
+      "song_index": 1,
+      "freq_hz": 477.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 13.0,
+      "block": 2437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 15.0,
+      "block": 2812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 20.0,
+      "block": 3750,
+      "type": "song_change",
+      "song_index": 2,
+      "freq_hz": 514.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 23.0,
+      "block": 4312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 25.0,
+      "block": 4687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 30.0,
+      "block": 5625,
+      "type": "song_change",
+      "song_index": 3,
+      "freq_hz": 551.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 33.0,
+      "block": 6187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 35.0,
+      "block": 6562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 40.0,
+      "block": 7500,
+      "type": "song_change",
+      "song_index": 4,
+      "freq_hz": 588.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 43.0,
+      "block": 8062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 45.0,
+      "block": 8437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 50.0,
+      "block": 9375,
+      "type": "song_change",
+      "song_index": 5,
+      "freq_hz": 625.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 53.0,
+      "block": 9937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 55.0,
+      "block": 10312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 60.0,
+      "block": 11250,
+      "type": "song_change",
+      "song_index": 6,
+      "freq_hz": 662.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 63.0,
+      "block": 11812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 65.0,
+      "block": 12187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 70.0,
+      "block": 13125,
+      "type": "song_change",
+      "song_index": 7,
+      "freq_hz": 699.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 73.0,
+      "block": 13687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 75.0,
+      "block": 14062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 80.0,
+      "block": 15000,
+      "type": "song_change",
+      "song_index": 8,
+      "freq_hz": 736.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 83.0,
+      "block": 15562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 85.0,
+      "block": 15937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 90.0,
+      "block": 16875,
+      "type": "song_change",
+      "song_index": 9,
+      "freq_hz": 773.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 93.0,
+      "block": 17437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 95.0,
+      "block": 17812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 100.0,
+      "block": 18750,
+      "type": "song_change",
+      "song_index": 10,
+      "freq_hz": 810.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 103.0,
+      "block": 19312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 105.0,
+      "block": 19687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 110.0,
+      "block": 20625,
+      "type": "song_change",
+      "song_index": 11,
+      "freq_hz": 847.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 113.0,
+      "block": 21187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 115.0,
+      "block": 21562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 120.0,
+      "block": 22500,
+      "type": "song_change",
+      "song_index": 12,
+      "freq_hz": 440.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 123.0,
+      "block": 23062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 125.0,
+      "block": 23437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 130.0,
+      "block": 24375,
+      "type": "song_change",
+      "song_index": 13,
+      "freq_hz": 477.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 133.0,
+      "block": 24937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 135.0,
+      "block": 25312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 140.0,
+      "block": 26250,
+      "type": "song_change",
+      "song_index": 14,
+      "freq_hz": 514.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 143.0,
+      "block": 26812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 145.0,
+      "block": 27187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 150.0,
+      "block": 28125,
+      "type": "song_change",
+      "song_index": 15,
+      "freq_hz": 551.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 153.0,
+      "block": 28687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 155.0,
+      "block": 29062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 160.0,
+      "block": 30000,
+      "type": "song_change",
+      "song_index": 16,
+      "freq_hz": 588.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 163.0,
+      "block": 30562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 165.0,
+      "block": 30937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 170.0,
+      "block": 31875,
+      "type": "song_change",
+      "song_index": 17,
+      "freq_hz": 625.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 173.0,
+      "block": 32437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 175.0,
+      "block": 32812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 180.0,
+      "block": 33750,
+      "type": "song_change",
+      "song_index": 18,
+      "freq_hz": 662.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 183.0,
+      "block": 34312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 185.0,
+      "block": 34687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 190.0,
+      "block": 35625,
+      "type": "song_change",
+      "song_index": 19,
+      "freq_hz": 699.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 193.0,
+      "block": 36187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 195.0,
+      "block": 36562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 200.0,
+      "block": 37500,
+      "type": "song_change",
+      "song_index": 20,
+      "freq_hz": 736.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 203.0,
+      "block": 38062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 205.0,
+      "block": 38437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 210.0,
+      "block": 39375,
+      "type": "song_change",
+      "song_index": 21,
+      "freq_hz": 773.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 213.0,
+      "block": 39937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 215.0,
+      "block": 40312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 220.0,
+      "block": 41250,
+      "type": "song_change",
+      "song_index": 22,
+      "freq_hz": 810.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 223.0,
+      "block": 41812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 225.0,
+      "block": 42187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 230.0,
+      "block": 43125,
+      "type": "song_change",
+      "song_index": 23,
+      "freq_hz": 847.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 233.0,
+      "block": 43687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 235.0,
+      "block": 44062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 240.0,
+      "block": 45000,
+      "type": "song_change",
+      "song_index": 24,
+      "freq_hz": 440.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 243.0,
+      "block": 45562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 245.0,
+      "block": 45937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 250.0,
+      "block": 46875,
+      "type": "song_change",
+      "song_index": 25,
+      "freq_hz": 477.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 253.0,
+      "block": 47437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 255.0,
+      "block": 47812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 260.0,
+      "block": 48750,
+      "type": "song_change",
+      "song_index": 26,
+      "freq_hz": 514.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 263.0,
+      "block": 49312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 265.0,
+      "block": 49687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 270.0,
+      "block": 50625,
+      "type": "song_change",
+      "song_index": 27,
+      "freq_hz": 551.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 273.0,
+      "block": 51187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 275.0,
+      "block": 51562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 280.0,
+      "block": 52500,
+      "type": "song_change",
+      "song_index": 28,
+      "freq_hz": 588.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 283.0,
+      "block": 53062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 285.0,
+      "block": 53437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 290.0,
+      "block": 54375,
+      "type": "song_change",
+      "song_index": 29,
+      "freq_hz": 625.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 293.0,
+      "block": 54937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 295.0,
+      "block": 55312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 300.0,
+      "block": 56250,
+      "type": "song_change",
+      "song_index": 30,
+      "freq_hz": 662.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 303.0,
+      "block": 56812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 305.0,
+      "block": 57187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 310.0,
+      "block": 58125,
+      "type": "song_change",
+      "song_index": 31,
+      "freq_hz": 699.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 313.0,
+      "block": 58687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 315.0,
+      "block": 59062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 320.0,
+      "block": 60000,
+      "type": "song_change",
+      "song_index": 32,
+      "freq_hz": 736.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 323.0,
+      "block": 60562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 325.0,
+      "block": 60937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 330.0,
+      "block": 61875,
+      "type": "song_change",
+      "song_index": 33,
+      "freq_hz": 773.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 333.0,
+      "block": 62437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 335.0,
+      "block": 62812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 340.0,
+      "block": 63750,
+      "type": "song_change",
+      "song_index": 34,
+      "freq_hz": 810.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 343.0,
+      "block": 64312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 345.0,
+      "block": 64687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 350.0,
+      "block": 65625,
+      "type": "song_change",
+      "song_index": 35,
+      "freq_hz": 847.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 353.0,
+      "block": 66187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 355.0,
+      "block": 66562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 360.0,
+      "block": 67500,
+      "type": "song_change",
+      "song_index": 36,
+      "freq_hz": 440.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 363.0,
+      "block": 68062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 365.0,
+      "block": 68437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 370.0,
+      "block": 69375,
+      "type": "song_change",
+      "song_index": 37,
+      "freq_hz": 477.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 373.0,
+      "block": 69937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 375.0,
+      "block": 70312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 380.0,
+      "block": 71250,
+      "type": "song_change",
+      "song_index": 38,
+      "freq_hz": 514.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 383.0,
+      "block": 71812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 385.0,
+      "block": 72187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 390.0,
+      "block": 73125,
+      "type": "song_change",
+      "song_index": 39,
+      "freq_hz": 551.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 393.0,
+      "block": 73687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 395.0,
+      "block": 74062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 400.0,
+      "block": 75000,
+      "type": "song_change",
+      "song_index": 40,
+      "freq_hz": 588.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 403.0,
+      "block": 75562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 405.0,
+      "block": 75937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 410.0,
+      "block": 76875,
+      "type": "song_change",
+      "song_index": 41,
+      "freq_hz": 625.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 413.0,
+      "block": 77437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 415.0,
+      "block": 77812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 420.0,
+      "block": 78750,
+      "type": "song_change",
+      "song_index": 42,
+      "freq_hz": 662.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 423.0,
+      "block": 79312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 425.0,
+      "block": 79687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 430.0,
+      "block": 80625,
+      "type": "song_change",
+      "song_index": 43,
+      "freq_hz": 699.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 433.0,
+      "block": 81187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 435.0,
+      "block": 81562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 440.0,
+      "block": 82500,
+      "type": "song_change",
+      "song_index": 44,
+      "freq_hz": 736.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 443.0,
+      "block": 83062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 445.0,
+      "block": 83437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 450.0,
+      "block": 84375,
+      "type": "song_change",
+      "song_index": 45,
+      "freq_hz": 773.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 453.0,
+      "block": 84937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 455.0,
+      "block": 85312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 460.0,
+      "block": 86250,
+      "type": "song_change",
+      "song_index": 46,
+      "freq_hz": 810.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 463.0,
+      "block": 86812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 465.0,
+      "block": 87187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 470.0,
+      "block": 88125,
+      "type": "song_change",
+      "song_index": 47,
+      "freq_hz": 847.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 473.0,
+      "block": 88687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 475.0,
+      "block": 89062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 480.0,
+      "block": 90000,
+      "type": "song_change",
+      "song_index": 48,
+      "freq_hz": 440.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 483.0,
+      "block": 90562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 485.0,
+      "block": 90937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 490.0,
+      "block": 91875,
+      "type": "song_change",
+      "song_index": 49,
+      "freq_hz": 477.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 493.0,
+      "block": 92437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 495.0,
+      "block": 92812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 500.0,
+      "block": 93750,
+      "type": "song_change",
+      "song_index": 50,
+      "freq_hz": 514.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 503.0,
+      "block": 94312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 505.0,
+      "block": 94687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 510.0,
+      "block": 95625,
+      "type": "song_change",
+      "song_index": 51,
+      "freq_hz": 551.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 513.0,
+      "block": 96187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 515.0,
+      "block": 96562,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 520.0,
+      "block": 97500,
+      "type": "song_change",
+      "song_index": 52,
+      "freq_hz": 588.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 523.0,
+      "block": 98062,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 525.0,
+      "block": 98437,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 530.0,
+      "block": 99375,
+      "type": "song_change",
+      "song_index": 53,
+      "freq_hz": 625.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 533.0,
+      "block": 99937,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 535.0,
+      "block": 100312,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 540.0,
+      "block": 101250,
+      "type": "song_change",
+      "song_index": 54,
+      "freq_hz": 662.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 543.0,
+      "block": 101812,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 545.0,
+      "block": 102187,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 550.0,
+      "block": 103125,
+      "type": "song_change",
+      "song_index": 55,
+      "freq_hz": 699.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 553.0,
+      "block": 103687,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 555.0,
+      "block": 104062,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 560.0,
+      "block": 105000,
+      "type": "song_change",
+      "song_index": 56,
+      "freq_hz": 736.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 563.0,
+      "block": 105562,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 565.0,
+      "block": 105937,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 570.0,
+      "block": 106875,
+      "type": "song_change",
+      "song_index": 57,
+      "freq_hz": 773.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 573.0,
+      "block": 107437,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 575.0,
+      "block": 107812,
+      "type": "ambience_toggle",
+      "enabled": false
+    },
+    {
+      "time_s": 580.0,
+      "block": 108750,
+      "type": "song_change",
+      "song_index": 58,
+      "freq_hz": 810.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 583.0,
+      "block": 109312,
+      "type": "preset_switch",
+      "preset": "A_flat"
+    },
+    {
+      "time_s": 585.0,
+      "block": 109687,
+      "type": "ambience_toggle",
+      "enabled": true
+    },
+    {
+      "time_s": 590.0,
+      "block": 110625,
+      "type": "song_change",
+      "song_index": 59,
+      "freq_hz": 847.0,
+      "reset_input_stage": true
+    },
+    {
+      "time_s": 593.0,
+      "block": 111187,
+      "type": "preset_switch",
+      "preset": "B_peq"
+    },
+    {
+      "time_s": 595.0,
+      "block": 111562,
+      "type": "ambience_toggle",
+      "enabled": false
+    }
+  ],
+  "criteria": {
+    "pop_violations_max": 0,
+    "delay_drift_samples_max": 1,
+    "max_delay_deviation_samples": 1,
+    "peak_dbfs_max": -1.0,
+    "nonfinite_samples_max": 0,
+    "exceptions_max": 0,
+    "packets_exact": 28125,
+    "note": "每个事件窗口按 click 指标判定；延迟漂移由每秒标记脉冲峰值位置相对基线计算"
+  }
+}
