@@ -12,6 +12,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sin
 
 /** 7.1 氛围 AUX + 7.3 等响/软限幅/预设 + 7.6 沙盒验收新增项。 */
