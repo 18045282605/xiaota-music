@@ -15,13 +15,11 @@
 | QQ 音乐车机版 3.18 音效链、音效注入路线、改包与卡片桥接 | `05-qq-car-injection-card.md` |
 | 空间音频边界、开源参考工程、f0lock 动态 EQ | `06-spatial-and-dsp-references.md` |
 | 方法论、取证套路、装车命令、踩过的坑 | `07-methodology-and-pitfalls.md` |
-| 原始备忘原样保留（13 篇音频/调音文稿） | `archive/audio-notes/` |
-| CloudIsle README / AVTR-AUDIO / 4 篇 docs 原文 | `archive/cloudisle-docs/` |
-| QQ 3.18 / 卡片线 / 改包流水线原文 | `archive/qq-card/` |
-| 播放器底座选型与音乐线交付原文 | `archive/player-selection/` |
-| 通用座舱知识库（39 张表、约 2659 条，可读 Markdown 导出） | `cockpit/README.md` |
+| 通用座舱知识库说明与 39 张表索引 | `cockpit/README.md` |
+| 21 条已判死路线 / 12 条工程原则 | `cockpit/tables/sealed.md`、`cockpit/tables/principle.md` |
+| 原始备忘原文（13 篇音频/调音文稿、CloudIsle docs、QQ 卡片线、播放器选型） | 本地工作区 `knowledge/archive/`（已脱敏，总约 400KB，未入远端；要点已全部编进 01–07） |
 
-## 目录结构
+## 目录结构（远端仓库）
 
 ```text
 knowledge/
@@ -33,25 +31,21 @@ knowledge/
 ├── 05-qq-car-injection-card.md        ← QQ 车机版音效链 / 注入 / 改包 / 卡片
 ├── 06-spatial-and-dsp-references.md   ← 空间音频与开源参考
 ├── 07-methodology-and-pitfalls.md     ← 方法论 / 证据口径 / 常用命令
-├── archive/
-│   ├── audio-notes/                   (13 篇原始备忘，含 49KB 全量音频总结报告)
-│   ├── cloudisle-docs/                (cloudisle README、AVTR-AUDIO、4 篇 docs)
-│   ├── qq-card/                       (QQ 3.18 进度、改包可复用知识、handoff 6 篇)
-│   └── player-selection/              (底座选型、LingMusic 裁决、音乐线交付)
 └── cockpit/
     ├── README.md                      ← 通用座舱知识库说明与表索引
-    ├── 卡片线知识点_逻辑导出.md         ← 卡片线相关条目逻辑导出
-    ├── 原库说明.md                     ← 原库自带的说明
-    ├── tables/*.md                    ← 39 张表的逐条可读导出（自动生成）
-    └── 阿维塔座舱知识库.db             ← SQLite 原库（1.3MB；本仓库只保留可读导出，原库在本地留档）
+    └── tables/
+        ├── sealed.md                  ← 21 条已判死路线
+        └── principle.md               ← 12 条工程原则
 ```
+
+本地工作区另存（未入远端）：`cockpit/阿维塔座舱知识库.db`（1.3MB SQLite，39 表 2,659 条）、`cockpit/tables/*.md`（余下 37 张表导出）、`cockpit/卡片线知识点_逻辑导出.md`、`cockpit/原库说明.md`、`archive/`（原文归档）。这些大件已随本地 commit `540ef03` 跟踪，等 git 凭据就绪可一次性推送。
 
 ## 与 `db/` 的分工与更新约定
 
 - **`db/`**：一条结论一条目，有状态（verified / unverified / not_tested / todo）、证据、日期，走 `db/schema.md` 规范，增改必须同 commit 更新 `db/index.json`。
 - **`knowledge/`**：面向人（和 AI）读的总账、方法与原始材料归档。新的实测如果要成为长期事实，仍应落到 `db/` 并在本目录总账里补一行指针。
 - 原始归档不静默改写旧结论：被推翻的结论在 `db/` 里标「已被 <ID> 推翻」；`knowledge/` 文档在段首标「截至 2026-12-20 口径」。
-- 不写入任何密钥、Cookie、token、手机号、keystore 口令。归档材料中涉及的 keystore 仅记录了结论，不含凭证文件。
+- 不写入任何密钥、Cookie、token、手机号、keystore 口令。归档材料中涉及的 keystore 仅记录了「不再用于签 QQ」的结论，不含凭证文件。
 
 ## 当前事实速查（截至 2026-12-20）
 
