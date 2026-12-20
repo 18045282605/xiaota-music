@@ -10,6 +10,7 @@
 |---|---|
 | `docs/` | 方案、调研、接口契约、验收记录；阶段清单见 `docs/roadmap.md` |
 | `db/` | AI 可读知识数据库：原车接口调查、实车实测数据、已验证 / 未验证结论、未实测 / 待办；入口 `db/README.md`，机器索引 `db/index.json`；外部开源资源在 `db/resources/`（`catalog.json`） |
+| `knowledge/` | 全项目过程知识总库：项目地图、云屿音乐落地总账、座舱音频/DSP、三音源实测、QQ 车机版注入与卡片线、空间音频与开源参考、方法论；原始备忘与通用座舱知识库归档；入口 `knowledge/README.md` |
 | `src/` | Gradle 工程根（Kotlin 2.0.21 / AGP 8.7.3 / JDK 17）；`:engine` 已建，`:app/:core/:ui/:feature` 待 UI 线加 |
 | `assets/` | 设计素材、图标、字体、示意图（大文件不入库，放链接） |
 | `tools/` | 构建、打包、截帧、测量类脚本（`tools/tuning-solver/` 为离线调音求解器） |
@@ -25,6 +26,7 @@
 - 路线图：`docs/roadmap.md`
 - 知识数据库（原车接口 / 实测 / 结论）：`db/README.md`（索引 `db/index.json`）
 - 外部开源播放器/音源资源库（链接 / 许可 / 可抄清单）：`db/resources/README.md`（机器目录 `db/resources/catalog.json`）
+- 全项目知识总库（含已做进云屿音乐的全部工程知识、原始备忘与通用座舱知识库）：`knowledge/README.md`
 
 ## 协作约定
 
