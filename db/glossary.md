@@ -15,16 +15,16 @@
 | DSP 引擎 | 项目音频处理内核（`avgBlock` / `rt` 倍数等性能指标） | `MEA-20261220-01` |
 | 3DA16 | 3DA 16-bit 输出格式（HAL format 0x3d000001 / AudioTrack ENC=1001） | `VEH-AUDIO-001` |
 | HYBRID / FACTORY_IN_CHAIN | 原厂 DSP 叠加口径：原厂 9 段 EQ b0–b7 与声场确实作用在 3DA 后级 → 启动 pin 后级 + 退出恢复快照 | `CON-AUDIO-004` |
-| 原厂 pin / 快照 / 恢复 | 引擎启动时显式写 9 段全 0 + 写定 surround 并读回、记录其余开关；退出/崩溃恢复原厂快照 | `CON-AUDIO-004`、`PND-AUDIO-014` |
-| 声场（surround） | 原厂 `setSurroundMode(1/2/3/5/7)`；s1/s3/s5/s7 有 2–5 dB 级频响染色 | `MEA-20261220-02` |
-| P0 #1 | 12 路短音定位 + 12 路→25 喇叭 physical 映射（未做） | `PND-AUDIO-004` |
+| 原厂 pin / 快照 / 恢复 | 引擎启动时显式写 9 段全 0 + 写定 surround 并读回、记录其余开关；退出/崩溃恢复原厂快照 | `CON-AUDIO-004`、`PND-AUDIO-012` |
+| 声场（surround） | 原厂 `setSurroundMode(1/2/3/5/7)`；s1/s3/s5/s7 有 2–5 dB 级频响染色 | `MEA-20261220-02`、`CON-AUDIO-017` |
+| P0 #1 | 12 路短音定位 + 12 路→25 喇叭 physical 映射（未做） | `PND-AUDIO-025` |
 | P0 #2 | 12-19 原厂叠加五态录音（写 0 无变化，结论已撤回） | `MEA-20261219-01`、`CON-AUDIO-004` |
-| P0 #2b | 原厂 surround 复测（s1/s2/s3/s5/s7 各 2–3 次重复，未做） | `PND-AUDIO-005` |
+| P0 #2b | 原厂 surround 复测（s1/s2/s3/s5/s7 各 2–3 次重复，未做） | `PND-AUDIO-026` |
 | G0 / G1 / G2 / G3 | AURORA-06 线 full2 四组实验：原厂快照 vs flat / 声场模式 / 9 段 EQ ±3 dB / 四开关 0↔1 | `MEA-20261220-02` |
 | U7 Pro | Loostone PureMic U7Pro-K 测量麦（WASAPI 48k，中心耳位） | `MEA-20261219-02` |
-| provisional 延时表 | 由 U7 Pro 中心耳位基线换算的初版 layout（physical 全 TBD）——只做解析器测试输入，不做调音值 | `PND-AUDIO-004`、`CON-AUDIO-012` |
+| provisional 延时表 | 由 U7 Pro 中心耳位基线换算的初版 layout（physical 全 TBD）——只做解析器测试输入，不做调音值 | `PND-AUDIO-025`、`CON-AUDIO-012` |
 | ESS / chirp 标记 | 指数正弦扫频 20–20k T=6s amp=24000，前后 0.5 s 200–8k chirp 用于对齐 / 漂移估计 | `MEA-20261219-01` |
-| 12→25 映射 | 3DA 12 个逻辑通道到车上 25 只喇叭的物理对应（未做） | `PND-AUDIO-004` |
-| 听感 / 回采 | 人耳听辨与麦克风回采（12 通道逐通道回采、上混 A/B 等真车听感项） | `PND-AUDIO-002`、`PND-AUDIO-007` |
+| 12→25 映射 | 3DA 12 个逻辑通道到车上 25 只喇叭的物理对应（未做） | `PND-AUDIO-025` |
+| 听感 / 回采 | 人耳听辨与麦克风回采（12 通道逐通道回采、上混 A/B 等真车听感项） | `PND-AUDIO-002` |
 | com.probe.meas / phonerec / audiosdk / p22 | 测量探针 APK：12ch 3DA 扫频播放 / 座舱录音 / 原厂 SDK 控制 / AURORA-06 线 full2 探针 | `MEA-20261219-01`、`MEA-20261220-02` |
 | 待确认 | 本表未收录的术语请在此登记，不要猜 | — |

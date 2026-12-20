@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, 3da, 16ch, spatial]
 source: aurora06/HANDOFF.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/HANDOFF.md", "外部: /home/user/Doubao/chats/38461143341889794/阿维塔06_16ch空间音频_实现交接报告.md"]
-related: [CON-AUDIO-010, CON-DSP-001, CON-AUDIO-001]
+related: [CON-AUDIO-021, CON-DSP-001, CON-AUDIO-001]
 owner: AURORA-06 引擎线
 ---
 

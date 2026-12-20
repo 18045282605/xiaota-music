@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, oem-sdk, dsp, deadends]
 source: aurora06/docs/factory_dsp_overlay.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/docs/factory_dsp_overlay.md", "外部: C:/Users/Administrator/AppData/Local/Temp/p22_full2.log"]
-related: [CON-AUDIO-003, CON-AUDIO-004, CON-AUDIO-007, CON-AUDIO-009]
+related: [CON-AUDIO-003, CON-AUDIO-016, CON-AUDIO-005, CON-AUDIO-020]
 owner: AURORA-06 引擎线
 ---
 

@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, routing, ui]
 source: docs/真车大测试_20261220.md
 evidence: []
-related: [CON-AUDIO-002, PND-AUDIO-020]
+related: [CON-AUDIO-002, PND-AUDIO-028]
 owner: UI·播放核心线
 ---
 
