@@ -1,5 +1,6 @@
 package com.xiaota.engine.core
 
+import com.xiaota.engine.api.AutoEqCfg
 import com.xiaota.engine.api.ChannelParams
 import com.xiaota.engine.api.GuardCfg
 import com.xiaota.engine.api.PeqBand
@@ -51,6 +52,79 @@ class PresetGuardTest {
         assertTrue(res.report.ok)
         assertTrue(res.report.sideWorstDb >= -2.5 - 1e-6)
         assertTrue(res.preset.channel(1).peq[0].gainDb > -8.0)
+    }
+
+    @Test
+    fun autoEqLayerIsGuardedAndShrunkWhenOverLimit() {
+        val hotBand = PeqBand(fcHz = 90.3, gainDb = 15.0, q = 1.414)
+        val preset = TuningPreset(
+            id = "autoeq-hot",
+            autoEq = AutoEqCfg(enabled = true, amount = 1.0, bands = listOf(hotBand)),
+        )
+        assertFalse("raw AutoEQ should exceed modal guard", CurveGuard.report(DoubleArray(10), listOf(hotBand)).ok)
+
+        val res = PresetGuard.enforce(preset)
+        assertTrue("final report should pass: ${res.report.hits}", res.report.ok)
+        assertTrue("maxPeak=${res.report.maxPeakDb}", res.report.maxPeakDb <= 8.0 + 1e-6)
+        assertTrue("modal=${res.report.modalMaxDb}", res.report.modalMaxDb <= 7.0 + 1e-6)
+        val applied = res.preset.autoEq.bands[0].gainDb
+        assertTrue("AutoEQ gain should shrink: $applied", applied < 15.0)
+        assertEquals(1.0, res.preset.autoEq.amount, 0.0)
+        assertEquals(preset.channel(0), res.preset.channel(0))
+    }
+
+    @Test
+    fun autoEqGuardUsesAmountScaledEffectiveCurve() {
+        // 15 dB 原始段在 amount=0.25 下有效增益仅 3.75 dB，应直接通过且不改写原段/amount
+        val band = PeqBand(fcHz = 90.3, gainDb = 15.0, q = 1.414)
+        val preset = TuningPreset(
+            id = "autoeq-quarter",
+            autoEq = AutoEqCfg(enabled = true, amount = 0.25, bands = listOf(band)),
+        )
+        val res = PresetGuard.enforce(preset)
+        assertTrue("amount-scaled AutoEQ should pass: ${res.report.hits}", res.report.ok)
+        assertTrue("maxPeak=${res.report.maxPeakDb}", res.report.maxPeakDb < 5.0)
+        assertEquals(15.0, res.preset.autoEq.bands[0].gainDb, 0.0)
+        assertEquals(0.25, res.preset.autoEq.amount, 0.0)
+    }
+
+    @Test
+    fun disabledOrZeroAmountAutoEqIsNotGuardedOrModified() {
+        val hotBand = PeqBand(fcHz = 90.3, gainDb = 15.0, q = 1.414)
+        val disabled = TuningPreset(
+            autoEq = AutoEqCfg(enabled = false, amount = 1.0, bands = listOf(hotBand)),
+        )
+        val r1 = PresetGuard.enforce(disabled)
+        assertTrue(r1.report.ok)
+        assertEquals(15.0, r1.preset.autoEq.bands[0].gainDb, 0.0)
+
+        val zeroAmount = TuningPreset(
+            autoEq = AutoEqCfg(enabled = true, amount = 0.0, bands = listOf(hotBand)),
+        )
+        val r2 = PresetGuard.enforce(zeroAmount)
+        assertTrue(r2.report.ok)
+        assertEquals(15.0, r2.preset.autoEq.bands[0].gainDb, 0.0)
+        assertEquals(0.0, r2.preset.autoEq.amount, 0.0)
+    }
+
+    @Test
+    fun combinedChannelPeqAndAutoEqCurveIsGuarded() {
+        val channels = TuningPreset.defaultChannels().toMutableList()
+        channels[0] = channels[0].copy(peq = listOf(PeqBand(fcHz = 90.3, gainDb = 4.0, q = 1.414)))
+        val preset = TuningPreset(
+            id = "combined",
+            channels = channels,
+            autoEq = AutoEqCfg(
+                enabled = true,
+                amount = 1.0,
+                bands = listOf(PeqBand(fcHz = 90.3, gainDb = 4.0, q = 1.414)),
+            ),
+        )
+        // 单层各自 4 dB 都低于 7 dB，但合成约 8 dB 应触发守卫
+        assertTrue(CurveGuard.report(DoubleArray(10), listOf(PeqBand(fcHz = 90.3, gainDb = 4.0, q = 1.414))).ok)
+        val res = PresetGuard.enforce(preset)
+        assertTrue("combined curve should pass: ${res.report.hits}", res.report.ok)
+        assertTrue("modal=${res.report.modalMaxDb}", res.report.modalMaxDb <= 7.0 + 1e-6)
     }
 
     @Test

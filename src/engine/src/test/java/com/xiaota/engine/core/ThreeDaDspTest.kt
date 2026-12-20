@@ -1,6 +1,7 @@
 package com.xiaota.engine.core
 
 import com.xiaota.engine.api.AutoEqCfg
+import com.xiaota.engine.api.AutoEqStrategy
 import com.xiaota.engine.api.ChannelParams
 import com.xiaota.engine.api.CrossoverCfg
 import com.xiaota.engine.api.LimiterCfg
@@ -327,7 +328,7 @@ class ThreeDaDspTest {
             preset(
                 autoEq = AutoEqCfg(
                     enabled = true,
-                    strategy = "natural",
+                    strategy = AutoEqStrategy.NATURAL,
                     bands = listOf(flatBand),
                     preampDb = -6.0206,
                     amount = 0.5,
