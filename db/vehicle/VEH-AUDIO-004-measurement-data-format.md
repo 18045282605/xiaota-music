@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, measurement, data-format]
 source: 交接回复_云屿调音_给AURORA06_20261220.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/measurements/from_cloudisle/", "外部: /home/user/Doubao/chats/38461143341889794/measurements/README.md", "外部: /home/user/Doubao/chats/38461143341889794/交接回复_云屿调音_给AURORA06_20261220.md"]
-related: [PND-AUDIO-025, PND-AUDIO-026, PND-AUDIO-029]
+related: [PND-AUDIO-004, PND-AUDIO-005, PND-AUDIO-015]
 owner: 测量线 / AURORA-06 引擎线
 ---
 

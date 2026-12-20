@@ -10,7 +10,7 @@ vehicle: none
 tags: [audio, dsp, spatial, unit-test]
 source: aurora06/HANDOFF.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/audio-core/src/main/kotlin/com/aurora06/audio/SpatialRenderer.kt", "外部: /home/user/Doubao/chats/38461143341889794/aurora06/audio-core/src/test/kotlin/com/aurora06/audio/SpatialRendererTest.kt"]
-related: [VEH-AUDIO-003, MEA-20261220-05, PND-AUDIO-027]
+related: [VEH-AUDIO-003, MEA-20261220-05, PND-AUDIO-010]
 owner: AURORA-06 引擎线
 ---
 
@@ -25,4 +25,4 @@ owner: AURORA-06 引擎线
 
 ## 边界
 
-- 仅 JVM 单测；未装车、未做 16ch/SpatialPreset A/B 与 30 分钟稳定性验收（`PND-AUDIO-027`）
+- 仅 JVM 单测；未装车、未做 16ch/SpatialPreset A/B 与 30 分钟稳定性验收（`PND-AUDIO-010`）

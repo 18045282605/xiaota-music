@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, dsp, surround, oem-sdk]
 source: aurora06/docs/factory_dsp_overlay.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/docs/factory_dsp_overlay.md", "外部: C:/Users/Administrator/AppData/Local/Temp/p22_full2.log"]
-related: [MEA-20261220-02, CON-AUDIO-004, PND-AUDIO-026]
+related: [MEA-20261220-02, CON-AUDIO-004, PND-AUDIO-005]
 owner: AURORA-06 引擎线
 ---
 
@@ -28,5 +28,5 @@ owner: AURORA-06 引擎线
 
 ## 边界
 
-- 测量为稳态粉噪、车机单麦相对差分；P0 #2b 多轮重复与手机同位置复测未做（`PND-AUDIO-026`）
+- 测量为稳态粉噪、车机单麦相对差分；P0 #2b 多轮重复与手机同位置复测未做（`PND-AUDIO-005`）
 - 默认原厂状态暂冻结在快照 s2；调音前必须显式写定并读回

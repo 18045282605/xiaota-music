@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, 3da, 12ch, measurement]
 source: 交接_给测量对话_阿维塔06音频探索大总结_20261220.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/HANDOFF.md", "外部: C:/Users/Administrator/AppData/Local/Temp/p22_scan12.log"]
-related: [MEA-20261220-04, PND-AUDIO-002, PND-AUDIO-025]
+related: [MEA-20261220-04, PND-AUDIO-002, PND-AUDIO-004]
 owner: AURORA-06 引擎线
 ---
 
@@ -25,4 +25,4 @@ p22 `scan` 模式 12 路逐通道 30→16 kHz 对数扫频，12 路全部有声�
 
 ## 边界
 
-- 车机单麦仅证明“存在性”，不能证明物理方位、25 喇叭逐只归属、延时/相位（待 `PND-AUDIO-025`）
+- 车机单麦仅证明“存在性”，不能证明物理方位、25 喇叭逐只归属、延时/相位（待 `PND-AUDIO-004`）

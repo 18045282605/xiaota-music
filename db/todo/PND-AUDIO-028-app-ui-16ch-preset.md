@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, ui, 16ch, spatial]
 source: aurora06/HANDOFF.md
 evidence: []
-related: [PND-AUDIO-027, PND-AUDIO-013]
+related: [PND-AUDIO-010, PND-AUDIO-013]
 owner: AURORA-06 引擎线 / UI 播放核心线
 ---
 
