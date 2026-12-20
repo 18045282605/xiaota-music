@@ -1,0 +1,130 @@
+{
+  "positions": [
+    "driver_left_ear",
+    "passenger_right_ear",
+    "rear_center"
+  ],
+  "note": "driver_left_ear and passenger_right_ear at outer ear; rear_center between rear headrests; STREAM_MUSIC=13; amp=32000",
+  "channels": [
+    {
+      "ch": 0,
+      "logical": "FL",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -66.07,
+      "passenger_right_dbfs": -61.07,
+      "rear_center_dbfs": -59.24,
+      "right_minus_left_db": 5.0,
+      "rear_minus_frontavg_db": 4.33
+    },
+    {
+      "ch": 1,
+      "logical": "FR",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -70.22,
+      "passenger_right_dbfs": -67.31,
+      "rear_center_dbfs": -58.85,
+      "right_minus_left_db": 2.91,
+      "rear_minus_frontavg_db": 9.91
+    },
+    {
+      "ch": 2,
+      "logical": "FC",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -74.25,
+      "passenger_right_dbfs": -57.06,
+      "rear_center_dbfs": -54.63,
+      "right_minus_left_db": 17.19,
+      "rear_minus_frontavg_db": 11.02
+    },
+    {
+      "ch": 3,
+      "logical": "LFE",
+      "freq_hz": 125,
+      "driver_left_dbfs": -43.77,
+      "passenger_right_dbfs": -39.71,
+      "rear_center_dbfs": -42.46,
+      "right_minus_left_db": 4.06,
+      "rear_minus_frontavg_db": -0.72
+    },
+    {
+      "ch": 4,
+      "logical": "BL",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -71.61,
+      "passenger_right_dbfs": -84.65,
+      "rear_center_dbfs": -61.6,
+      "right_minus_left_db": -13.04,
+      "rear_minus_frontavg_db": 16.53
+    },
+    {
+      "ch": 5,
+      "logical": "BR",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -80.19,
+      "passenger_right_dbfs": -77.68,
+      "rear_center_dbfs": -59.31,
+      "right_minus_left_db": 2.51,
+      "rear_minus_frontavg_db": 19.62
+    },
+    {
+      "ch": 6,
+      "logical": "SL",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -72.65,
+      "passenger_right_dbfs": -87.11,
+      "rear_center_dbfs": -57.07,
+      "right_minus_left_db": -14.46,
+      "rear_minus_frontavg_db": 22.81
+    },
+    {
+      "ch": 7,
+      "logical": "SR",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -80.59,
+      "passenger_right_dbfs": -68.78,
+      "rear_center_dbfs": -56.41,
+      "right_minus_left_db": 11.81,
+      "rear_minus_frontavg_db": 18.28
+    },
+    {
+      "ch": 8,
+      "logical": "TFL",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -64.77,
+      "passenger_right_dbfs": -84.9,
+      "rear_center_dbfs": -64.99,
+      "right_minus_left_db": -20.13,
+      "rear_minus_frontavg_db": 9.85
+    },
+    {
+      "ch": 9,
+      "logical": "TFR",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -76.17,
+      "passenger_right_dbfs": -63.7,
+      "rear_center_dbfs": -62.23,
+      "right_minus_left_db": 12.47,
+      "rear_minus_frontavg_db": 7.71
+    },
+    {
+      "ch": 10,
+      "logical": "TBL",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -63.56,
+      "passenger_right_dbfs": -54.97,
+      "rear_center_dbfs": -57.95,
+      "right_minus_left_db": 8.59,
+      "rear_minus_frontavg_db": 1.31
+    },
+    {
+      "ch": 11,
+      "logical": "TBR",
+      "freq_hz": 1000,
+      "driver_left_dbfs": -64.05,
+      "passenger_right_dbfs": -75.35,
+      "rear_center_dbfs": -64.37,
+      "right_minus_left_db": -11.3,
+      "rear_minus_frontavg_db": 5.33
+    }
+  ]
+}
