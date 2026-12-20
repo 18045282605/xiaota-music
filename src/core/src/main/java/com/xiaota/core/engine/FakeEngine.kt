@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 联调用假引擎：实现 src/engine/api 的 [AudioEngine] 契约，但不产生任何音频。
- * 目的：把 UI 的调用点（开路由 / 应用预设 / 音量 / 引擎模式 / 自检 / 诊断）先接上跑通，
- * 真引擎（M1b Android 桥接）就绪后整体替换本实现，调用点不动。
+ * 预览用途的假引擎：实现 src/engine/api 的 [AudioEngine] 契约，但不产生任何音频。
+ * M1b 接线后正式壳层已改用真实 `EngineImpl`；本类只保留给 Compose 预览与离线联调
+ * （`EngineGateway(FakeEngine())`），不要再在正式运行路径里 new。
  *
  * 约定：`open(THREE_DA_12CH)` 恒返回 false，用来验证「3DA 不可用 → 回退 STEREO_2CH」的兜底路径。
  */

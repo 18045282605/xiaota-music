@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.aurora06.source.Track
 import com.xiaota.core.source.SourceRepository
+import com.xiaota.engine.android.EngineRenderersFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +47,15 @@ data class PlaybackState(
 /**
  * 最小播放链路：搜索结果 → 选歌 → 解析直链（主源失败/试听时跨源兜底）→ ExoPlayer 播放。
  * 直链只在起播时解析，不缓存（QQ/网易云直链有有效期）。
+ *
+ * 音频出口走 [EngineRenderersFactory]：ExoPlayer 解码出的 PCM 交给引擎的 EngineAudioSink
+ * （2ch 48 kHz + 自研 DSP 末级），不再用系统默认 AudioSink。
  */
 class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val exo: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
+    private val appContext = context.applicationContext
+    private val exo: ExoPlayer = ExoPlayer.Builder(appContext, EngineRenderersFactory(appContext)).build()
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()

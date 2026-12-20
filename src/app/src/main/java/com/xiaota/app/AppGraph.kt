@@ -7,6 +7,7 @@ import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.source.SourceRepository
+import com.xiaota.engine.android.EngineImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +46,7 @@ object AppGraph {
     lateinit var player: AuroraPlayer
         private set
 
-    /** 引擎门面：当前挂 FakeEngine（联调用），真引擎就绪后整体替换。 */
+    /** 引擎门面：正式路径挂真实 EngineImpl（M1b 2ch）；FakeEngine 只留给预览。 */
     lateinit var engine: EngineGateway
         private set
 
@@ -62,7 +63,7 @@ object AppGraph {
         if (::player.isInitialized) return
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
-        engine = EngineGateway()
+        engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
     }
 

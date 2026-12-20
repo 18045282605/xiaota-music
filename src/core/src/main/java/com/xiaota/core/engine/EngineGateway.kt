@@ -29,8 +29,10 @@ object FakePresets {
 /**
  * UI 侧引擎门面：把「音效开关 / 预设选择 / 自检」三个入口翻译成 [AudioEngine] 调用。
  * 音效开关的语义是调音链总开关：关掉时应用 flat 预设，开回来时恢复所选预设。
+ *
+ * [engine] 由调用方显式注入：正式壳层传 `EngineImpl`，预览/联调场景才传 [FakeEngine]。
  */
-class EngineGateway(private val engine: AudioEngine = FakeEngine()) {
+class EngineGateway(private val engine: AudioEngine) {
 
     val presets: List<TuningPreset> = FakePresets.all
 
