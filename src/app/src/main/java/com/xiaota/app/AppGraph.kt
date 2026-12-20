@@ -46,7 +46,7 @@ object AppGraph {
     lateinit var player: AuroraPlayer
         private set
 
-    /** 引擎门面：正式路径挂真实 EngineImpl（M1b 2ch）；FakeEngine 只留给预览。 */
+    /** 引擎门面：正式路径挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 回退 2ch）；FakeEngine 只留给预览。 */
     lateinit var engine: EngineGateway
         private set
 
