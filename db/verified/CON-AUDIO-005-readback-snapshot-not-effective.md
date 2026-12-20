@@ -9,7 +9,7 @@ updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, oem-sdk, eq, snapshot, conclusion]
 source: docs/裁决_20261220.md
-evidence: ["外部: aurora06/docs/factory_dsp_overlay.md (G0 / G2)", "外部: measurements/from_cloudisle/p0_2_eq_overlay_results.json (v0 vs v1)"]
+evidence: ["外部: aurora06/docs/factory_dsp_overlay.md (G0 / G2)", "外部: measurements/from_cloudisle/p0_2_eq_overlay_results.json (v0 vs v1)", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-18/audiosdk/src/com/probe/audiosdk/MainActivity.java", "外部: C:/Users/Administrator/AppData/Local/Temp/avtr_probe_p22/p22_dexdump.txt"]
 related: [CON-AUDIO-004, MEA-20261219-01, MEA-20261220-02, PND-AUDIO-006]
 owner: 引擎线
 ---
@@ -22,12 +22,27 @@ owner: 引擎线
 2. 云屿测量线 12-19 P0 #2：原值 `[1,-1,0,1,3,5,5,4,2]` → 写 0 全平，差分仅 **+0.18 dB / max −1.0 dB@2k**
 3. 但 G2 逐段写 ±3 dB → b0–b7 约 1:1 响应 → **写入非零值确实抵达后级**
 
-→ 读回值不直接反映后级当前参数；可能需写入才激活，或仅 UI 保存/特定路径才下发。
+→ 读回值不直接反映后级当前参数；源码复核已把「特定路径」定位到具体 SDK 入口（见下）。
 
 ## 证据
 
 - G0_orig vs G1_s2 <0.16 dB；G2 b0–b7 ±3 dB 约 1:1（MEA-20261220-02）
 - 12-19 五态录音 v0→v1 +0.18 dB（MEA-20261219-01）
+
+
+## 2026-12-20 源码级定位（根因基本锁定，待双路径 A/B 钉死）
+
+对两条实测所用探针做源码/反汇编核对，发现写 EQ 走的不是同一个 Manager：
+
+| 线 | 探针 | 实际调用 | 12-19/12-20 声学结果 |
+|---|---|---|---|
+| 云屿测量线（12-19 P0 #2） | `com.probe.audiosdk` `eqflat/seteq` | `EqualizerManager.setEqualizerMode("CUSTOMIZE", "BASS0", val)`（`getInstance()` 门面，见 `new-chat-18/audiosdk/.../MainActivity.java` L136-146） | 读回快照全 0、但声学 v0→v1 仅 +0.18 dB（无 EQ 台阶） |
+| AURORA-06（12-20 full2） | `com.probe.p22` `writeBand2` | `AudioControlManagerBasic.setEqualizerMode(EqualizerMode.CUSTOMIZE, EqualizerType.BASS0, val)`（3 参枚举反射调用，见 `p22_dexdump.txt` method `writeBand2`） | 逐段 ±3 dB 实测约 1:1（40 Hz–8 kHz） |
+
+- 两条日志里的 `ret=true` 都真实改变了 `eqParaCUSTOMIZE` 读回值，但只有 `AudioControlManagerBasic.setEqualizerMode(EqualizerMode, EqualizerType, int)` 改变了后级输出。
+- `EqualizerManager` 很可能只是 UI/状态镜像门面；真正下发 DSP 的入口是 `AudioControlManagerBasic`。
+- 这同时解释 G0（读回 `[1,-1,-1,1,1,1,0,0,0]` vs flat <0.16 dB）：full2 G0 测量之前，EQ 状态曾被 12-19 的错路径写入过，后级未激活；G2 用 basic 写入后才 1:1 生效。
+- 已验证新版 `com.probe.audiosdk` 增加 `eqflatbasic`/`seteqbasic` 两个 op 走 basic 路径（本地已编译签名，装车待用户确认）；装车后按 `PND-AUDIO-006` 做双路径 A/B 即可钉死。
 
 ## 待补
 

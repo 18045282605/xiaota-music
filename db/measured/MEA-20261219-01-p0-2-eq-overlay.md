@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, oem-dsp, eq, surround, measurement]
 source: 对话 2026-12-19 晚；交接回复_云屿调音_给AURORA06_20261220.md
 evidence: ["外部: measurements/from_cloudisle/raw/avtrrec_20261219_201721.wav (89.216 s, sha256 62aad2ebcde9cf10c477785772d34db655e36891a9c64f24e501bcf60904299f)", "外部: measurements/from_cloudisle/raw/avtrrec_20261219_200642.wav (34.6 s, sha256 a17ed3cc8bb4a1a4dfd711505ea0794f6442bbc2b7fc9c0c6a43607c4980825f)", "外部: measurements/from_cloudisle/p0_2_eq_overlay_results.json (sha256 4840f3d666bbdf833822f26d29e1931ebc76aa34ea65074c0cceb756f53d50a3)", "外部: measurements/from_cloudisle/measurement_metadata.json (sha256 c829b81551c8b586ee0e3b641bde4bc1d3b70688a3d97343a991d6573a1b5373)"]
-related: [CON-AUDIO-004, CON-AUDIO-005, MEA-20261220-02, PND-AUDIO-005]
+related: [CON-AUDIO-004, CON-AUDIO-005, MEA-20261220-02, PND-AUDIO-005, PND-AUDIO-006]
 owner: 云屿调音/测量线
 ---
 
@@ -44,6 +44,7 @@ owner: 云屿调音/测量线
 
 - 与 AURORA-06 线 full2（MEA-20261220-02）对照后：本次「写 0 无变化」**不能**推出“原厂 EQ 不叠加”，原结论已撤回 → 见 CON-AUDIO-004 / CON-AUDIO-005
 - 原因：当时后级本就近 default/flat（读回快照未生效），只写 0 等于没改；未做「写非零」对照 → 方法缺陷
+- 2026-12-20 源码复核补强：本次 `com.probe.audiosdk` 走的是 `EqualizerManager.setEqualizerMode(String,String,int)`（可能只是状态门面）；12-20 p22 full2 的 `writeBand2` 走 `AudioControlManagerBasic.setEqualizerMode(EqualizerMode,EqualizerType,int)` 才有 1:1 响应。两份日志的 `ret=true` 不矛盾，是入口不同。证据见 CON-AUDIO-005「源码级定位」与 PND-AUDIO-006。
 - 全量 23 带数值（v0–v4 的 rel / band_diff）见 p0_2_eq_overlay_results.json
 
 ## 处置 / 下一步

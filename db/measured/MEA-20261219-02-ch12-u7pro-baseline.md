@@ -9,7 +9,7 @@ updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, 3da, baseline, ch12, measurement]
 source: 对话 2026-12-19 19:40；ch12_baseline_U7Pro_center_ear_subset.csv
-evidence: ["外部: measurements/from_cloudisle/ch12_baseline_U7Pro_center_ear_subset.csv (sha256 dc7668d18d7a6368d2d733a028ce955bb7a1a6892872d11c748ff455cdc7ff2d)", "外部: measurements/from_cloudisle/ch12_baseline_meta.json (sha256 fa12415695b3d2e2de6b1747401dc2f20f65f4b6a86ef631fa03465a2cdf9572)", "外部: DESKTOP-HMMEEES C:\\Users\\Administrator\\Doubao\\chats\\2026-12-19\\new-chat-10\\avtr_measure\\records\\ch12_final\\（完整 results.json / 30 带，离线机）"]
+evidence: ["外部: measurements/from_cloudisle/ch12_baseline_U7Pro_center_ear_subset.csv (sha256 dc7668d18d7a6368d2d733a028ce955bb7a1a6892872d11c748ff455cdc7ff2d)", "外部: measurements/from_cloudisle/ch12_baseline_meta.json (sha256 fa12415695b3d2e2de6b1747401dc2f20f65f4b6a86ef631fa03465a2cdf9572)", "外部: DESKTOP-HMMEEES records/ch12_final/ch12_baseline.csv (sha256 d08e0625160a58745ba1ec5967ebb85d3312869ed464f02fbd04bb2888cf7869)", "外部: DESKTOP-HMMEEES records/ch12_final/results.json (sha256 f1e1dd60d5bbf33ba5b51753f1dcdee0613e66931eb4a66feebefa583ae7545b)"]
 related: [MEA-20261219-01, PND-AUDIO-004, CON-AUDIO-012]
 owner: 云屿调音/测量线
 ---
@@ -42,6 +42,6 @@ owner: 云屿调音/测量线
 ## 局限（confidence medium）
 
 - ch4（BL）仅 1 次有效；ch3（LFE）复测不一致 → 整体按 provisional 看
-- 仅 63–10k 子集；完整 30 带 ch12_baseline.csv / results.json 在离线机 DESKTOP-HMMEEES（不在线）
+- 仅 63–10k 子集；完整 30 带 `ch12_baseline.csv`（2725 B，sha256 `d08e0625160a58745ba1ec5967ebb85d3312869ed464f02fbd04bb2888cf7869`）/ `results.json`（17667 B，sha256 `f1e1dd60d5bbf33ba5b51753f1dcdee0613e66931eb4a66feebefa583ae7545b`）/ `analyze_multi.py`（sha256 `bdb474a633bb894ae1056682bf80c2edb30a50f67b642fc9f43c219d0539679b`）/ `measure_all.py`（sha256 `da28c18815cdbd9b26d6c8b0378bc6c2af902f54a2908e977a42257836604852`）已在 DESKTOP-HMMEEES 定位，待同步归档（PND-AUDIO-015）
 - 声道顺序按逻辑名 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR；**物理喇叭对应（12 路→25 喇叭）未做短音定位** → PND-AUDIO-004
 - 该延时表换算成的 provisional layout 只可当解析器测试输入，不可当调音值（CON-AUDIO-012）
