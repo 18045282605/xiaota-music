@@ -46,7 +46,7 @@ class SourceRepository(context: Context) {
      * 只做搜索匹配，不解析直链；解析仍走 [play]（含跨源兜底）。
      */
     suspend fun findOnOtherSources(track: Track, sources: List<Source>): Track? {
-        val candidates = sources.filter { it != track.source }
+        val candidates = sources.filter { it != track.source && it != Source.LOCAL }
         if (candidates.isEmpty()) return null
         val keyword = listOf(track.title, track.artists.firstOrNull().orEmpty())
             .filter { it.isNotBlank() }
@@ -68,6 +68,9 @@ class SourceRepository(context: Context) {
         kit.netease.logout()
         kit.qq.logout()
         kit.kugou.logout()
+        kit.kuwo.logout()
+        kit.migu.logout()
+        kit.bilibili.logout()
     }
 
     suspend fun diagnoseText(keyword: String): String = kit.diagnoseText(keyword, AudioQuality.STANDARD)
@@ -84,7 +87,24 @@ class SourceRepository(context: Context) {
             "User-Agent" to DESKTOP_UA,
         )
 
+        Source.KUWO -> mapOf(
+            "Referer" to "https://www.kuwo.cn/",
+            "User-Agent" to DESKTOP_UA,
+        )
+
+        Source.MIGU -> mapOf(
+            "Referer" to "https://music.migu.cn/",
+            "User-Agent" to DESKTOP_UA,
+        )
+
+        Source.BILIBILI -> mapOf(
+            "Referer" to "https://www.bilibili.com/",
+            "User-Agent" to DESKTOP_UA,
+        )
+
         Source.NETEASE -> mapOf("User-Agent" to DESKTOP_UA)
+
+        Source.LOCAL -> emptyMap()
     }
 
     /** 给 UI 的一句话原因；登录/会员/风控/限流等由套件分类，这里不重造。 */

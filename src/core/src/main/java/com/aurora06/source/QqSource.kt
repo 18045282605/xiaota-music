@@ -240,7 +240,33 @@ class QqSource(
         val existing = inflight.putIfAbsent(cacheKey, deferred)
         if (existing != null) return existing.await()
         return try {
-            val r = resolveImpl(track, quality)
+            // 游客态 QQ 多档同请求时，高码率前缀（M800）常让整批文件名都判无权限（101404）；
+            // 高码率失败后单独再试一次标准档（M500 128k），返回的标签以实际生效档位为准。
+            val r = try {
+                resolveImpl(track, quality)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val downgradable = quality != AudioQuality.STANDARD && e is SourceException &&
+                    e.reason in setOf(
+                        FailureReason.LOGIN_REQUIRED,
+                        FailureReason.VIP_REQUIRED,
+                        FailureReason.NO_STREAM,
+                        FailureReason.INVALID_RESPONSE,
+                        FailureReason.CRISIS_BLOCKED,
+                    )
+                if (!downgradable) throw e
+                try {
+                    resolveImpl(track, AudioQuality.STANDARD)
+                } catch (e2: Throwable) {
+                    if (e2 is kotlinx.coroutines.CancellationException) throw e2
+                    // 降档也失败：抛原始错误，并附上降档尝试原因
+                    if (e is SourceException) {
+                        val extra = "降档 STANDARD 也失败: ${e2.message?.take(100)}"
+                        throw SourceException(e.reason, e.message.orEmpty(), e.httpCode, listOf(e.detail, extra).filter { it.isNotBlank() }.joinToString(" || "), e)
+                    }
+                    throw e
+                }
+            }
             urlCache[cacheKey] = CachedUrl(r, quality, System.currentTimeMillis())
             deferred.complete(r)
             r

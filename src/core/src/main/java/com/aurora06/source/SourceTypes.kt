@@ -1,10 +1,20 @@
 package com.aurora06.source
 
-/** 三个音源。UI 和队列里请用 Source + id 作为稳定 key，不要用解析后的临时直链。 */
+/** 统一音源枚举。UI 和队列里请用 Source + id 作为稳定 key，不要用解析后的临时直链。 */
 enum class Source(val label: String) {
     NETEASE("网易云"),
     QQ("QQ 音乐"),
     KUGOU("酷狗"),
+    KUWO("酷我"),
+    MIGU("咪咕"),
+    BILIBILI("哔哩哔哩"),
+    LOCAL("本地"),
+    ;
+
+    companion object {
+        /** 在线音源（统一搜索 / 跨源兜底 / 音源管理都只针对在线源；LOCAL 由本地扫描单独提供）。 */
+        val online: List<Source> = listOf(NETEASE, QQ, KUGOU, KUWO, MIGU, BILIBILI)
+    }
 }
 
 /** 用户能感知的音质档位。每个音源内部会映射到自己的档位/前缀并逐档降级。 */

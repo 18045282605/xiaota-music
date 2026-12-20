@@ -30,11 +30,11 @@ class LiveSourceProbeTest {
         if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
         val kit = SourceKit(MemorySessionStore(), probeClient())
         runBlocking {
-            for (source in Source.values()) {
+            for (source in Source.online) {
                 println("===== ${source.name} / ${source.label} =====")
                 val t0 = System.currentTimeMillis()
                 val tracks = try {
-                    kit.search(source, "晴天 周杰伦", 3).also {
+                    kit.search(source, "海阔天空 Beyond", 3).also {
                         println("search OK ${it.size} in ${System.currentTimeMillis() - t0}ms")
                         it.take(2).forEach { tr ->
                             println("  -> ${tr.title} / ${tr.artistText} dur=${tr.durationMs} id=${tr.id} media=${tr.mediaId} extra=${tr.extra}")
@@ -62,12 +62,35 @@ class LiveSourceProbeTest {
     }
 
     @Test
+    fun probeFallbackPolicy() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val kit = SourceKit(MemorySessionStore(), probeClient())
+        runBlocking {
+            // 用酷狗 VIP 曲「晴天」当主源：主源免登取流应失败，随后在 2 秒预算内跨源兜底成功
+            val kg = runCatching { kit.search(Source.KUGOU, "晴天 周杰伦", 1).first() }.getOrNull()
+            if (kg != null) {
+                val t0 = System.currentTimeMillis()
+                val r = runCatching { kit.play(kg, AudioQuality.EXHIGH) }
+                val cost = System.currentTimeMillis() - t0
+                r.onSuccess { p ->
+                    println("FALLBACK OK cost=${cost}ms original=${p.original.source}/${p.original.title} -> ${p.track.source}/${p.track.title} quality=${p.stream.quality} usedFallback=${p.usedFallback}")
+                    p.notes.forEach { println("  note: $it") }
+                    val pr = probeStream(probeClient(), p.stream.url, referer = refererFor(p.track.source))
+                    println("  fallback stream probe: ${pr.summary()}")
+                }.onFailure { e ->
+                    println("FALLBACK FAIL cost=${cost}ms ${diagError(e)} detail=${(e as? SourceException)?.detail?.take(300)}")
+                }
+            }
+        }
+    }
+
+    @Test
     fun probeFreeTracks() {
         if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
         val kit = SourceKit(MemorySessionStore(), probeClient())
         runBlocking {
             val keywords = listOf("海阔天空 Beyond", "小苹果 筷子兄弟", "平凡之路 朴树", "孤勇者 陈奕迅", "起风了 买辣椒也用券", "纯音乐 轻音乐")
-            for (source in listOf(Source.QQ, Source.KUGOU)) {
+            for (source in listOf(Source.QQ, Source.KUGOU, Source.NETEASE)) {
                 println("##### $source 免费曲探测 #####")
                 for (kw in keywords) {
                     val tracks = runCatching { kit.search(source, kw, 2) }.getOrElse { e ->
@@ -136,6 +159,9 @@ class LiveSourceProbeTest {
     private fun refererFor(source: Source): String? = when (source) {
         Source.QQ -> "https://y.qq.com/"
         Source.KUGOU -> "https://www.kugou.com/"
+        Source.KUWO -> "https://www.kuwo.cn/"
+        Source.MIGU -> "https://music.migu.cn/"
+        Source.BILIBILI -> "https://www.bilibili.com/"
         else -> null
     }
 

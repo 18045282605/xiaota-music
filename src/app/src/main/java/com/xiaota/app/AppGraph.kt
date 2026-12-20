@@ -7,6 +7,10 @@ import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
+import com.xiaota.core.local.LocalAudioGroup
+import com.xiaota.core.local.LocalAudioGrouper
+import com.xiaota.core.local.LocalAudioScanner
+import com.xiaota.core.local.LocalAudioTrack
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.player.CallStateMonitor
 import com.xiaota.core.source.SourceCredentialImporter
@@ -61,6 +65,16 @@ data class UiToast(val id: Long, val text: String)
 data class EngineDiagnosticsUiState(
     val running: Boolean = false,
     val text: String = "",
+    val error: String? = null,
+)
+
+/** 本地音乐（MediaStore）扫描结果：按专辑 / 按目录两种归组。 */
+data class LocalAudioUiState(
+    val scanning: Boolean = false,
+    val scanned: Boolean = false,
+    val byAlbum: List<LocalAudioGroup> = emptyList(),
+    val byDirectory: List<LocalAudioGroup> = emptyList(),
+    val trackCount: Int = 0,
     val error: String? = null,
 )
 
@@ -120,11 +134,17 @@ object AppGraph {
     private val _bookmarks = MutableStateFlow<List<Track>>(emptyList())
     val bookmarks: StateFlow<List<Track>> = _bookmarks.asStateFlow()
 
+    private val _localAudio = MutableStateFlow(LocalAudioUiState())
+    val localAudio: StateFlow<LocalAudioUiState> = _localAudio.asStateFlow()
+
+    private var appContext: Context? = null
+    private val localTracks = ArrayList<LocalAudioTrack>()
     private var callMonitor: CallStateMonitor? = null
     private var toastSeq = 0L
     private var toastJob: Job? = null
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         if (::player.isInitialized) return
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
@@ -241,7 +261,55 @@ object AppGraph {
     /** 切源保进度重播（只在启用音源里找同曲；无匹配时回灌失败 toast）。 */
     fun switchSource() {
         val enabled = _sourceManage.value.enabledSources
-        player.switchSource(enabled.ifEmpty { Source.values().toList() })
+        player.switchSource(enabled.ifEmpty { Source.online })
+    }
+
+    // ---------- 本地音频（MediaStore 扫描 → 按专辑/目录归组 → 进队列/播放） ----------
+
+    fun scanLocalAudio() {
+        val ctx = appContext ?: return
+        if (_localAudio.value.scanning) return
+        scope.launch {
+            _localAudio.update { it.copy(scanning = true, error = null) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) { LocalAudioScanner(ctx).scan() }
+            }
+            result.onSuccess { items ->
+                localTracks.clear()
+                localTracks.addAll(items)
+                _localAudio.value = LocalAudioUiState(
+                    scanning = false,
+                    scanned = true,
+                    byAlbum = LocalAudioGrouper.byAlbum(items),
+                    byDirectory = LocalAudioGrouper.byDirectory(items),
+                    trackCount = items.size,
+                    error = null,
+                )
+                showToast(if (items.isEmpty()) "本地未扫描到音频文件" else "本地音乐扫描完成：${items.size} 首")
+            }.onFailure { t ->
+                _localAudio.value = LocalAudioUiState(
+                    scanning = false,
+                    scanned = true,
+                    error = "扫描本地音频失败：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}",
+                )
+                showToast(_localAudio.value.error.orEmpty())
+            }
+        }
+    }
+
+    /** 本地曲目入队并播放：整组作为队列，从 [index] 起播（MediaStore content:// 直出）。 */
+    fun playLocal(tracks: List<Track>, index: Int) {
+        if (index !in tracks.indices) return
+        player.play(tracks, index)
+    }
+
+    /** 本地曲目追加到当前队列末尾（不打断正在播放的曲目；队列为空时从第一首开始播）。 */
+    fun enqueueLocal(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        player.enqueue(tracks)
+        if (player.state.value.track != null) {
+            showToast("已加入队列：${tracks.size} 首")
+        }
     }
 
     /** 本地书签：不依赖任何账号/cookie，只记当前曲目引用（Source + id）。 */

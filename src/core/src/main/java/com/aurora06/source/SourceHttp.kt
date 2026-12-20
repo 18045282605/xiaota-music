@@ -66,18 +66,28 @@ internal data class ProbeResult(
     val headHex: String = "",
     val error: String = "",
 ) {
+    /** 文件总字节数：优先从 Content-Range 的 `bytes 0-127/总长` 解析，拿不到再看 Content-Length。 */
+    val totalBytes: Long
+        get() = contentRange.substringAfterLast('/', "").trim().toLongOrNull() ?: contentLength
+
     fun summary(): String = if (ok) {
-        "http=$httpCode ct=$contentType len=$contentLength cr=$contentRange"
+        "http=$httpCode ct=$contentType total=$totalBytes cr=$contentRange"
     } else {
         "FAIL http=$httpCode ct=$contentType $error"
     }
 }
 
 /** 用 Range: bytes=0-127 实探直链，只认能拉出音频字节的地址，防止把 200 空壳/HTML 当可播。 */
-internal fun probeStream(client: OkHttpClient, url: String, referer: String? = null): ProbeResult {
+internal fun probeStream(
+    client: OkHttpClient,
+    url: String,
+    referer: String? = null,
+    userAgent: String? = null,
+): ProbeResult {
     return try {
         val req = Request.Builder()
             .url(url)
+            .apply { if (!userAgent.isNullOrBlank()) header("User-Agent", userAgent) }
             .header("Range", "bytes=0-127")
             .header("Accept", "*/*")
             .apply {

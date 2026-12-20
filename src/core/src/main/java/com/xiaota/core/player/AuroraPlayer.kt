@@ -96,6 +96,20 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         resolveAndPlay(tracks[index])
     }
 
+    /** 追加到队列末尾（去重，不打断正在播放的曲目）；队列为空时从第一首开始播。 */
+    fun enqueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val current = _state.value
+        if (current.queue.isEmpty()) {
+            play(tracks, 0)
+            return
+        }
+        val existing = current.queue.map { it.key }.toSet()
+        val append = tracks.filterNot { it.key in existing }
+        if (append.isEmpty()) return
+        _state.update { it.copy(queue = it.queue + append) }
+    }
+
     fun togglePlayPause() {
         if (_state.value.resolving || _state.value.track == null) return
         if (exo.isPlaying) exo.pause() else exo.play()
@@ -135,7 +149,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     }
 
     /** 切源保进度：在其它启用音源找同曲，从当前进度继续播放。 */
-    fun switchSource(sources: List<Source> = Source.values().toList()) {
+    fun switchSource(sources: List<Source> = Source.online) {
         val current = _state.value.requested ?: return
         if (_state.value.resolving) return
         val pos = currentPositionMs()
