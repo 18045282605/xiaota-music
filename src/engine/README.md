@@ -77,7 +77,7 @@ gradle :engine:testDebugUnitTest --no-daemon
 - 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。
 - 无真机/模拟器：切歌/seek/长稳、ExoPlayer 真实解码本地文件走 3DA 路由未实机验证（JVM 单测用 Fake 输出验证组包/反压/看门狗/回退）。
 
-## 已完成（M1d / 16ch 内部母线离线内核，2026-12-20，基线 `feat/m1c-12ch-sink-v2` `bdbed49`）
+## 已完成（M1d / 16ch 内部母线离线内核，2026-12-20，分支 `feat/16ch-internal-bus-v2`，基线 `feat/m1c-12ch-sink-v2` `813f667`）
 
 详见 `docs/引擎_16ch内部母线_v1.md`。仅离线内核 + JVM 单测 + 合成 PCM 回归，未接实车。
 
@@ -93,6 +93,6 @@ gradle :engine:testDebugUnitTest --no-daemon
 | 复用 M1c 12ch 输出：`M1cThreeDaOutputPort` 薄适配 `AudioOutputFactory.openThreeDa`，只收 44,472 B 12ch 包，拒绝 52,704 B 16ch 包 | `android/M1cThreeDaOutputPort.kt` | `M1cThreeDaOutputPortTest` |
 | 486/487 通话态：3DA 被 AudioPolicy 拒绝时瞬态回退 2ch、不锁 `failedThisBoot`；挂断 `onRouteReallowed` 重载当前曲 | `android/RoutingAudioSink.kt`、`EngineImpl.kt`、`api/AudioEngine.kt`、`bus16/EngineController.kt` | `CallStateTransientFallbackTest`、`EngineLifecycleTest` |
 
-性能（JVM 离线）：48 kHz / block 256 / 16 路 DSP 全开 + 等响 + 限幅 **xRT ≈ 50.7×、单核 CPU ≈ 1.97%**；
+性能（JVM 离线）：48 kHz / block 256 / 16 路 DSP 全开 + 等响 + 限幅 **xRT ≈ 42.5×（多次 42–51×）、单核 CPU ≈ 2.35%**；
 稳态音频线程净分配 ≈ 0；10 分钟连续渲染 + 切预设/开关氛围 5 s 跑完、无爆音/无越限。
 **未验证**：实车 150 包 / 12ch 回采 / 30 min / 车机重启读回 / 通话态真车行为均未做；包格式只对齐仓库现有 12ch 参考路径，不声称与实车逐字节对齐。

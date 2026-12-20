@@ -8,7 +8,7 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: none
 tags: [audio, 16ch, internal-bus, real-car, pending]
-source: docs/引擎_16ch内部母线_v1.md；分支 feat/16ch-internal-bus（基线 bdbed49）
+source: docs/引擎_16ch内部母线_v1.md；分支 feat/16ch-internal-bus-v2（基线 813f667）
 evidence: []
 related: [CON-AUDIO-032, CON-AUDIO-031, PND-AUDIO-052, VEH-AUDIO-003]
 owner: 引擎线 / 原厂集成线

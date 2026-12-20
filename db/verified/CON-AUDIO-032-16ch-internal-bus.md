@@ -8,7 +8,7 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: none
 tags: [audio, engine, 16ch, internal-bus, ambience, equal-loudness, limiter, unit-test]
-source: 分支 feat/16ch-internal-bus（基线 feat/m1c-12ch-sink-v2 bdbed49）；docs/引擎_16ch内部母线_v1.md；src/engine
+source: 分支 feat/16ch-internal-bus-v2（基线 feat/m1c-12ch-sink-v2 813f667）；docs/引擎_16ch内部母线_v1.md；src/engine
 evidence: ["src/engine/src/main/java/com/xiaota/engine/bus16/Bus16Pipeline.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/ChannelStripDsp.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/AmbienceProcessor.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/EqualLoudnessCompensator.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/SoftLimiter.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/FactoryPinController.kt", "src/engine/src/main/java/com/xiaota/engine/bus16/EngineController.kt", "src/engine/src/main/java/com/xiaota/engine/android/M1cThreeDaOutputPort.kt", "src/engine/src/test/java/com/xiaota/engine/bus16/Bus16PacketRegressionTest.kt", "src/engine/src/test/java/com/xiaota/engine/bus16/AmbienceQualityTest.kt", "src/engine/src/test/java/com/xiaota/engine/bus16/EngineLifecycleTest.kt"]
 related: [CON-AUDIO-021, CON-AUDIO-031, VEH-AUDIO-003, PND-AUDIO-052, PND-AUDIO-053]
 owner: 引擎线
@@ -27,7 +27,7 @@ owner: 引擎线
 - **7.2 上混**：默认关；开启时 120 Hz 以下保持单声道、顶棚只给 2 kHz 以上空气感；7.5 自适应仅接口默认全关。
 - **生命周期**：`FactoryPinController` 启动实时读原厂快照落盘 dirty journal → 写 EQ 全 0 + surround(2) → 等 200 ms → 读回校验；失败恢复基线；正常 stop 恢复；强杀后新实例先恢复旧 journal 再读新基线（内存 + 文件 journal 测试）；`FocusController` 失焦立即暂停、恢复不自动续播；`PlaybackWatchdog` 仅 `playing && routeReady` 计时、暂停/缓冲/失焦不计时、显式切路由清锁；`switchRoute` 重建 sink 并回调 `onReconfigureCurrentTrack`；测试静默模式禁止自动起播/后台抢焦点。
 - **M1c 复用与通话态**：`M1cThreeDaOutputPort` 仅薄适配 `AudioOutputFactory.openThreeDa`，只收 44,472 B 12ch 包、拒绝 52,704 B 16ch 包；`RoutingAudioSink`/`EngineImpl`/`EngineController` 对通话态 3DA 被拒（status -38）瞬态回退 2ch、不锁 `failedThisBoot`，挂断 `onRouteReallowed` 重载当前曲。
-- **性能**：48 kHz / block 256 / 16 路 DSP 全开 + 等响 + 限幅：xRT ≈ 50.7×、单核 CPU ≈ 1.97%；稳态音频线程净分配 ≈ 0；10 分钟（28,800,000 帧 / 28,125 包）切预设/开关氛围连续渲染无爆音/无越限；30 s 延时无漂移。
+- **性能**：48 kHz / block 256 / 16 路 DSP 全开 + 等响 + 限幅：xRT ≈ 42.5×（多次运行 42–51×）、单核 CPU ≈ 2.35%；稳态音频线程净分配 0（audioPathDelta=0 B）；10 分钟（28,800,000 帧 / 28,125 包）切预设/开关氛围连续渲染无爆音/无越限；30 s 延时无漂移。
 
 ## 验证
 
