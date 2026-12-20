@@ -1,0 +1,512 @@
+{
+  "schema_version": 1,
+  "adapter_id": "tuning-solver/parse_measurements",
+  "adapter_version": "1.0",
+  "source_dir": "evidence/20261220-R597/measurement",
+  "sample_file_count": 15,
+  "manifest_verified_files": 15,
+  "source_files": {
+    "avtr_speaker_layout.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/avtr_speaker_layout.json",
+      "bytes": 2922,
+      "sha256": "82cbf6edd1597323fe2ad2d75d851128e01babad5d6c9c7ad63ac8df90f53202",
+      "source_encoding": "utf-8"
+    },
+    "ch12_baseline_full.csv": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/ch12_baseline_full.csv",
+      "bytes": 2725,
+      "sha256": "d08e0625160a58745ba1ec5967ebb85d3312869ed464f02fbd04bb2888cf7869",
+      "source_encoding": "utf-8-bom"
+    },
+    "ch12_baseline_meta.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/ch12_baseline_meta.json",
+      "bytes": 455,
+      "sha256": "29d7338d980f1abbb4466c0300c04633194c704e7ff4f71333b78683124121b3",
+      "source_encoding": "utf-8"
+    },
+    "ch12_baseline_U7Pro_center_ear_subset.csv": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/ch12_baseline_U7Pro_center_ear_subset.csv",
+      "bytes": 1218,
+      "sha256": "dc7668d18d7a6368d2d733a028ce955bb7a1a6892872d11c748ff455cdc7ff2d",
+      "source_encoding": "utf-8-bom"
+    },
+    "ch12_results_full.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/ch12_results_full.json",
+      "bytes": 17667,
+      "sha256": "f1e1dd60d5bbf33ba5b51753f1dcdee0613e66931eb4a66feebefa583ae7545b",
+      "source_encoding": "utf-8"
+    },
+    "channel_delays.csv": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/channel_delays.csv",
+      "bytes": 1066,
+      "sha256": "86f9414c0ab9b0ace3197ab995f3ad32c141ac7c6a2c527e10a0cc0a9310e677",
+      "source_encoding": "utf-8"
+    },
+    "channel_frequency_response.csv": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/channel_frequency_response.csv",
+      "bytes": 40603,
+      "sha256": "4a5f00620c5a2b3f8110c3b5b422e9ae5b0e3b65b3699f3b64b1fc57ecaf7dbf",
+      "source_encoding": "utf-8"
+    },
+    "measurement_metadata.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/measurement_metadata.json",
+      "bytes": 1377,
+      "sha256": "c829b81551c8b586ee0e3b641bde4bc1d3b70688a3d97343a991d6573a1b5373",
+      "source_encoding": "utf-8"
+    },
+    "meta.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/meta.json",
+      "bytes": 1146,
+      "sha256": "02fb13e4f4078598c40c1343cd8c1e06e4dbad49421edb94088e090afa3b343f",
+      "source_encoding": "utf-8"
+    },
+    "p0_2_builtinmic_analysis.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/p0_2_builtinmic_analysis.json",
+      "bytes": 13609,
+      "sha256": "2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685",
+      "source_encoding": "utf-8"
+    },
+    "p0_2b_5modes_analysis.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/p0_2b_5modes_analysis.json",
+      "bytes": 29222,
+      "sha256": "2a363eb8af648f25532c78efb922cdfd159efb003674aa44b7dfdd73be17108a",
+      "source_encoding": "utf-8"
+    },
+    "p0_2_eq_overlay_results.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/p0_2_eq_overlay_results.json",
+      "bytes": 9838,
+      "sha256": "4840f3d666bbdf833822f26d29e1931ebc76aa34ea65074c0cceb756f53d50a3",
+      "source_encoding": "utf-8"
+    },
+    "room_modes_provisional.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/room_modes_provisional.json",
+      "bytes": 263,
+      "sha256": "610f42caacb4eb119e5cc07303341bc9b28a0f1afb9f97c78a1e933b083b71e4",
+      "source_encoding": "utf-8"
+    },
+    "target_curve_cabin10_provisional.json": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/target_curve_cabin10_provisional.json",
+      "bytes": 623,
+      "sha256": "48f6fa8c0ca8bc40debd807916f863721c741559ec6d87c2aac73a15875f283b",
+      "source_encoding": "utf-8"
+    },
+    "tones_sheet.csv": {
+      "exists": true,
+      "path": "evidence/20261220-R597/measurement/tones_sheet.csv",
+      "bytes": 364,
+      "sha256": "c06ff415f8f4e348a3826136b979a51c4bb0d368f8c21d0ae787dcd18e9702b5",
+      "source_encoding": "utf-8-bom"
+    }
+  },
+  "issue_summary": {
+    "total": 21,
+    "errors": 1,
+    "warnings": 20
+  },
+  "issues": [
+    {
+      "rule_id": "V-CAL-001",
+      "level": "warning",
+      "file": "meta.json",
+      "location": "mic.calibration_file",
+      "expected": "calibration_file+sha256",
+      "actual": null,
+      "message": "未校准：不得产生绝对 SPL"
+    },
+    {
+      "rule_id": "note_mismatch",
+      "level": "warning",
+      "file": "ch12_baseline_meta.json",
+      "location": "note",
+      "expected": "note 称 63-10k subset",
+      "actual": "实际只有 10 个非连续频点（63/125/160/250/500/1k/2k/4k/8k/10k）",
+      "message": "note 与实际频点数/网格不一致"
+    },
+    {
+      "rule_id": "V-TIME-008",
+      "level": "warning",
+      "file": "ch12_results_full.json",
+      "location": "4.rms_tail",
+      "expected": "<= rms_sig+6 (-73.6)",
+      "actual": -55.82318885146928,
+      "message": "背景/尾音高于信号 +6 dB"
+    },
+    {
+      "rule_id": "V-TIME-008",
+      "level": "warning",
+      "file": "ch12_results_full.json",
+      "location": "11.rms_tail",
+      "expected": "<= rms_sig+6 (-68.9)",
+      "actual": -60.024251220677776,
+      "message": "背景/尾音高于信号 +6 dB"
+    },
+    {
+      "rule_id": "V-GEN-005",
+      "level": "warning",
+      "file": "ch12_results_full.json",
+      "location": "attempt",
+      "expected": "重复 trial",
+      "actual": "all attempt=1",
+      "message": "全部通道仅 1 次 trial，无重复性统计"
+    },
+    {
+      "rule_id": "V-FR-006",
+      "level": "warning",
+      "file": "channel_frequency_response.csv",
+      "location": "spl_db",
+      "expected": "relative dB (band_avg_700_1400hz)",
+      "actual": "列名 spl_db 实为相对 dB",
+      "message": "旧列名易误认为绝对 SPL；absolute_spl_db 必须为 null"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[0].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[1].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[2].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[3].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[4].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[5].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[6].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[7].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[8].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[9].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[10].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_MAPPING_TBD",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "channels[11].physical",
+      "expected": "physical speaker id",
+      "actual": "TBD",
+      "message": "物理喇叭映射未闭环"
+    },
+    {
+      "rule_id": "W_LAYOUT_PROVISIONAL",
+      "level": "warning",
+      "file": "avtr_speaker_layout.json",
+      "location": "$",
+      "expected": "非 provisional 布局",
+      "actual": "provisional=true / physical=TBD / polarity 未测",
+      "message": "布局延时/极性/物理映射均不得作为生产调音值"
+    },
+    {
+      "rule_id": "V-DIFF-005",
+      "level": "error",
+      "file": "p0_2_eq_overlay_results.json",
+      "location": "variants.v4_restored.diff_vs_v0.d[1]",
+      "expected": "±0.15 dB vs (rel+rms)_v-(rel+rms)_v0",
+      "actual": 0.2,
+      "message": "公式重算超差（0.1 dB 舍入导致，源文件保留不改）"
+    },
+    {
+      "rule_id": "V-TONE-002",
+      "level": "warning",
+      "file": "tones_sheet.csv",
+      "location": "$",
+      "expected": "听感列已填",
+      "actual": "12 行全空",
+      "message": "听感列全空 → 整表 missing，不得推断物理映射"
+    }
+  ],
+  "counts": {
+    "measurement_runs": 4,
+    "measurement_points": 2,
+    "frequency_response_points": 1333,
+    "curves": 67,
+    "channel_alignments": 24,
+    "channel_definitions": 12,
+    "diff_results": 23,
+    "oem_eq_states": 6,
+    "room_modes": 3,
+    "tone_localization": 12
+  },
+  "target_curve": {
+    "target_id": "cabin10-provisional-v1",
+    "schema_version": 1,
+    "provisional": true,
+    "validity": "provisional",
+    "origin": "estimated",
+    "source": "方案 v1.0 cabin10（未实车验证）",
+    "source_file": "target_curve_cabin10_provisional.json",
+    "source_sha256": "48f6fa8c0ca8bc40debd807916f863721c741559ec6d87c2aac73a15875f283b",
+    "bands": [
+      {
+        "hz": 60.0,
+        "gain_db": 1.8
+      },
+      {
+        "hz": 90.3,
+        "gain_db": 1.37
+      },
+      {
+        "hz": 118.3,
+        "gain_db": 1.07
+      },
+      {
+        "hz": 149.1,
+        "gain_db": 0.71
+      },
+      {
+        "hz": 230.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 480.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 910.0,
+        "gain_db": 0.12
+      },
+      {
+        "hz": 2000.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 3600.0,
+        "gain_db": -0.39
+      },
+      {
+        "hz": 14000.0,
+        "gain_db": 0.22
+      }
+    ]
+  },
+  "room_modes": [
+    {
+      "run_id": "legacy-2026-12-19-u7pro-ch12",
+      "mode_id": "mode-1",
+      "hz": 90.3,
+      "amplitude_db": null,
+      "q": null,
+      "provisional": true,
+      "validity": "provisional",
+      "origin": "estimated",
+      "source": "几何估算（车长1.90m/宽1.45m/高1.15m, c≈343m/s），非实测",
+      "note": "实测模态/幅度/Q 待补"
+    },
+    {
+      "run_id": "legacy-2026-12-19-u7pro-ch12",
+      "mode_id": "mode-2",
+      "hz": 118.3,
+      "amplitude_db": null,
+      "q": null,
+      "provisional": true,
+      "validity": "provisional",
+      "origin": "estimated",
+      "source": "几何估算（车长1.90m/宽1.45m/高1.15m, c≈343m/s），非实测",
+      "note": "实测模态/幅度/Q 待补"
+    },
+    {
+      "run_id": "legacy-2026-12-19-u7pro-ch12",
+      "mode_id": "mode-3",
+      "hz": 149.1,
+      "amplitude_db": null,
+      "q": null,
+      "provisional": true,
+      "validity": "provisional",
+      "origin": "estimated",
+      "source": "几何估算（车长1.90m/宽1.45m/高1.15m, c≈343m/s），非实测",
+      "note": "实测模态/幅度/Q 待补"
+    }
+  ],
+  "missing_samples": [
+    {
+      "field": "meta.json.test.level_dbfs / mic.calibration_*",
+      "impact": "无绝对 SPL、无校准曲线；只能做相对频响"
+    },
+    {
+      "field": "ch12_baseline_meta / ch4 / ch3(LFE)",
+      "impact": "12 路 U7Pro 基线为单次 provisional；ch4 仅 1 次有效、ch3(LFE) 复测不一致，无重复性统计"
+    },
+    {
+      "field": "tones_sheet.csv.heard_position/heard_side/confidence_1to5/notes",
+      "impact": "12 行全空，物理喇叭映射不可闭环；不得用 layout logical 反推"
+    },
+    {
+      "field": "FrequencyResponse.coherence/snr_db",
+      "impact": "15 个样本无逐带质量字段；>8k 内置麦不可信"
+    },
+    {
+      "field": "PhaseResponse / ThdMeasurement / SoundLevel / LoudnessMeasurement",
+      "impact": "15 个 CSV/JSON 无相位/群延时/极性实测、无 THD、无绝对 SPL、无 LUFS/真峰值"
+    },
+    {
+      "field": "Calibration",
+      "impact": "meta.json 校准文件与 sha256 均 null，无法换算绝对 SPL"
+    },
+    {
+      "field": "Repeatability",
+      "impact": "全部 attempt=1 或单次，无重复性方差/作废记录"
+    }
+  ],
+  "curve_index": [
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch0",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch1",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch10",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch11",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch2",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch3",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch4",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch5",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch6",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch7",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch8",
+    "ch12_baseline_U7Pro_center_ear_subset.csv::ch9",
+    "ch12_baseline_full.csv::ch0",
+    "ch12_baseline_full.csv::ch1",
+    "ch12_baseline_full.csv::ch10",
+    "ch12_baseline_full.csv::ch11",
+    "ch12_baseline_full.csv::ch2",
+    "ch12_baseline_full.csv::ch3",
+    "ch12_baseline_full.csv::ch4",
+    "ch12_baseline_full.csv::ch5",
+    "ch12_baseline_full.csv::ch6",
+    "ch12_baseline_full.csv::ch7",
+    "ch12_baseline_full.csv::ch8",
+    "ch12_baseline_full.csv::ch9",
+    "ch12_results_full.json::ch0",
+    "ch12_results_full.json::ch1",
+    "ch12_results_full.json::ch10",
+    "ch12_results_full.json::ch11",
+    "ch12_results_full.json::ch2",
+    "ch12_results_full.json::ch3",
+    "ch12_results_full.json::ch4",
+    "ch12_results_full.json::ch5",
+    "ch12_results_full.json::ch6",
+    "ch12_results_full.json::ch7",
+    "ch12_results_full.json::ch8",
+    "ch12_results_full.json::ch9",
+    "channel_frequency_response.csv::ch0",
+    "channel_frequency_response.csv::ch1",
+    "channel_frequency_response.csv::ch10",
+    "channel_frequency_response.csv::ch11",
+    "channel_frequency_response.csv::ch2",
+    "channel_frequency_response.csv::ch3",
+    "channel_frequency_response.csv::ch4",
+    "channel_frequency_response.csv::ch5",
+    "channel_frequency_response.csv::ch6",
+    "channel_frequency_response.csv::ch7",
+    "channel_frequency_response.csv::ch8",
+    "channel_frequency_response.csv::ch9",
+    "p0_2_builtinmic_analysis.json::p02_basic3",
+    "p0_2_builtinmic_analysis.json::p02_basic3_s1",
+    "p0_2_builtinmic_analysis.json::p02_old3",
+    "p0_2_builtinmic_analysis.json::p02_orig",
+    "p0_2_builtinmic_analysis.json::p02_s1_old3",
+    "p0_2_builtinmic_analysis.json::p02_s1_orig",
+    "p0_2b_5modes_analysis.json::s1_eq3",
+    "p0_2b_5modes_analysis.json::s1_flat",
+    "p0_2b_5modes_analysis.json::s2_eq3",
+    "p0_2b_5modes_analysis.json::s2_flat",
+    "p0_2b_5modes_analysis.json::s3_eq3",
+    "p0_2b_5modes_analysis.json::s3_flat",
+    "p0_2b_5modes_analysis.json::s3_old3",
+    "p0_2b_5modes_analysis.json::s5_eq3",
+    "p0_2b_5modes_analysis.json::s5_flat",
+    "p0_2b_5modes_analysis.json::s5_old3",
+    "p0_2b_5modes_analysis.json::s7_eq3",
+    "p0_2b_5modes_analysis.json::s7_flat",
+    "p0_2b_5modes_analysis.json::s7_old3"
+  ]
+}

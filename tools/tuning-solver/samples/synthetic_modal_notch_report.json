@@ -1,0 +1,468 @@
+{
+  "schema_version": "tuning-solver.report.v1",
+  "tool": {
+    "name": "tuning-solver",
+    "version": "1.0",
+    "adapter_id": "tuning-solver/selftest",
+    "adapter_version": "1.0"
+  },
+  "run_id": "SYNTHETIC-SELFTEST",
+  "candidate": true,
+  "production_ready": false,
+  "bypass_bitwise": false,
+  "provisional_policy": "source 中 provisional=true / origin=estimated 的记录均未当实测值使用；仅 R597 内置麦直接测量 run s2_flat（origin=measured, validity=provisional）作为候选输入；输出为候选 preset，未通过生产准入 6 项门禁",
+  "gate_reasons": [
+    "车机内置麦未校准（calibration_file/sha256=null），无绝对 SPL/校准曲线",
+    "单次 trial（attempt/单次录音），无重复性与方差",
+    "内置麦只有 20-8000 Hz 可信，>8 kHz 不可信；目标 14 kHz 段未支撑被排除",
+    "物理喇叭映射/极性未闭环（physical=TBD、tones_sheet 全空、polarity 未测）",
+    "目标曲线为方案 v1.0 cabin10 provisional 草案，非实车验证",
+    "无相位/THD/响度数据；VocalRider/limiter 仅默认值"
+  ],
+  "measured_input": {
+    "source_file": "synthetic_modal_notch_input.json",
+    "source_sha256": "synthetic",
+    "run_key": "synthetic_modal_notch_input.json::flat_with_modal_and_notch",
+    "variant": "flat_with_modal_and_notch",
+    "run_id": "SYNTHETIC-SELFTEST",
+    "state": {
+      "surround": 2,
+      "eq": "flat"
+    },
+    "state_source": "fixture",
+    "state_confidence": "synthetic",
+    "origin": "measured",
+    "validity": "valid",
+    "provisional": false,
+    "reference": "synthetic_relative_db",
+    "absolute_spl_db": null,
+    "valid_band": {
+      "f_low_hz": 20.0,
+      "f_high_hz": 20000.0,
+      "reason": "synthetic 自测"
+    },
+    "note": "行为自测样例（非实测数据）",
+    "provisional_flags": {
+      "curve_provisional": false,
+      "curve_validity": "valid",
+      "curve_origin": "measured",
+      "target_provisional": false,
+      "target_origin": "estimated"
+    }
+  },
+  "target_curve": {
+    "target_id": "synthetic-cabin10",
+    "source": "selftest synthetic fixture（仅行为自测，非实车结论）",
+    "origin": "estimated",
+    "provisional": false,
+    "validity": "valid",
+    "bands": [
+      {
+        "hz": 60.0,
+        "gain_db": 1.8
+      },
+      {
+        "hz": 90.3,
+        "gain_db": 1.37
+      },
+      {
+        "hz": 118.3,
+        "gain_db": 1.07
+      },
+      {
+        "hz": 149.1,
+        "gain_db": 0.71
+      },
+      {
+        "hz": 230.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 480.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 910.0,
+        "gain_db": 0.12
+      },
+      {
+        "hz": 2000.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 3600.0,
+        "gain_db": -0.39
+      },
+      {
+        "hz": 14000.0,
+        "gain_db": 0.22
+      }
+    ]
+  },
+  "coverage": {
+    "measurement_valid_band_hz": [
+      20.0,
+      20000.0
+    ],
+    "supported_target_hz": [
+      60.0,
+      90.3,
+      118.3,
+      149.1,
+      230.0,
+      480.0,
+      910.0,
+      2000.0,
+      3600.0,
+      14000.0
+    ],
+    "unsupported_target_bands": [],
+    "notes": [
+      "60/90.3/118.3/149.1/230/480/910/2000/3600 落在内置麦可信区，但 20-100 Hz 位置敏感且内置麦本身低频滚降明显",
+      "14000 Hz 目标段超出 20-8000 Hz 可信区，无法由现有样本支撑，增益冻结为 0"
+    ]
+  },
+  "excluded_provisional_or_estimated": [
+    {
+      "file": "target_curve_cabin10_provisional.json",
+      "origin": "estimated",
+      "provisional": true,
+      "usage": "只作为目标曲线（target），不作为实测值；不是已验证目标"
+    },
+    {
+      "file": "room_modes_provisional.json",
+      "origin": "estimated",
+      "provisional": true,
+      "usage": "未用于实测拟合；守卫模态频率用 EngineSpec.MODAL_HZ 常量（90.3/118.3/149.1），模态幅度/Q 缺失"
+    },
+    {
+      "file": "avtr_speaker_layout.json",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "physical 全 TBD、polarity 未测；未写入通道延时/极性/物理映射"
+    },
+    {
+      "file": "channel_delays.csv / ch12_*",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "provisional 延时表只用于解析器校验，未作为生产调音值；输出通道 delayMs=0"
+    },
+    {
+      "file": "p0_2_eq_overlay_results.json",
+      "origin": "derived",
+      "provisional": true,
+      "usage": "12-19 手机/中心耳位历史叠加；不同批次/麦克风，未与 R597 合并、未用于求解"
+    },
+    {
+      "file": "tones_sheet.csv",
+      "origin": "measured",
+      "provisional": false,
+      "usage": "12 行听感列全空（validity=missing），未推断物理映射"
+    }
+  ],
+  "deep_valleys": [
+    {
+      "freq_hz": 910.0,
+      "target_db": 0.12,
+      "measured_db": -7.88,
+      "deficit_db": 8.0,
+      "action": "hint_only_no_boost",
+      "note": "深谷 >6 dB（多为相位抵消/未校准麦滚降）；只提示、不自动补偿"
+    }
+  ],
+  "solver": {
+    "method": "active_set_regularized_least_squares_with_curve_domain_shrink",
+    "lambda": 0.3,
+    "bounds": {
+      "maxBoostDb": 3.0,
+      "maxCutDb": -6.0,
+      "ratio": "2:1（削峰 -6 / 抬谷 +3）",
+      "deepValleyThresholdDb": 6.0,
+      "deepValleyAction": "hint_only_no_boost"
+    },
+    "strategy": "exact",
+    "amount": 1.0,
+    "active_set_iterations": 2,
+    "active_set": [
+      {
+        "band_index": 6,
+        "hz": 910.0,
+        "value": 0.0,
+        "reason": "deep_valley_hint_only_no_boost"
+      },
+      {
+        "band_index": 0,
+        "hz": 60.0,
+        "value": 3.0,
+        "unconstrained_value_db": 3.2251,
+        "reason": "bound_high"
+      },
+      {
+        "band_index": 1,
+        "hz": 90.3,
+        "value": 3.0,
+        "unconstrained_value_db": 3.1232,
+        "reason": "bound_high"
+      },
+      {
+        "band_index": 4,
+        "hz": 230.0,
+        "value": 3.0,
+        "unconstrained_value_db": 3.1153,
+        "reason": "bound_high"
+      },
+      {
+        "band_index": 7,
+        "hz": 2000.0,
+        "value": -6.0,
+        "unconstrained_value_db": -10.6682,
+        "reason": "bound_low"
+      }
+    ],
+    "unconstrained_solution_db": {
+      "60.0": 3.0,
+      "90.3": 3.0,
+      "118.3": 1.9644,
+      "149.1": 2.1492,
+      "230.0": 3.0,
+      "480.0": 0.8845,
+      "910.0": 0.0,
+      "2000.0": -6.0,
+      "3600.0": -0.3391,
+      "14000.0": 0.0353
+    },
+    "rounded_base_gains_db": {
+      "60.0": 3.0,
+      "90.3": 3.0,
+      "118.3": 1.96,
+      "149.1": 2.15,
+      "230.0": 3.0,
+      "480.0": 0.88,
+      "910.0": 0.0,
+      "2000.0": -6.0,
+      "3600.0": -0.34,
+      "14000.0": 0.04
+    },
+    "stored_autoEq_gains_db": {
+      "60.0": 1.2457,
+      "90.3": 1.2457,
+      "118.3": 0.8138,
+      "149.1": 0.8927,
+      "230.0": 1.2457,
+      "480.0": 0.3654,
+      "910.0": 0.0,
+      "2000.0": -2.4913,
+      "3600.0": -0.1412,
+      "14000.0": 0.0166
+    },
+    "preamp_rule": "preampDb = -max(0, max effective band gain); amount=0 时为 0.0",
+    "preamp_db": -1.25,
+    "limiter_threshold_dbfs": -1.0,
+    "vocal_rider": "disabled/default（无标定样本，未编造数值）",
+    "linearization_note": "主动集使用 A[i][j]=单段 +1 dB 的响应作为线性基；最终曲线/守卫/评分用精确 RBJ biquad 重算"
+  },
+  "scoring": {
+    "definition": "err = target - measured (dB); post_err = target - (measured + static_eq_response)",
+    "compensation_or_vocal_rider_included": false,
+    "score_frequency_count": 10,
+    "score_hz": [
+      60.0,
+      90.3,
+      118.3,
+      149.1,
+      230.0,
+      480.0,
+      910.0,
+      2000.0,
+      3600.0,
+      14000.0
+    ],
+    "pre": {
+      "rmse_db": 6.737433,
+      "mae_db": 5.17,
+      "max_abs_db": 15.0
+    },
+    "post": {
+      "rmse_db": 5.385699,
+      "mae_db": 4.009093,
+      "max_abs_db": 12.500334
+    },
+    "improvement_rmse_db": 1.351734,
+    "improvement_mae_db": 1.160907,
+    "bands": [
+      {
+        "freq_hz": 60.0,
+        "target_db": 1.8,
+        "measured_db": -3.7,
+        "pre_err_db": 5.5,
+        "eq_response_db": 1.434476,
+        "post_err_db": 4.0655
+      },
+      {
+        "freq_hz": 90.3,
+        "target_db": 1.37,
+        "measured_db": -4.53,
+        "pre_err_db": 5.9,
+        "eq_response_db": 2.364424,
+        "post_err_db": 3.5356
+      },
+      {
+        "freq_hz": 118.3,
+        "target_db": 1.07,
+        "measured_db": -4.83,
+        "pre_err_db": 5.9,
+        "eq_response_db": 2.544976,
+        "post_err_db": 3.355
+      },
+      {
+        "freq_hz": 149.1,
+        "target_db": 0.71,
+        "measured_db": -5.19,
+        "pre_err_db": 5.9,
+        "eq_response_db": 2.375106,
+        "post_err_db": 3.5249
+      },
+      {
+        "freq_hz": 230.0,
+        "target_db": 0.0,
+        "measured_db": -5.5,
+        "pre_err_db": 5.5,
+        "eq_response_db": 1.918394,
+        "post_err_db": 3.5816
+      },
+      {
+        "freq_hz": 480.0,
+        "target_db": 0.0,
+        "measured_db": 0.0,
+        "pre_err_db": 0.0,
+        "eq_response_db": 0.588574,
+        "post_err_db": -0.5886
+      },
+      {
+        "freq_hz": 910.0,
+        "target_db": 0.12,
+        "measured_db": -7.88,
+        "pre_err_db": 8.0,
+        "eq_response_db": -0.209273,
+        "post_err_db": 8.2093
+      },
+      {
+        "freq_hz": 2000.0,
+        "target_db": 0.0,
+        "measured_db": 15.0,
+        "pre_err_db": -15.0,
+        "eq_response_db": -2.499666,
+        "post_err_db": -12.5003
+      },
+      {
+        "freq_hz": 3600.0,
+        "target_db": -0.39,
+        "measured_db": -0.39,
+        "pre_err_db": 0.0,
+        "eq_response_db": -0.72306,
+        "post_err_db": 0.7231
+      },
+      {
+        "freq_hz": 14000.0,
+        "target_db": 0.22,
+        "measured_db": 0.22,
+        "pre_err_db": 0.0,
+        "eq_response_db": -0.007063,
+        "post_err_db": 0.0071
+      }
+    ]
+  },
+  "guards": {
+    "order": [
+      "cap_curve 8.0",
+      "cap_side 2.5 (soft 1.2)",
+      "cap_modal 80-170Hz 7.0 rel (ceiling=max(7.0, basePeak+0.5))"
+    ],
+    "definitions": {
+      "cap_curve": "合成曲线峰 <= 8.0 dB（只收正；preamp 不计入）",
+      "cap_side": "230/480/910/2000/3600/14000 Hz 负偏差不低于 -2.5 dB；<-1.2 dB 软告警",
+      "cap_modal_rel": "80-170 Hz 合成峰 <= max(7.0, 基准峰+0.5)；只收保护点 ±0.35 oct 内正增益",
+      "shrink": "曲线域：对 AutoEQ 有效增益整体等比二分回缩，不逐段裁剪；主 PEQ 超限才按 PresetGuard 减半"
+    },
+    "before": {
+      "ok": false,
+      "maxPeakDb": 6.131437362473421,
+      "modalMaxDb": 6.131437362473421,
+      "modalBasePeakDb": 0.0,
+      "modalRelCeilingDb": 7.0,
+      "sideWorstDb": -6.019658020783712,
+      "hits": [
+        "side_neg@2000Hz=-6.0"
+      ],
+      "softHits": [
+        "side_soft@3600Hz=-1.8"
+      ],
+      "checks": {
+        "cap_curve": {
+          "pass": true,
+          "limit": 8.0,
+          "actual": 6.1314
+        },
+        "cap_side": {
+          "pass": false,
+          "limit": -2.5,
+          "soft": -1.2,
+          "actual": -6.0197
+        },
+        "cap_modal_rel": {
+          "pass": true,
+          "limit": 7.0,
+          "basePeak": 0.0,
+          "actual": 6.1314
+        }
+      }
+    },
+    "after": {
+      "ok": true,
+      "maxPeakDb": 2.544976091727042,
+      "modalMaxDb": 2.544976091727042,
+      "modalBasePeakDb": 0.0,
+      "modalRelCeilingDb": 7.0,
+      "sideWorstDb": -2.499666029612322,
+      "hits": [],
+      "softHits": [
+        "side_soft@2000Hz=-2.5"
+      ],
+      "checks": {
+        "cap_curve": {
+          "pass": true,
+          "limit": 8.0,
+          "actual": 2.545
+        },
+        "cap_side": {
+          "pass": true,
+          "limit": -2.5,
+          "soft": -1.2,
+          "actual": -2.4997
+        },
+        "cap_modal_rel": {
+          "pass": true,
+          "limit": 7.0,
+          "basePeak": 0.0,
+          "actual": 2.545
+        }
+      }
+    },
+    "shrinkFactor": 0.415222,
+    "shrinkIterations": 14,
+    "mainShrinkRounds": 0,
+    "ok": true
+  },
+  "parse_validation": {
+    "sample_file_count": 1,
+    "manifest_verified_files": 0,
+    "issue_summary": {
+      "total": 0,
+      "errors": 0,
+      "warnings": 0
+    },
+    "issues_by_rule": {},
+    "issues": [],
+    "missing_samples": []
+  }
+}

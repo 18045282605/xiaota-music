@@ -1,0 +1,244 @@
+{
+  "schema": "tuning-solver.input.v1",
+  "run_id": "20261220-R597",
+  "note": "由 evidence/20261220-R597/measurement 解析得到的候选输入；R597 内置麦未校准/单次，仅 20-8000 Hz 可信",
+  "measured_curve": {
+    "source_file": "p0_2b_5modes_analysis.json",
+    "source_sha256": "2a363eb8af648f25532c78efb922cdfd159efb003674aa44b7dfdd73be17108a",
+    "run_key": "p0_2b_5modes_analysis.json::s2_flat",
+    "state": {
+      "surround": 2,
+      "eq": "flat"
+    },
+    "state_source": "run_key_convention",
+    "origin": "measured",
+    "validity": "provisional",
+    "provisional": true,
+    "reference": "band_avg_700_1400hz",
+    "absolute_spl_db": null,
+    "valid_band": {
+      "f_low_hz": 20.0,
+      "f_high_hz": 8000.0,
+      "reason": "车机内置麦未校准、单次；20-8000 Hz 可信，>8 kHz 不可信"
+    },
+    "freq_hz": [
+      20.0,
+      25.0,
+      31.5,
+      40.0,
+      50.0,
+      63.0,
+      80.0,
+      100.0,
+      125.0,
+      160.0,
+      200.0,
+      250.0,
+      315.0,
+      400.0,
+      500.0,
+      630.0,
+      800.0,
+      1000.0,
+      1250.0,
+      1600.0,
+      2000.0,
+      2500.0,
+      3150.0,
+      4000.0,
+      5000.0,
+      6300.0,
+      8000.0,
+      10000.0,
+      12500.0,
+      16000.0,
+      20000.0
+    ],
+    "magnitude_db": [
+      -42.18,
+      -33.78,
+      -30.15,
+      -24.87,
+      -27.06,
+      -22.92,
+      -17.19,
+      -10.63,
+      -11.5,
+      -7.72,
+      -8.99,
+      -2.96,
+      -0.91,
+      0.04,
+      0.92,
+      -2.0,
+      1.18,
+      -1.81,
+      0.17,
+      0.1,
+      -3.11,
+      -4.0,
+      -1.98,
+      -3.32,
+      -1.75,
+      -5.89,
+      -14.81,
+      -93.56,
+      -94.53,
+      -96.26,
+      -100.26
+    ],
+    "note": "2026-12-20 P0#2b built-in car mic, ESS sweep ch0, flat EQ vs bass0=3 via AudioControlManagerBasic, surround=1/2/3/5/7; 20-8k reliable; >8k unreliable"
+  },
+  "target_curve": {
+    "target_id": "cabin10-provisional-v1",
+    "schema_version": 1,
+    "provisional": true,
+    "validity": "provisional",
+    "origin": "estimated",
+    "source": "方案 v1.0 cabin10（未实车验证）",
+    "source_file": "target_curve_cabin10_provisional.json",
+    "source_sha256": "48f6fa8c0ca8bc40debd807916f863721c741559ec6d87c2aac73a15875f283b",
+    "bands": [
+      {
+        "hz": 60.0,
+        "gain_db": 1.8
+      },
+      {
+        "hz": 90.3,
+        "gain_db": 1.37
+      },
+      {
+        "hz": 118.3,
+        "gain_db": 1.07
+      },
+      {
+        "hz": 149.1,
+        "gain_db": 0.71
+      },
+      {
+        "hz": 230.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 480.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 910.0,
+        "gain_db": 0.12
+      },
+      {
+        "hz": 2000.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 3600.0,
+        "gain_db": -0.39
+      },
+      {
+        "hz": 14000.0,
+        "gain_db": 0.22
+      }
+    ]
+  },
+  "target_vs_measured": {
+    "supported": [
+      {
+        "freq_hz": 60.0,
+        "target_db": 1.8,
+        "measured_db": -23.793998423011395,
+        "err_db": 25.593998423011396,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 90.3,
+        "target_db": 1.37,
+        "measured_db": -13.629569899131447,
+        "err_db": 14.999569899131448,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 118.3,
+        "target_db": 1.07,
+        "measured_db": -11.285213283492395,
+        "err_db": 12.355213283492395,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 149.1,
+        "target_db": 0.71,
+        "measured_db": -8.800384991876346,
+        "err_db": 9.510384991876347,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 230.0,
+        "target_db": 0.0,
+        "measured_db": -5.213218159078643,
+        "err_db": 5.213218159078643,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 480.0,
+        "target_db": 0.0,
+        "measured_db": 0.7590123534099341,
+        "err_db": -0.7590123534099341,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 910.0,
+        "target_db": 0.12,
+        "measured_db": -0.5462891288669114,
+        "err_db": 0.6662891288669114,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 2000.0,
+        "target_db": 0.0,
+        "measured_db": -3.11,
+        "err_db": 3.11,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 3600.0,
+        "target_db": -0.39,
+        "measured_db": -2.729008484227847,
+        "err_db": 2.339008484227847,
+        "measurement_interpolated": true
+      }
+    ],
+    "unsupported": [
+      {
+        "freq_hz": 14000.0,
+        "target_db": 0.22,
+        "reason": "测量可信区 20-8000 Hz 之外，未支撑；该段增益冻结为 0，不补数"
+      }
+    ]
+  },
+  "solver_config": {
+    "amount": 1.0,
+    "lambda": 0.3,
+    "strategy": "exact",
+    "bounds": {
+      "maxBoostDb": 3.0,
+      "maxCutDb": -6.0,
+      "ratio": "2:1"
+    },
+    "deepValleyThresholdDb": 6.0,
+    "deepValleyAction": "hint_only_no_boost",
+    "guards": {
+      "capCurveDb": 8.0,
+      "capSideHardDb": 2.5,
+      "capSideSoftDb": 1.2,
+      "capModalDb": 7.0,
+      "capModalSemantics": "rel: ceiling=max(capModalDb, basePeak+0.5), protection points 90.3/118.3/149.1 ±0.35 oct"
+    }
+  },
+  "excluded_provisional_or_estimated": [
+    "target_curve_cabin10_provisional.json（provisional=true，仅作 target，不作 measured）",
+    "room_modes_provisional.json（estimated，仅 hz，无幅度/Q）",
+    "avtr_speaker_layout.json / channel_delays.csv / ch12_*（provisional/derived，未写入预设延时/极性/物理映射）",
+    "p0_2_eq_overlay_results.json（12-19 手机旧批次，未合并）",
+    "tones_sheet.csv（听感列全空，validity=missing）"
+  ]
+}

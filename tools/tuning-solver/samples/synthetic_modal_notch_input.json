@@ -1,0 +1,203 @@
+{
+  "schema": "tuning-solver.input.v1",
+  "run_id": "SYNTHETIC-SELFTEST",
+  "note": "合成行为自测输入（非实测数据）：三模态 + 910Hz 8dB 深谷 + 2000Hz 峰",
+  "measured_curve": {
+    "source_file": "synthetic_modal_notch_input.json",
+    "source_sha256": "synthetic",
+    "run_key": "synthetic_modal_notch_input.json::flat_with_modal_and_notch",
+    "state": {
+      "surround": 2,
+      "eq": "flat"
+    },
+    "state_source": "fixture",
+    "origin": "measured",
+    "validity": "valid",
+    "provisional": false,
+    "reference": "synthetic_relative_db",
+    "absolute_spl_db": null,
+    "valid_band": {
+      "f_low_hz": 20.0,
+      "f_high_hz": 20000.0,
+      "reason": "synthetic 自测"
+    },
+    "freq_hz": [
+      60.0,
+      90.3,
+      118.3,
+      149.1,
+      230.0,
+      480.0,
+      910.0,
+      2000.0,
+      3600.0,
+      14000.0
+    ],
+    "magnitude_db": [
+      -3.7,
+      -4.53,
+      -4.83,
+      -5.19,
+      -5.5,
+      0.0,
+      -7.88,
+      15.0,
+      -0.39,
+      0.22
+    ],
+    "note": "行为自测样例（非实测数据）"
+  },
+  "target_curve": {
+    "target_id": "synthetic-cabin10",
+    "schema_version": 1,
+    "provisional": false,
+    "validity": "valid",
+    "origin": "estimated",
+    "source": "selftest synthetic fixture（仅行为自测，非实车结论）",
+    "source_file": "synthetic_modal_notch_input.json",
+    "source_sha256": "synthetic",
+    "bands": [
+      {
+        "hz": 60.0,
+        "gain_db": 1.8
+      },
+      {
+        "hz": 90.3,
+        "gain_db": 1.37
+      },
+      {
+        "hz": 118.3,
+        "gain_db": 1.07
+      },
+      {
+        "hz": 149.1,
+        "gain_db": 0.71
+      },
+      {
+        "hz": 230.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 480.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 910.0,
+        "gain_db": 0.12
+      },
+      {
+        "hz": 2000.0,
+        "gain_db": 0.0
+      },
+      {
+        "hz": 3600.0,
+        "gain_db": -0.39
+      },
+      {
+        "hz": 14000.0,
+        "gain_db": 0.22
+      }
+    ]
+  },
+  "target_vs_measured": {
+    "supported": [
+      {
+        "freq_hz": 60.0,
+        "target_db": 1.8,
+        "measured_db": -3.7,
+        "err_db": 5.5,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 90.3,
+        "target_db": 1.37,
+        "measured_db": -4.53,
+        "err_db": 5.9,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 118.3,
+        "target_db": 1.07,
+        "measured_db": -4.83,
+        "err_db": 5.9,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 149.1,
+        "target_db": 0.71,
+        "measured_db": -5.19,
+        "err_db": 5.9,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 230.0,
+        "target_db": 0.0,
+        "measured_db": -5.5,
+        "err_db": 5.5,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 480.0,
+        "target_db": 0.0,
+        "measured_db": 0.0,
+        "err_db": 0.0,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 910.0,
+        "target_db": 0.12,
+        "measured_db": -7.88,
+        "err_db": 8.0,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 2000.0,
+        "target_db": 0.0,
+        "measured_db": 15.0,
+        "err_db": -15.0,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 3600.0,
+        "target_db": -0.39,
+        "measured_db": -0.39000000000000057,
+        "err_db": 5.551115123125783e-16,
+        "measurement_interpolated": true
+      },
+      {
+        "freq_hz": 14000.0,
+        "target_db": 0.22,
+        "measured_db": 0.21999999999999997,
+        "err_db": 2.7755575615628914e-17,
+        "measurement_interpolated": true
+      }
+    ],
+    "unsupported": []
+  },
+  "solver_config": {
+    "amount": 1.0,
+    "lambda": 0.3,
+    "strategy": "exact",
+    "bounds": {
+      "maxBoostDb": 3.0,
+      "maxCutDb": -6.0,
+      "ratio": "2:1"
+    },
+    "deepValleyThresholdDb": 6.0,
+    "deepValleyAction": "hint_only_no_boost",
+    "guards": {
+      "capCurveDb": 8.0,
+      "capSideHardDb": 2.5,
+      "capSideSoftDb": 1.2,
+      "capModalDb": 7.0,
+      "capModalSemantics": "rel: ceiling=max(capModalDb, basePeak+0.5), protection points 90.3/118.3/149.1 ±0.35 oct"
+    }
+  },
+  "excluded_provisional_or_estimated": [
+    "target_curve_cabin10_provisional.json（provisional=true，仅作 target，不作 measured）",
+    "room_modes_provisional.json（estimated，仅 hz，无幅度/Q）",
+    "avtr_speaker_layout.json / channel_delays.csv / ch12_*（provisional/derived，未写入预设延时/极性/物理映射）",
+    "p0_2_eq_overlay_results.json（12-19 手机旧批次，未合并）",
+    "tones_sheet.csv（听感列全空，validity=missing）"
+  ]
+}
