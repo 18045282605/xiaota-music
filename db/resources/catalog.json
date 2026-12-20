@@ -1,0 +1,213 @@
+{
+  "schema_version": "1.0",
+  "updated": "2026-12-20",
+  "owner": "引擎线",
+  "repo": "https://github.com/18045282605/xiaota-music",
+  "purpose": "AI 调取用外部开源资源目录：链接、许可、可复用级别、用途。复制前以仓库当前 LICENSE/README 为准。",
+  "license_policy": {
+    "direct_reuse_with_notice": [
+      "MIT",
+      "Apache-2.0"
+    ],
+    "study_only": [
+      "GPL-3.0",
+      "AGPL-3.0"
+    ],
+    "rules": [
+      "直接复用代码必须保留原作者版权声明与许可全文，并在 THIRD_PARTY_NOTICES.md 登记。",
+      "GPL/AGPL 项目只允许阅读后自行重写，不复制代码、不链接进闭源模块。",
+      "不把账号 Cookie/token/Client ID/Client Secret 写入文档或日志。",
+      "不修改云屿音乐旧工程；新代码落 AURORA-06 / xiaota-music。"
+    ]
+  },
+  "resources": [
+    {
+      "id": "RES-001",
+      "name": "Salamander Music（蝾螈播放器）",
+      "url": "https://github.com/HuberHaYu/Salamander-Music-",
+      "category": "android-music-player",
+      "license": "GPL-3.0",
+      "copy_policy": "study_only",
+      "provided_by": "user",
+      "priority": "P2",
+      "use_for": [
+        "SuperDeep 沉浸歌词",
+        "3D 歌词渲染",
+        "Kotlin/C++/Rust 渲染分层"
+      ],
+      "notes": "本地+远程音乐库 Android 播放器；仓库仅放 SuperDeep 摘录源码，视频里的 Plus 版为付费版；只学设计不拷代码，DSD/DoP 不跟进。"
+    },
+    {
+      "id": "RES-002",
+      "name": "SuperDeep 底层渲染流程（PIPELINE.md）",
+      "url": "https://github.com/HuberHaYu/Salamander-Music-/blob/main/SuperDeep/PIPELINE.md",
+      "category": "design-doc",
+      "license": "GPL-3.0",
+      "copy_policy": "study_only",
+      "provided_by": "user",
+      "priority": "P2",
+      "use_for": [
+        "TextureView + EGL 渲染线程",
+        "SDF 字形图集",
+        "帧率门控",
+        "播放时钟同步"
+      ],
+      "notes": "15 节完整管线：JNI 扁平数组、R8 2048x4096 图集（104x104 格、741 格）、60fps 上限/静止降 30fps、误差 18% 修正单次 ±12ms、450ms 淡入、纹理合成。"
+    },
+    {
+      "id": "RES-003",
+      "name": "QsMusic",
+      "url": "https://github.com/Qiersee/QsMusic",
+      "homepage": "https://qsmusic.qiersee.com",
+      "category": "android-music-player",
+      "license": "MIT",
+      "copy_policy": "direct_reuse_with_notice",
+      "provided_by": "user",
+      "priority": "P0",
+      "use_for": [
+        "多平台音源协议",
+        "跨平台播放队列",
+        "网易云/QQ/酷狗取流",
+        "液态玻璃 UI",
+        "均衡器/响度均衡",
+        "逐字歌词"
+      ],
+      "notes": "自有代码 MIT；支持网易云、QQ、酷狗、B站、汽水、Apple Music、YouTube Music、Spotify(默认关闭)。截图/封面/歌词/平台标识不在 MIT 内。"
+    },
+    {
+      "id": "RES-004",
+      "name": "QsMusic 官网",
+      "url": "https://qsmusic.qiersee.com",
+      "category": "website",
+      "license": "代码 MIT；APK/截图/第三方内容归各自权利人",
+      "copy_policy": "reference_only",
+      "provided_by": "user",
+      "priority": "P1",
+      "use_for": [
+        "核对最新版本与更新日志",
+        "下载 APK 体验"
+      ],
+      "notes": "2026-12-20 抓取显示最新 0.1.4.b14（2026-12-19，10.76 MB）；更新日志含音质切换修复、酷狗概念版 VIP 领取、歌词倾斜/曲率/背景律动设置。"
+    },
+    {
+      "id": "RES-005",
+      "name": "Olbyine 1.5.0",
+      "url": "https://github.com/Huliang2597/olbyine-music/releases/tag/v1.5.0",
+      "repo": "https://github.com/Huliang2597/olbyine-music",
+      "category": "android-music-player",
+      "license": "AGPL-3.0",
+      "copy_policy": "study_only",
+      "provided_by": "user",
+      "priority": "P1",
+      "use_for": [
+        "全屏封面播放页转场",
+        "LyricKt 歌词引擎",
+        "MV 歌词动画",
+        "锁屏/小组件",
+        "设置信息架构"
+      ],
+      "notes": "1.5.0：全屏封面无缝展开、逐字扫光/弹簧滚动/对唱、MV 歌词 18 种动画+Vulkan 超分、16 种锁屏、USB 独占、电视版。USB 独占/DSD 不做，仅学交互与动效。"
+    },
+    {
+      "id": "RES-006",
+      "name": "AM++",
+      "url": "https://github.com/Zennmn/AM-plus-plus",
+      "category": "xposed-module",
+      "license": "AGPL-3.0",
+      "copy_policy": "study_only",
+      "provided_by": "user",
+      "priority": "P1",
+      "use_for": [
+        "液态玻璃底栏",
+        "双向模糊歌词",
+        "Ruby 注音/LLM 翻译",
+        "AutoMix",
+        "平板双栏",
+        "插件系统架构"
+      ],
+      "notes": "Apple Music 的增强模块（LSPosed / libxposed API 102），不是独立播放器；只能学 UI/歌词/插件设计，不能直接装到车机。"
+    },
+    {
+      "id": "RES-007",
+      "name": "AM++ 免 Root 嵌入版",
+      "url": "https://github.com/Zennmn/AM-plus-plus/releases/tag/embedded",
+      "category": "xposed-module-release",
+      "license": "AGPL-3.0",
+      "copy_policy": "study_only",
+      "provided_by": "user",
+      "priority": "P3",
+      "use_for": [
+        "npatch 嵌入形态参考"
+      ],
+      "notes": "无 Root / 无 LSPosed 的 npatch 嵌入版；只记录安装形态，不用于我们的车机。"
+    },
+    {
+      "id": "RES-008",
+      "name": "QsmCore",
+      "url": "https://github.com/Qiersee/QsmCore",
+      "git_clone": "https://github.com/Qiersee/QsmCore.git",
+      "category": "kotlin-sdk",
+      "license": "Apache-2.0（沿用 QsMusic 部分保留 MIT NOTICE）",
+      "copy_policy": "direct_reuse_with_notice",
+      "provided_by": "research",
+      "source": "QsMusic README / 官网延伸",
+      "priority": "P0",
+      "use_for": [
+        "多源 MusicProvider 抽象",
+        "能力声明",
+        "MediaId/IPC 约定",
+        "错误分类",
+        "取消与账号生命周期"
+      ],
+      "notes": "Kotlin/JVM + Android 库；核心接口 MusicProvider，推荐 DescribedMusicProvider；不含商业平台实现与登录。文档：README_CN.md、docs/provider_CN.md、docs/api.md、docs/android.md。"
+    }
+  ],
+  "extended_resources": [
+    {
+      "name": "myMusic",
+      "url": "https://github.com/mytv-android/myMusic",
+      "why": "QsMusic 官网鸣谢：酷狗概念版 VIP 播放授权与每日领取参考",
+      "source": "qsmusic.qiersee.com 0.1.4.b14 更新日志",
+      "license_checked": false
+    },
+    {
+      "name": "Glasmio",
+      "url": "https://github.com/NEORUAA/Glasmio",
+      "why": "液态玻璃菜单/底栏导航来源",
+      "source": "QsMusic / AM++ README",
+      "license_checked": false
+    },
+    {
+      "name": "AndroidLiquidGlass",
+      "url": "https://github.com/Kyant0/AndroidLiquidGlass",
+      "why": "AM++ Backdrop 液态玻璃上游",
+      "source": "AM++ README",
+      "license_checked": false
+    },
+    {
+      "name": "AMLL (Apple Music-like Lyrics)",
+      "url": "https://github.com/amll-dev/applemusic-like-lyrics",
+      "why": "歌词核心；Olbyine 内置修改版 AMLL（AGPL-3.0）",
+      "source": "AM++ / Olbyine README",
+      "license_checked": false
+    },
+    {
+      "name": "Miuix",
+      "url": "https://github.com/compose-miuix-ui/miuix",
+      "why": "Miuix 风格设置页参考",
+      "source": "AM++ README",
+      "license_checked": false
+    }
+  ],
+  "ignored_links": [
+    {
+      "pattern": "https://search.bilibili.com/all?*",
+      "reason": "复制 B 站评论文本时自动裹上的搜索超链接，不是用户指定的项目或网站"
+    }
+  ],
+  "related_entries": [
+    "CON-AUDIO-008",
+    "CON-AUDIO-009",
+    "CON-AUDIO-012"
+  ]
+}

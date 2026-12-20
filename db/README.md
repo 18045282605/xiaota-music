@@ -29,7 +29,7 @@
 db/
 ├── README.md       ← 本文件（入口）
 ├── schema.md       ← 字段规范、ID 规则、索引格式
-├── index.json      ← 机器可读总索引（唯一目录）
+├── index.json      ← 机器可读总索引（声学/工程条目；外部资源另有 resources/catalog.json）
 ├── glossary.md     ← 术语 / 缩写
 ├── templates/      ← 条目模板（interface / measurement / conclusion / pending）
 ├── vehicle/        ← 原车接口与调查（VEH-<域>-NNN）
@@ -37,7 +37,8 @@ db/
 ├── verified/       ← 已验证结论（CON-<域>-NNN）
 ├── unverified/     ← 未验证结论（CON-<域>-NNN）
 ├── not-tested/     ← 未实测项（PND-<域>-NNN）
-└── todo/           ← 未进行 / 待办项（PND-<域>-NNN）
+├── todo/           ← 未进行 / 待办项（PND-<域>-NNN）
+└── resources/      ← 外部开源资源库（链接 / 许可 / 可抄清单；`catalog.json` 为 AI 机器目录）
 ```
 
 ## 维护规则
@@ -59,3 +60,4 @@ db/
 | 12-20 实车大测试测了什么、证据在哪 | `db/measured/MEA-20261220-*` |
 | 还有哪些没测 / 没做 | `db/not-tested/`、`db/todo/` |
 | 原厂 SDK 反射能不能用 | `db/unverified/CON-AUDIO-003-*` |
+| 外部开源播放器/音源哪些能抄、什么许可 | `db/resources/README.md`、`db/resources/catalog.json` |

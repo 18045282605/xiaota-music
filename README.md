@@ -9,7 +9,7 @@
 | 路径 | 用途 |
 |---|---|
 | `docs/` | 方案、调研、接口契约、验收记录；阶段清单见 `docs/roadmap.md` |
-| `db/` | AI 可读知识数据库：原车接口调查、实车实测数据、已验证 / 未验证结论、未实测 / 待办；入口 `db/README.md`，机器索引 `db/index.json` |
+| `db/` | AI 可读知识数据库：原车接口调查、实车实测数据、已验证 / 未验证结论、未实测 / 待办；入口 `db/README.md`，机器索引 `db/index.json`；外部开源资源在 `db/resources/`（`catalog.json`） |
 | `src/` | Gradle 工程根（Kotlin 2.0.21 / AGP 8.7.3 / JDK 17）；`:engine` 已建，`:app/:core/:ui/:feature` 待 UI 线加 |
 | `assets/` | 设计素材、图标、字体、示意图（大文件不入库，放链接） |
 | `tools/` | 构建、打包、截帧、测量类脚本（`tools/tuning-solver/` 为离线调音求解器） |
@@ -24,6 +24,7 @@
 - 引擎真车验收清单：`docs/引擎_真车验收清单_v1.md`
 - 路线图：`docs/roadmap.md`
 - 知识数据库（原车接口 / 实测 / 结论）：`db/README.md`（索引 `db/index.json`）
+- 外部开源播放器/音源资源库（链接 / 许可 / 可抄清单）：`db/resources/README.md`（机器目录 `db/resources/catalog.json`）
 
 ## 协作约定
 
@@ -41,6 +42,7 @@
 - [x] 技术栈与目录划分（`docs/roadmap.md`、`docs/引擎契约_v1.md`）
 - [x] 引擎 M1a：`src/engine` 核心第一批（31 单测全过）
 - [x] 知识数据库骨架 + 首批种子条目（`db/`，2026-12-20）
+- [x] 外部开源资源入库：8 项（`db/resources/`，`catalog.json`，2026-12-20）
 - [ ] 引擎 M1b：Android 桥接（AudioTrack / Media3 sink / 路由回退 / 原厂反射）
 - [ ] UI 壳与播放核心（`src/app`、`src/core`、`src/ui`、`src/feature`）
 - [ ] 真车验收（`docs/引擎_真车验收清单_v1.md`）
