@@ -1,6 +1,7 @@
 package com.xiaota.core.engine
 
 import com.xiaota.engine.api.AudioEngine
+import com.xiaota.engine.api.EngineCallbacks
 import com.xiaota.engine.api.EngineStatus
 import com.xiaota.engine.api.GuardReport
 import com.xiaota.engine.api.OutputRoute
@@ -50,6 +51,19 @@ class EngineGateway(private val engine: AudioEngine) {
 
     private val _selfTest = MutableStateFlow<SelfTestReport?>(null)
     val selfTest: StateFlow<SelfTestReport?> = _selfTest.asStateFlow()
+
+    init {
+        // 启动回退 / 运行期 3DA→2ch 回退由引擎回调推送最新快照，UI 的 routeLabel 随之刷新。
+        engine.setCallbacks(object : EngineCallbacks {
+            override fun onRouteChanged(status: EngineStatus) {
+                _status.value = status
+            }
+
+            override fun onFallbackResync(positionUs: Long) {
+                _status.value = engine.status()
+            }
+        })
+    }
 
     /** AUTO：先试 3DA，失败回退 2ch（假引擎恒回退，用来验证兜底路径）。 */
     fun start(): Boolean {

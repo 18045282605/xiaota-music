@@ -48,14 +48,19 @@ data class PlaybackState(
  * 最小播放链路：搜索结果 → 选歌 → 解析直链（主源失败/试听时跨源兜底）→ ExoPlayer 播放。
  * 直链只在起播时解析，不缓存（QQ/网易云直链有有效期）。
  *
- * 音频出口走 [EngineRenderersFactory]：ExoPlayer 解码出的 PCM 交给引擎的 EngineAudioSink
- * （2ch 48 kHz + 自研 DSP 末级），不再用系统默认 AudioSink。
+ * 音频出口走 [EngineRenderersFactory]（默认 `RoutingMode.AUTO`）：解码出的 PCM 交给
+ * RoutingAudioSink —— 有 `bus10_3da_out` 设备时走 Avtr3daAudioSink（12ch 3DA16），
+ * 设备缺失/建轨失败或运行期写失败自动回退 EngineAudioSink（2ch 48 kHz），不再用系统默认 AudioSink。
+ * 运行期回退时通过 `fallbackResync` 回调把 ExoPlayer 定位回失败位置，避免跳播。
  */
 class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val appContext = context.applicationContext
-    private val exo: ExoPlayer = ExoPlayer.Builder(appContext, EngineRenderersFactory(appContext)).build()
+    private val exo: ExoPlayer = ExoPlayer.Builder(
+        appContext,
+        EngineRenderersFactory(appContext, fallbackResync = ::onFallbackResync),
+    ).build()
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -171,6 +176,20 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             }.onFailure { t ->
                 if (t is CancellationException) return@onFailure
                 _state.update { it.copy(resolving = false, error = repository.hint(t)) }
+            }
+        }
+    }
+
+    /** 运行期 3DA 写失败/看门狗回退 2ch 后由引擎播放线程回调：切回主线程按失败位置续播。 */
+    private fun onFallbackResync(positionUs: Long) {
+        scope.launch {
+            val targetMs = (positionUs / 1000L).coerceAtLeast(0L)
+            exo.seekTo(targetMs)
+            _state.update {
+                it.copy(
+                    positionMs = targetMs,
+                    note = "3DA 12ch 输出异常，已自动回退 2ch",
+                )
             }
         }
     }
