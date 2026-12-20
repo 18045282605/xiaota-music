@@ -1,25 +1,24 @@
 ---
 id: MEA-20261220-02
-title: 实车 P0 full2 原厂 DSP 叠加对照（G0–G3，p22 12ch 粉噪）
+title: AURORA-06 线 full2 原厂 DSP 叠加实测（G0–G3）
 type: measurement
 status: verified
 confidence: high
 date: 2026-12-20
 updated: 2026-12-20
 vehicle: R3258H241597
-tags: [audio, dsp, oem-sdk, measurement]
-source: aurora06/docs/factory_dsp_overlay.md
-evidence: ["外部: /home/user/Doubao/chats/38461143341889794/aurora06/docs/factory_dsp_overlay.md", "外部: C:/Users/Administrator/AppData/Local/Temp/p22_full2.log", "外部: C:/Users/Administrator/AppData/Local/Temp/p22/analyze22.py"]
-related: [CON-AUDIO-004, CON-AUDIO-005, CON-AUDIO-014, CON-AUDIO-015, MEA-20261219-01, PND-AUDIO-005, PND-AUDIO-023, PND-AUDIO-024]
-owner: AURORA-06 引擎线（实测）/ 云屿调音线（整理）
+tags: [audio, oem-dsp, eq, surround, measurement]
+source: aurora06/docs/factory_dsp_overlay.md（AURORA-06 线）
+evidence: ["外部: aurora06/docs/factory_dsp_overlay.md", "外部: 交接_给测量对话_阿维塔06音频探索大总结_20261220.md"]
+related: [CON-AUDIO-004, CON-AUDIO-005, MEA-20261219-01, CON-AUDIO-014, CON-AUDIO-015, PND-AUDIO-005]
+owner: AURORA-06 线
 ---
 
-# 实测记录 · 2026-12-20 P0 full2 原厂 DSP 叠加（G0–G3）
+# 实测记录 · 2026-12-20（full2 原厂 DSP 叠加）
 
-- 被测对象：`com.probe.p22` 3DA 12ch 直出后级原厂 9 段 EQ / 声场 / 响度开关（ENC=1001 3DA16, 48k, mask=0x000B58FC, 12ch, 每包 44,472 B, USAGE_MEDIA, setVolume 1.0）
-- 实车：R3258H241597 / Android 12 (API 31) / user 12；媒体音量 6→14，测后恢复 6
-- 取证：车机麦 `MediaRecorder.AudioSource.MIC`；粉噪 L/R（ch0/ch1，−20 dBFS）；每项 2 trial；0.6 s 后 27 段 1/3-oct；全程 `REC silent=0`；日志 180 s
-- 稳定性：临时 `pm disable-user --user 12 com.cloudisle.music`，测后 enable；`svc power stayon false` 已恢复
+- 被测对象：3DA 12ch 直出后级原厂 9 段 EQ / 声场 / 响度开关
+- 实车：R3258H241597 / Android 12 (API 31)
+- 取证方式：AudioTrack → bus10_3da_out（ENC=1001 3DA16, 48k, mask=0x000B58FC, 12ch, 每包 44,472 B, setVolume(1.0f)）；粉噪 L/R（ch0/ch1，−20 dBFS），每项 2 次取平均，稳定段 0.6 s 后 1/3-oct 分析
 
 ## G0 · 原厂快照 vs EQ 写平
 
@@ -60,8 +59,8 @@ owner: AURORA-06 引擎线（实测）/ 云屿调音线（整理）
 
 → 四开关稳态下无显著影响（≤0.3 dB）
 
-## 结论 / 处置
+## 备注
 
-- 结论 **HYBRID（FACTORY_IN_CHAIN）**；原厂设置已恢复并读回：surround=2, CUSTOMIZE eq=[1,-1,-1,1,1,1,0,0,0], loudness=1, smartVol=1, volAdaptive=0, headrest=0, 音量 6
-- G4 SoundSimulation / G5 2ch 对照未单独跑；b8 无响应原因未定（疑车机麦/分析链 >10 kHz 衰减）→ PND-AUDIO-023；CUSTOMIZE 快照未生效机制 → PND-AUDIO-006
+- G4（SoundSimulation）/ G5（普通 2ch 对照）未跑，结论不依赖
+- b8 无响应原因未定（疑车机麦/分析链高频衰减）→ CON-AUDIO-014
 - 该实测把 12-19「EQ 不叠加」推翻 → CON-AUDIO-004
