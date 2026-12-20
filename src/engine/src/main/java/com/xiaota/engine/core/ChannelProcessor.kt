@@ -47,9 +47,26 @@ class ChannelProcessor(private val sampleRate: Int = 48000) {
 
     /** 处理一块单通道样本：dst[n] = f(src[n])，frames 为样本数。 */
     fun process(src: DoubleArray, frames: Int, dst: DoubleArray) {
-        require(frames <= src.size && frames <= dst.size) { "buffer too small for frames=$frames" }
+        process(src, 0, frames, dst, 0)
+    }
+
+    /**
+     * 带偏移的处理重载：供 2ch 渲染链在平滑参数切换的块边界做子块处理，
+     * 避免为分段再分配/拷贝数组（音频线程零分配）。
+     */
+    fun process(
+        src: DoubleArray,
+        srcOffset: Int,
+        frames: Int,
+        dst: DoubleArray,
+        dstOffset: Int,
+    ) {
+        require(frames >= 0 && srcOffset >= 0 && dstOffset >= 0 &&
+            srcOffset + frames <= src.size && dstOffset + frames <= dst.size) {
+            "buffer too small for frames=$frames"
+        }
         for (n in 0 until frames) {
-            var x = src[n]
+            var x = src[srcOffset + n]
             if (!x.isFinite()) x = 0.0
             x *= gainLin
             for (f in filters) x = f.tick(x)
@@ -62,7 +79,7 @@ class ChannelProcessor(private val sampleRate: Int = 48000) {
             } else {
                 y = x
             }
-            dst[n] = if (mute) 0.0 else y * polarity
+            dst[dstOffset + n] = if (mute) 0.0 else y * polarity
         }
     }
 }

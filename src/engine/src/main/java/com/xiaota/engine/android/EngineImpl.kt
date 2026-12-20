@@ -12,25 +12,41 @@ import com.xiaota.engine.api.OutputRoute
 import com.xiaota.engine.api.RoutingMode
 import com.xiaota.engine.api.SelfTestReport
 import com.xiaota.engine.api.TuningPreset
+import com.xiaota.engine.core.PcmEncoding
+import com.xiaota.engine.core.PresetGuard
+import com.xiaota.engine.core.StereoRenderPipeline
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
- * [AudioEngine] 的最小可运行骨架（契约 v1.1 / docs/引擎契约_v1.md §3、§6）。
+ * [AudioEngine] 的 2ch 真实输出实现（契约 v1.1 / docs/引擎契约_v1.md §3、§4、§6、§7）。
  *
- * 目的：给 `:app` 一个可以直接依赖的实现，按契约方法签名与生命周期（open → 调参/状态 → close）
- * 联调 UI；尚未接入 AudioTrack / Media3 AudioSink / 12 路 DSP / 原厂反射，因此：
- *  - `open(STEREO_2CH)` 成功并维护完整 [EngineStatus]；
- *  - `open(THREE_DA_12CH)` 明确失败（`fallbackReason` 非空），平板/无 3DA 设备时由调用方回退 2ch；
- *  - 回调注册 / 路由状态迁移 / HYBRID 默认模式与诊断 JSON 已按契约工作，UI 可直接联调；
- *  - M1b 在 `android/` 内替换为真实 `Avtr3daAudioSink` / `RoutingAudioSink` 实现，接口不变。
+ * M1b-2ch-render 范围：
+ *  - `open(STEREO_2CH)` 打开真实 2ch AudioTrack：48 kHz / PCM16 / STEREO（[StereoRenderPipeline] 内部固定 48 kHz），
+ *    `AudioTrack.volume` 恒 1.0f，用户音量由 `setMasterVolume` 在引擎末级做 130 ms 数字衰减；
+ *  - `applyPreset` 跑 [PresetGuard]（CurveGuard 三道守卫 + 曲线域回缩），把守卫后的 FL/FR 通道参数接到
+ *    `ChannelProcessor`（增益/PEQ/延时/极性/静音），块边界原子切换；
+ *  - 末级挂 `LoudnessMeter`，`meter()`/`diagnosticsJson()` 输出真实计量；
+ *  - `submitPcm` 提供 PCM 直推入口（测量/自检/本地 PCM 回放）；Media3 播放本地文件走
+ *    [EngineRenderersFactory] / [EngineAudioSink]（共用同一套 DSP 与 AudioTrack 输出代码）；
+ *  - 回调 v1.1 语义：open/close/手动切路由/运行期回退触发 onRouteChanged，自动回退随后触发 onFallbackResync。
  *
- * 所有公开方法线程安全（控制线程调用）；回调在触发线程（M1b 为播放线程）执行且异常被隔离。
+ * 明确不做（留给后续）：12ch / 3DA 真车直出（`open(THREE_DA_12CH)` 仍明确失败）、原厂 pin/restore、UI 改动。
+ * 控制方法线程安全；音频线程（Media3 playback 线程 / 直推调用线程）零分配、无锁。
  */
 class EngineImpl @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER") context: Context? = null,
 ) : AudioEngine {
+
+    private var outputFactory: AudioOutputFactory = DefaultAudioOutputFactory
+    private val pipeline = StereoRenderPipeline(EngineSpec.SAMPLE_RATE)
+
+    internal constructor(context: Context?, outputFactory: AudioOutputFactory) : this(context) {
+        this.outputFactory = outputFactory
+    }
 
     private val lock = Any()
 
@@ -40,27 +56,48 @@ class EngineImpl @JvmOverloads constructor(
     private var engineMode: EngineMode = EngineMode.DEFAULT
     private var sampleRate: Int = EngineSpec.SAMPLE_RATE
     private var activePresetId: String? = null
+    @Volatile
     private var packetsWritten: Long = 0
+    @Volatile
     private var packetsDrained: Long = 0
+    @Volatile
     private var underruns: Long = 0
+    @Volatile
     private var shortWrites: Long = 0
     private var fallbackReason: String? = null
+    @Volatile
     private var lastError: String? = null
-    @Suppress("unused")
     private var masterVolume: Float = 1.0f
     private var threeDaLockedToStereo: Boolean = false
     private var callbacks: EngineCallbacks? = null
 
-    /** 骨架阶段无法探测原厂 SDK，按“不可用”返回（平板口径）。M1b 接原厂反射后替换。 */
+    /** 原厂 SDK 反射不在本次范围（由原厂系统集成工程师负责），保持平板口径 false。M1b 接原厂反射后替换。 */
     private val factorySdkAvailable: Boolean = false
 
+    @Volatile
+    private var output: AudioOutput? = null
+
+    // 直推 PCM 的输入格式跟踪与输出暂存（仅在 submitPcm 调用线程使用，音频循环内零分配）。
+    private var inputSampleRate: Int = -1
+    private var inputChannels: Int = 0
+    private var inputEncoding: Int = 0
+    private var pcmScratch: ByteBuffer? = null
+
     override fun open(route: OutputRoute, sampleRate: Int): Boolean {
-        val effectiveRate = if (sampleRate > 0) sampleRate else EngineSpec.SAMPLE_RATE
         val before: EngineStatus
         val after: EngineStatus
         val ok: Boolean
+        // 契约 §7：内部处理与输出固定 48 kHz；参数保留用于 API 兼容，输出始终按 EngineSpec.SAMPLE_RATE 建轨。
+        val effectiveRate = EngineSpec.SAMPLE_RATE
         synchronized(lock) {
             before = statusLocked()
+            output?.release()
+            output = null
+            pcmScratch = null
+            inputSampleRate = -1
+            inputChannels = 0
+            inputEncoding = 0
+            pipeline.reset()
             packetsWritten = 0
             packetsDrained = 0
             underruns = 0
@@ -68,11 +105,27 @@ class EngineImpl @JvmOverloads constructor(
             this.sampleRate = effectiveRate
             when (route) {
                 OutputRoute.STEREO_2CH -> {
-                    opened = true
-                    this.route = OutputRoute.STEREO_2CH
-                    fallbackReason = null
-                    lastError = null
-                    ok = true
+                    val created = try {
+                        outputFactory.open(effectiveRate, null, 0)
+                    } catch (t: Throwable) {
+                        null
+                    }
+                    if (created != null && created.play()) {
+                        output = created
+                        opened = true
+                        this.route = OutputRoute.STEREO_2CH
+                        fallbackReason = null
+                        lastError = null
+                        ok = true
+                    } else {
+                        created?.release()
+                        opened = false
+                        this.route = null
+                        val reason = "2ch AudioTrack open failed (sampleRate=$effectiveRate, pcm16, stereo)"
+                        fallbackReason = reason
+                        lastError = reason
+                        ok = false
+                    }
                 }
 
                 OutputRoute.THREE_DA_12CH -> {
@@ -81,7 +134,7 @@ class EngineImpl @JvmOverloads constructor(
                     val reason = if (routingMode == RoutingMode.AUTO && threeDaLockedToStereo) {
                         "3DA locked to stereo for this process after an earlier failure: $fallbackReason"
                     } else {
-                        "3DA output unavailable: EngineImpl skeleton has no AudioTrack/3DA sink yet (M1b)"
+                        "3DA output unavailable: EngineImpl M1b-2ch-render skeleton has no AudioTrack/3DA sink yet"
                     }
                     fallbackReason = reason
                     lastError = reason
@@ -98,42 +151,55 @@ class EngineImpl @JvmOverloads constructor(
     override fun close() {
         val before: EngineStatus
         val after: EngineStatus
+        val old: AudioOutput?
         synchronized(lock) {
             before = statusLocked()
+            old = output
+            output = null
             opened = false
             route = null
             fallbackReason = null
+            pcmScratch = null
+            inputSampleRate = -1
+            inputChannels = 0
+            inputEncoding = 0
+            pipeline.reset()
             after = statusLocked()
         }
+        old?.release()
         if (after != before) dispatchRouteChanged(after)
     }
 
     override fun setRoutingMode(mode: RoutingMode) {
+        val before: EngineStatus
+        val after: EngineStatus
         synchronized(lock) {
+            before = statusLocked()
             routingMode = mode
             // 显式切路由清本次进程的 3DA 失败锁（PND-AUDIO-014 三规则之一）；AUTO 不主动清锁。
             if (mode == RoutingMode.THREE_DA || mode == RoutingMode.STEREO_2CH) {
                 threeDaLockedToStereo = false
             }
+            after = statusLocked()
         }
+        if (after != before) dispatchRouteChanged(after)
     }
 
     override fun applyPreset(preset: TuningPreset): GuardReport {
+        val guarded = PresetGuard.enforce(preset)
+        val applied = guarded.preset
+        pipeline.setPreset(applied.channel(0), applied.channel(1))
         synchronized(lock) {
-            activePresetId = preset.id
+            activePresetId = applied.id
         }
-        // 骨架尚未接 12 路 DSP，先返回直通报告；M1b 接 CurveGuard 后按预设实际回缩。
-        return GuardReport(
-            ok = true,
-            maxPeakDb = 0.0,
-            modalMaxDb = 0.0,
-            sideWorstDb = 0.0,
-        )
+        return guarded.report
     }
 
     override fun setMasterVolume(volume: Float) {
+        val v = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        pipeline.setMasterVolume(v)
         synchronized(lock) {
-            masterVolume = volume.coerceIn(0f, 1f)
+            masterVolume = v
         }
     }
 
@@ -152,10 +218,24 @@ class EngineImpl @JvmOverloads constructor(
     override fun status(): EngineStatus = synchronized(lock) { statusLocked() }
 
     override fun meter(): MeterSnapshot = synchronized(lock) {
+        syncUnderrunsLocked()
+        val rms = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
+        val peak = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
+        rms[0] = pipeline.rmsDbLeft
+        rms[1] = pipeline.rmsDbRight
+        peak[0] = pipeline.peakDbLeft
+        peak[1] = pipeline.peakDbRight
         MeterSnapshot(
+            rmsDb = rms,
+            peakDb = peak,
+            lufsM = pipeline.lufsM,
+            lufsS = pipeline.lufsS,
+            lufsI = pipeline.lufsI,
+            truePeakDb = pipeline.truePeakDb,
             packetsWritten = packetsWritten,
             underruns = underruns,
             shortWrites = shortWrites,
+            cpuLoadEstimate = pipeline.cpuLoadEstimate,
         )
     }
 
@@ -167,8 +247,8 @@ class EngineImpl @JvmOverloads constructor(
             underrunCount = underruns,
             durationMs = 0,
             details = listOf(
-                "EngineImpl skeleton: no 3DA AudioTrack backend yet; selfTest needs 150 packets on device (M1b)",
-                "opened=$opened route=${route?.name ?: "null"} engineMode=${engineMode.name}",
+                "3DA 150-packet selfTest not available in M1b-2ch-render; needs real 3DA AudioTrack on device",
+                "opened=$opened route=${route?.name ?: "null"} sampleRate=$sampleRate outChannels=${statusLocked().outChannels}",
             ),
         )
     }
@@ -199,7 +279,82 @@ class EngineImpl @JvmOverloads constructor(
     }
 
     /**
-     * 运行期 3DA 失败后自动回退 2ch 的最小状态迁移（M1b 由 RoutingAudioSink/看门狗调用）。
+     * Android 扩展：向已打开的 2ch 引擎直推 PCM（测量 / 自检 / 本地 PCM 回放验证用）。
+     *
+     * 支持 PCM16 / float / 24bit / 32bit、1–8ch、任意输入采样率（内部重采样到 48 kHz）；
+     * 阻塞写满所有渲染输出后返回。仅在 `open(STEREO_2CH)` 后可用，否则返回 0。
+     * Media3 播放本地文件不需要调用本方法，走 [EngineRenderersFactory]。
+     */
+    @JvmOverloads
+    fun submitPcm(
+        input: ByteBuffer,
+        sampleRate: Int = EngineSpec.SAMPLE_RATE,
+        channelCount: Int = 2,
+        encoding: Int = PcmEncoding.PCM_16BIT,
+        endOfStream: Boolean = false,
+    ): Int {
+        val out = output ?: return 0
+        if (sampleRate <= 0 || channelCount < 1 || channelCount > EngineSpec.MAX_INPUT_CHANNELS ||
+            !PcmEncoding.isSupported(encoding)
+        ) {
+            lastError = "unsupported submitPcm input: channels=$channelCount sampleRate=$sampleRate encoding=$encoding"
+            return 0
+        }
+        val totalIn = input.remaining()
+        if (inputSampleRate != sampleRate || inputChannels != channelCount || inputEncoding != encoding) {
+            pipeline.configureInput(sampleRate, channelCount, encoding)
+            pcmScratch = ByteBuffer.allocateDirect(pipeline.maxOutputFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            inputSampleRate = sampleRate
+            inputChannels = channelCount
+            inputEncoding = encoding
+        }
+        val scratch = pcmScratch ?: return 0
+        while (input.hasRemaining()) {
+            scratch.clear()
+            val n = pipeline.processNext(input, scratch)
+            if (n > 0) {
+                scratch.flip()
+                writeAllBlocking(out, scratch)
+                updatePacketCounters()
+            }
+        }
+        if (endOfStream) {
+            while (true) {
+                scratch.clear()
+                val n = pipeline.drainTail(scratch)
+                if (n <= 0) break
+                scratch.flip()
+                writeAllBlocking(out, scratch)
+                updatePacketCounters()
+            }
+            packetsDrained = packetsWritten
+            pipeline.resetInputStage()
+        }
+        return totalIn - input.remaining()
+    }
+
+    private fun updatePacketCounters() {
+        val p = pipeline.framesProcessed / 1024L
+        if (p > packetsWritten) {
+            packetsWritten = p
+            if (p > packetsDrained) packetsDrained = p
+        }
+    }
+
+    private fun writeAllBlocking(out: AudioOutput, buffer: ByteBuffer) {
+        while (buffer.hasRemaining()) {
+            val remaining = buffer.remaining()
+            val w = out.writeBlocking(buffer, remaining)
+            if (w <= 0) {
+                lastError = "2ch AudioTrack write failed ($w)"
+                return
+            }
+            if (w < remaining) shortWrites++
+        }
+    }
+
+    /**
+     * 运行期 3DA 失败后自动回退 2ch 的状态迁移（M1b-3DA 时由 RoutingAudioSink/看门狗调用）。
      * 锁定本次进程为 2ch，并依次触发 onRouteChanged、onFallbackResync。
      */
     internal fun fallbackToStereo(reason: String, failedPositionUs: Long) {
@@ -236,20 +391,28 @@ class EngineImpl @JvmOverloads constructor(
         }
     }
 
-    private fun statusLocked(): EngineStatus = EngineStatus(
-        opened = opened,
-        route = route,
-        routingMode = routingMode,
-        engineMode = engineMode,
-        sampleRate = sampleRate,
-        outChannels = EngineSpec.OUT_CHANNELS,
-        activePresetId = activePresetId,
-        packetsWritten = packetsWritten,
-        packetsDrained = packetsDrained,
-        underruns = underruns,
-        shortWrites = shortWrites,
-        fallbackReason = fallbackReason,
-        lastError = lastError,
-        factorySdkAvailable = factorySdkAvailable,
-    )
+    private fun syncUnderrunsLocked() {
+        val live = output?.underrunCount?.toLong() ?: 0L
+        if (live > underruns) underruns = live
+    }
+
+    private fun statusLocked(): EngineStatus {
+        syncUnderrunsLocked()
+        return EngineStatus(
+            opened = opened,
+            route = route,
+            routingMode = routingMode,
+            engineMode = engineMode,
+            sampleRate = sampleRate,
+            outChannels = if (opened && route == OutputRoute.STEREO_2CH) 2 else EngineSpec.OUT_CHANNELS,
+            activePresetId = activePresetId,
+            packetsWritten = packetsWritten,
+            packetsDrained = packetsDrained,
+            underruns = underruns,
+            shortWrites = shortWrites,
+            fallbackReason = fallbackReason,
+            lastError = lastError,
+            factorySdkAvailable = factorySdkAvailable,
+        )
+    }
 }
