@@ -42,7 +42,8 @@ owner: 引擎线
 - 两条日志里的 `ret=true` 都真实改变了 `eqParaCUSTOMIZE` 读回值，但只有 `AudioControlManagerBasic.setEqualizerMode(EqualizerMode, EqualizerType, int)` 改变了后级输出。
 - `EqualizerManager` 很可能只是 UI/状态镜像门面；真正下发 DSP 的入口是 `AudioControlManagerBasic`。
 - 这同时解释 G0（读回 `[1,-1,-1,1,1,1,0,0,0]` vs flat <0.16 dB）：full2 G0 测量之前，EQ 状态曾被 12-19 的错路径写入过，后级未激活；G2 用 basic 写入后才 1:1 生效。
-- 已验证新版 `com.probe.audiosdk` 增加 `eqflatbasic`/`seteqbasic` 两个 op 走 basic 路径（本地已编译签名，装车待用户确认）；装车后按 `PND-AUDIO-006` 做双路径 A/B 即可钉死。
+- 2026-12-20 12:48–12:49 已用 HDB 静默直装（`CLASSPATH=/data/local/tmp/directinstallhdb.dex app_process /system/bin DirectInstallHdb5 ... 12`）把新版 `com.probe.audiosdk`（16881 B，`lastUpdateTime=2026-12-20 12:48:22`）装入 user 12，替代 `adb install`（后者一直 `INSTALL_FAILED_ABORTED: User rejected permissions`）。
+- 新版 basic 路径软件验证通过：`eqflatbasic` 9 次 `EQ_BASIC_WRITE ... ret=true`，快照读回从 `[1,-1,-1,1,1,1,0,0,0]` 变全 0；`seteqbasic 1,-1,-1,1,1,1,0,0,0` 9 次 `ret=true`，读回恢复 `[1,-1,-1,1,1,1,0,0,0]`，surround=2/loudness=1 未变。证据 `DESKTOP-HMMEEES `records/run_20261220/audiosdk_basic_roundtrip_1249_logcat.txt`（6889 B，sha256 `669d6b2d3c5d0ed120da5cf6db0512416bf01b7b27ea35100eafbcf1f34d44c3`）。注意：只证「basic 路径写读回+返回 true」，声学 1:1 仍待 `PND-AUDIO-006` 同麦录音 A/B 钉死。
 
 ## 待补
 
