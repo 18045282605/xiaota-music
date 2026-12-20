@@ -21,6 +21,15 @@ class EngineContractV11Test {
     }
 
     @Test
+    fun apiVersionAndPresetSchemaVersionAreIndependentLayers() {
+        // API_VERSION：编译/运行时公开契约版本；PRESET_SCHEMA_VERSION：预设 JSON 结构版本
+        assertEquals(3, EngineSpec.API_VERSION)
+        assertEquals(1, EngineSpec.PRESET_SCHEMA_VERSION)
+        assertEquals("natural", AutoEqCfg().strategy)
+        assertEquals(false, VocalRiderCfg().enabled)
+    }
+
+    @Test
     fun selfTestReportDegradedFieldsAreBackwardCompatibleDefaults() {
         // 旧 5 参构造（如 LegacyV1Engine / FakeEngine）仍可编译，默认非降级。
         val legacy = SelfTestReport(true, OutputRoute.STEREO_2CH, 0, 0, 0)

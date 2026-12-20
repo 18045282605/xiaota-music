@@ -31,7 +31,10 @@ class PresetJsonTest {
         assertEquals(0.0, back.preampDb, 0.0)
         assertEquals(-1.0, back.limiter.thresholdDb, 0.0)
         assertEquals(false, back.autoEq.enabled)
+        assertEquals("natural", back.autoEq.strategy)
+        assertEquals("", back.autoEq.name)
         assertEquals(false, back.vocalRider.enabled)
+        assertEquals(0.0, back.vocalRider.amount, 0.0)
     }
 
     @Test
@@ -55,6 +58,7 @@ class PresetJsonTest {
             limiter = LimiterCfg(thresholdDb = -1.0),
             autoEq = AutoEqCfg(
                 enabled = true,
+                strategy = "exact",
                 name = "cabin-baseline",
                 bands = listOf(
                     PeqBand("LS", 65.0, 2.0, 0.7071067811865476),
@@ -69,9 +73,11 @@ class PresetJsonTest {
         assertTrue(s.contains("\"preampDb\":-0.9"))
         assertTrue(s.contains("\"limiter\":{\"thresholdDb\":-1.0}"))
         assertTrue(s.contains("\"autoEq\":{"))
+        assertTrue(s.contains("\"strategy\":\"exact\""))
         assertTrue(s.contains("\"vocalRider\":{\"enabled\":true,\"amount\":0.4}"))
         val back = json.decodeFromString<TuningPreset>(s)
         assertEquals(p, back)
+        assertEquals("exact", back.autoEq.strategy)
         assertEquals("cabin-baseline", back.autoEq.name)
         assertEquals(2, back.autoEq.bands.size)
         assertEquals(-1.5, back.autoEq.preampDb, 0.0)

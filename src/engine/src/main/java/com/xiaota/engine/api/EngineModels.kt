@@ -200,25 +200,35 @@ data class LimiterCfg(
 
 /**
  * AutoEQ 独立层（v1.2 新增；与 `channels[].peq` 主 EQ 分离，默认关闭）。
- * 字段对齐 496 AutoEq：enabled / name / bands / preamp / amount；`amount = 0` 必须逐位等价于旁路。
+ * 字段对齐 496 AutoEq：enabled / strategy / name / bands / preamp / amount；`amount = 0` 必须逐位等价于旁路。
+ * `bands` 增益与 `preampDb` 使用同一 `amount` 缩放系数；`strategy` 为求解/选择档位元数据，DSP 层直接应用 `bands`。
  */
 @Serializable
 data class AutoEqCfg(
     val enabled: Boolean = false,
-    /** 496 持久化的 `eq_auto_name`（仅标识，不参与 DSP）。 */
+    /**
+     * 策略枚举：`exact` / `natural` / `grid`。
+     * 默认 `natural`（496 默认档；若 496 源码确认不同仅调整默认值，不改字段结构）。
+     */
+    val strategy: String = "natural",
+    /** 资产或显示标识（如 496 `eq_auto_name`）；不用于编码策略档位。 */
     val name: String = "",
     val bands: List<PeqBand> = emptyList(),
-    /** AutoEQ 层独立前级（dB）。 */
+    /** AutoEQ 层独立前级（dB）；随 `amount` 同比例缩放（与 bands 同一缩放系数）。 */
     val preampDb: Double = 0.0,
-    /** 0..1 强度；0 = 逐位旁路，1 = 全量。 */
+    /** 0..1 强度；0 = 逐位旁路，1 = 全量；bands 增益与 preampDb 同乘 amount。 */
     val amount: Double = 1.0,
 )
 
-/** VocalRider 人声平衡字段（v1.2 新增；字段形态待 DSP 线最终确认，当前仅契约/JSON 透传）。 */
+/**
+ * VocalRider 人声平衡字段（v1.2 新增）。
+ * v1 只保留 enabled/amount：**仅契约与 JSON 透传，不影响音频**，不得表述为已生效；
+ * 默认 `enabled = false`。
+ */
 @Serializable
 data class VocalRiderCfg(
     val enabled: Boolean = false,
-    /** 0..1 强度；0 = 旁路。 */
+    /** 0..1 强度；v1 仅透传，不参与 DSP。 */
     val amount: Double = 0.0,
 )
 

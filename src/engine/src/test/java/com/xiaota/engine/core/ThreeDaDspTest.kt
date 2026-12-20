@@ -320,5 +320,43 @@ class ThreeDaDspTest {
         for (i in 0 until frames) {
             assertEquals("autoEq preamp FL", eqOn[0][i] * 0.5, eqPre[0][i], 1e-6)
         }
+
+        // preampDb 与 bands 同一 amount 缩放系数：amount=0.5 时 −6.0206 dB 只生效一半（−3.0103 dB）
+        val flatBand = PeqBand("PK", 1000.0, 0.0, 1.4142135623730951)
+        val eqHalfPreamp = render(
+            preset(
+                autoEq = AutoEqCfg(
+                    enabled = true,
+                    strategy = "natural",
+                    bands = listOf(flatBand),
+                    preampDb = -6.0206,
+                    amount = 0.5,
+                ),
+            ),
+            frames,
+            signal,
+        )
+        val halfGain = 10.0.pow(-6.0206 * 0.5 / 20.0)
+        for (i in 0 until frames) {
+            assertEquals("autoEq preamp scales with amount FL", flat[0][i] * halfGain, eqHalfPreamp[0][i], 1e-6)
+            assertEquals("autoEq preamp scales with amount FR", flat[1][i] * halfGain, eqHalfPreamp[1][i], 1e-6)
+        }
+    }
+
+    @Test
+    fun vocalRiderV1IsPassThroughOnlyAndDoesNotAffectAudio() {
+        val frames = 512
+        val signal = tone(1000.0, 0.1, 0.05)
+        val baseline = render(preset(), frames, signal)
+        val riderOn = render(
+            preset(vocalRider = VocalRiderCfg(enabled = true, amount = 1.0)),
+            frames,
+            signal,
+        )
+        for (c in 0 until 12) for (i in 0 until frames) {
+            assertEquals("vocalRider pass-through ch$c frame$i", baseline[c][i], riderOn[c][i], 0.0)
+        }
+        assertEquals(false, VocalRiderCfg().enabled)
+        assertEquals(0.0, VocalRiderCfg().amount, 0.0)
     }
 }
