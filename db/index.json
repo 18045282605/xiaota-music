@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.0",
+  "updated": "2026-12-20",
+  "status_enum": ["verified", "unverified", "not_tested", "todo"],
+  "counts": {"verified": 4, "unverified": 1, "not_tested": 3, "todo": 3},
+  "entries": [
+    {
+      "id": "VEH-AUDIO-001",
+      "title": "3DA 12 通道直出接口调查（AvtrRoute / Avtr3DA / HAL）",
+      "type": "interface",
+      "status": "verified",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "hal", "routing"],
+      "path": "db/vehicle/VEH-AUDIO-001-3da-output-interface.md",
+      "summary": "3DA 输出设备 dev=29:bus10_3da_out，AudioTrack 输出 48000/12ch，HAL DIRECT 12ch/48k/3DA16，AvtrRoute/Avtr3DA/AvtrEQ/AvtrNcm 日志特征。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "MEA-20261220-01",
+      "title": "实车大测试 · 云屿 484 3DA 看门狗误判与 failedThisBoot 锁 2ch",
+      "type": "measurement",
+      "status": "verified",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "watchdog", "measurement"],
+      "path": "db/measured/MEA-20261220-01-3da-watchdog.md",
+      "summary": "实车 R3258H241597 云屿 484：冷启 8 s 内 −101 回退 2ch；DSP avgBlock 0.06–0.20 ms、CPU 单核 8.1%；QQ 风控阻塞 Q001。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "CON-AUDIO-001",
+      "title": "3DA 12ch 直出链路本身是通的（HAL DIRECT 12ch/48k/3DA16，underruns=0）",
+      "type": "conclusion",
+      "status": "verified",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "hal", "direct"],
+      "path": "db/verified/CON-AUDIO-001-3da-direct-path.md",
+      "summary": "HAL 按 12ch/48k/3DA16 开 DIRECT 线程，66 包 122298 帧 underruns=0；硬件/路由/协议/打包全对。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "CON-AUDIO-002",
+      "title": "云屿 484 冷启动必掉 2ch 的根因是 3DA 看门狗误杀 + failedThisBoot 锁死",
+      "type": "conclusion",
+      "status": "verified",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "watchdog", "bug"],
+      "path": "db/verified/CON-AUDIO-002-3da-watchdog-misjudge.md",
+      "summary": "drainPending 在未 play 时也计 6 s 超时，静音占位灌满 231.6 ms 缓冲必抛 −101；setMode 不清 failedThisBoot。修复 dd9ab10 待 485 复验。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "CON-AUDIO-003",
+      "title": "原厂 SDK 在 App 进程内是否可用（app_process 下 12 个 ohos.rpc getter 失败）",
+      "type": "conclusion",
+      "status": "unverified",
+      "confidence": "medium",
+      "date": "2026-12-20",
+      "tags": ["audio", "oem-sdk", "reflection"],
+      "path": "db/unverified/CON-AUDIO-003-oem-sdk-in-app.md",
+      "summary": "app_process 可读 getApiVersion=1.1.8.400、getEqualizerMode=CUSTOMIZE、getSurroundMode=1；12 个 getter 抛 UnsatisfiedLinkError，App 内是否可用未证。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-001",
+      "title": "150 包启动自检未做",
+      "type": "pending",
+      "status": "not_tested",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "checklist"],
+      "path": "db/not-tested/PND-AUDIO-001-150pkt-selftest.md",
+      "summary": "本轮只抓到约 66 包即被打断，150 包启动自检未做，待 485 上线后补测。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-002",
+      "title": "12 通道逐通道回采未做",
+      "type": "pending",
+      "status": "not_tested",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "checklist"],
+      "path": "db/not-tested/PND-AUDIO-002-12ch-capture.md",
+      "summary": "需安静环境 + 人工听辨或回采，12-20 未做。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-003",
+      "title": "30 分钟长稳未做",
+      "type": "pending",
+      "status": "not_tested",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "soak"],
+      "path": "db/not-tested/PND-AUDIO-003-30min-soak.md",
+      "summary": "需先有 485（否则 8 s 掉 2ch），30 分钟长稳待排。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-011",
+      "title": "485 编译上车复验（看门狗修复 + 显式切路由清锁）",
+      "type": "pending",
+      "status": "todo",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "3da", "reverify"],
+      "path": "db/todo/PND-AUDIO-011-485-reverify.md",
+      "summary": "合并 cloudisle dd9ab10 编 485，冷启 >8 s 不再 −101，按 485 复验清单逐项验收。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-012",
+      "title": "原厂快照 / 9 段均衡器现值留底",
+      "type": "pending",
+      "status": "todo",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "oem-sdk", "eq", "snapshot"],
+      "path": "db/todo/PND-AUDIO-012-oem-eq-snapshot.md",
+      "summary": "getEqualizerMode=CUSTOMIZE 说明原厂 9 段可能已被写过，做快照前先读 9 段留底；依赖 App 内 SDK 可用。",
+      "source": "docs/真车大测试_20261220.md"
+    },
+    {
+      "id": "PND-AUDIO-013",
+      "title": "播放中 2ch→3DA 即时生效方案待拍板",
+      "type": "pending",
+      "status": "todo",
+      "confidence": "high",
+      "date": "2026-12-20",
+      "tags": ["audio", "routing", "ui"],
+      "path": "db/todo/PND-AUDIO-013-route-switch-live.md",
+      "summary": "routeSet 只改偏好，RoutingAudioSink 只在 configure() 选 sink；需 UI/播放核心线定：reload 当前曲或 PlaybackService 重建 sink。",
+      "source": "docs/真车大测试_20261220.md"
+    }
+  ]
+}
