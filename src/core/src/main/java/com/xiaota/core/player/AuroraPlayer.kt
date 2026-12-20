@@ -7,9 +7,13 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.aurora06.source.AudioQuality
+import com.aurora06.source.PlayResolution
+import com.aurora06.source.Source
 import com.aurora06.source.Track
 import com.xiaota.core.source.SourceRepository
-import com.xiaota.engine.android.EngineRenderersFactory
+import com.xiaota.engine.api.OutputRoute
+import com.xiaota.engine.api.RoutingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +29,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 播放状态：队列 + 当前曲目 + 解析结果提示（换源/试听/失败原因）。 */
+/** 播放状态：队列 + 当前曲目 + 解析结果提示（换源/音质回落/试听/失败原因）。 */
 data class PlaybackState(
     val queue: List<Track> = emptyList(),
     val index: Int = -1,
@@ -37,7 +41,12 @@ data class PlaybackState(
     val resolving: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    /** 实际取到的档位标签（跟随实际结果，不是请求档位）。 */
     val quality: String = "",
+    /** 请求档位（用户选的档位；切档时按它重解析）。 */
+    val requestedQuality: AudioQuality = AudioQuality.EXHIGH,
+    /** 音质回落提示：请求档位未被满足时给出（如请求无损、实际极高 320k）。 */
+    val qualityHint: String? = null,
     val usedFallback: Boolean = false,
     val trialSeconds: Int = 0,
     val note: String = "",
@@ -48,43 +57,31 @@ data class PlaybackState(
  * 最小播放链路：搜索结果 → 选歌 → 解析直链（主源失败/试听时跨源兜底）→ ExoPlayer 播放。
  * 直链只在起播时解析，不缓存（QQ/网易云直链有有效期）。
  *
- * 音频出口走 [EngineRenderersFactory]（默认 `RoutingMode.AUTO`）：解码出的 PCM 交给
- * RoutingAudioSink —— 有 `bus10_3da_out` 设备时走 Avtr3daAudioSink（12ch 3DA16），
- * 设备缺失/建轨失败或运行期写失败自动回退 EngineAudioSink（2ch 48 kHz），不再用系统默认 AudioSink。
- * 运行期回退时通过 `fallbackResync` 回调把 ExoPlayer 定位回失败位置，避免跳播。
+ * 音频出口走 [AuroraRenderersFactory]（内部为引擎的 `RoutingAudioSink`，默认 `RoutingMode.AUTO`）：
+ * 有 `bus10_3da_out` 设备时走 12ch 3DA16，设备缺失/建轨失败或运行期写失败自动回退 2ch；
+ * 运行期回退通过 `fallbackResync` 把 ExoPlayer 定位回失败位置，避免跳播。
+ *
+ * 通话态（3DA 被系统拒绝）：进入通话瞬态切 2ch（不锁死），挂断后重新尝试 3DA；
+ * 切档即时重载、切源保进度：重载/换源都从当前播放位置继续。
  */
 class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val appContext = context.applicationContext
-    private val exo: ExoPlayer = ExoPlayer.Builder(
-        appContext,
-        EngineRenderersFactory(appContext, fallbackResync = ::onFallbackResync),
-    ).build()
+
+    private lateinit var factory: AuroraRenderersFactory
+    private lateinit var exo: ExoPlayer
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     private var resolveJob: Job? = null
     private var ticker: Job? = null
+    private var lastResolution: PlayResolution? = null
+    private var inCall: Boolean = false
 
     init {
-        exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.update { it.copy(isPlaying = isPlaying) }
-                if (isPlaying) startTicker() else stopTicker()
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                _state.update { it.copy(isBuffering = playbackState == Player.STATE_BUFFERING) }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                _state.update {
-                    it.copy(isPlaying = false, error = "播放失败：${error.errorCodeName}")
-                }
-            }
-        })
+        exo = createExo(RoutingMode.AUTO)
     }
 
     /** 用一批曲目替换队列并从 [startIndex] 起播。 */
@@ -105,12 +102,84 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     fun previous() = step(-1)
 
     fun retry() {
-        _state.value.requested?.let(::resolveAndPlay)
+        val current = _state.value.requested ?: return
+        resolveAndPlay(current, startPositionMs = _state.value.positionMs.coerceAtLeast(0L))
     }
 
     fun seekTo(positionMs: Long) {
         exo.seekTo(positionMs.coerceAtLeast(0L))
         _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    /** 切档即时重载：按新档位重新解析当前曲，并从当前进度继续（不回到 0）。 */
+    fun setQuality(quality: AudioQuality) {
+        if (_state.value.requestedQuality == quality) return
+        val current = _state.value.requested ?: run {
+            _state.update { it.copy(requestedQuality = quality) }
+            return
+        }
+        if (_state.value.resolving) {
+            _state.update { it.copy(requestedQuality = quality, note = "解析中：将在本次解析后按「${quality.label}」重载") }
+            return
+        }
+        val pos = currentPositionMs()
+        val autoPlay = _state.value.isPlaying || exo.playWhenReady
+        _state.update {
+            it.copy(requestedQuality = quality, note = "切档重载：${quality.label}（保进度 ${pos / 1000}s）")
+        }
+        resolveAndPlay(current, startPositionMs = pos, autoPlay = autoPlay)
+    }
+
+    /** 切源保进度：在其它启用音源找同曲，从当前进度继续播放。 */
+    fun switchSource(sources: List<Source> = Source.values().toList()) {
+        val current = _state.value.requested ?: return
+        if (_state.value.resolving) return
+        val pos = currentPositionMs()
+        val autoPlay = _state.value.isPlaying || exo.playWhenReady
+        val from = current.source
+        scope.launch {
+            _state.update { it.copy(resolving = true, error = null, note = "正在查找其它音源的同曲…") }
+            val alt = runCatching {
+                withContext(Dispatchers.IO) { repository.findOnOtherSources(current, sources) }
+            }.getOrNull()
+            if (alt == null) {
+                _state.update {
+                    it.copy(
+                        resolving = false,
+                        error = "换源失败：其它音源未找到同曲",
+                        note = "保持当前音源 ${from.label}",
+                    )
+                }
+                return@launch
+            }
+            resolveAndPlay(
+                track = alt,
+                startPositionMs = pos,
+                autoPlay = autoPlay,
+                explicitSwitch = true,
+                headerNote = "切源保进度：${from.label} → ${alt.source.label}（${pos / 1000}s）",
+            )
+        }
+    }
+
+    /**
+     * 通话态切换（由 AppGraph 的通话监听驱动）：
+     * 通话中显式走 2ch（瞬态、不写失败锁）；挂断后切回 3DA 重试，失败再由 sink 自动回退 2ch。
+     */
+    fun setInCall(inCall: Boolean) {
+        if (this.inCall == inCall) return
+        this.inCall = inCall
+        if (inCall) {
+            reloadWithMode(
+                RoutingMode.STEREO_2CH,
+                "通话中：3DA 被系统拒绝，已瞬态回退 2ch（不锁死）；挂断后自动重试 3DA",
+            )
+        } else {
+            reloadWithMode(
+                RoutingMode.THREE_DA,
+                "通话结束：重新尝试 3DA 12ch 输出",
+            )
+        }
     }
 
     fun release() {
@@ -128,10 +197,17 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         resolveAndPlay(current.queue[nextIndex])
     }
 
-    private fun resolveAndPlay(track: Track) {
+    private fun resolveAndPlay(
+        track: Track,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = true,
+        explicitSwitch: Boolean = false,
+        headerNote: String? = null,
+    ) {
         resolveJob?.cancel()
         stopTicker()
         exo.stop()
+        val start = startPositionMs.coerceAtLeast(0L)
         _state.update {
             it.copy(
                 requested = track,
@@ -139,38 +215,44 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 isPlaying = false,
                 isBuffering = false,
                 resolving = true,
-                positionMs = 0L,
+                positionMs = start,
                 durationMs = 0L,
                 quality = "",
+                qualityHint = null,
                 usedFallback = false,
                 trialSeconds = 0,
-                note = "",
+                note = headerNote.orEmpty(),
                 error = null,
             )
         }
+        val quality = _state.value.requestedQuality
         resolveJob = scope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) { repository.play(track) }
+                withContext(Dispatchers.IO) { repository.play(track, quality) }
             }
             result.onSuccess { resolution ->
-                val headers = repository.playbackHeaders(resolution.track.source)
-                val httpFactory = DefaultHttpDataSource.Factory()
-                    .setUserAgent(headers["User-Agent"] ?: DEFAULT_UA)
-                    .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
-                    .setAllowCrossProtocolRedirects(true)
-                val mediaSource = DefaultMediaSourceFactory(httpFactory)
-                    .createMediaSource(MediaItem.fromUri(resolution.stream.url))
-                exo.setMediaSource(mediaSource)
-                exo.prepare()
-                exo.playWhenReady = true
+                lastResolution = resolution
+                prepareMedia(resolution, start, autoPlay)
+                val actualLabel = QualityPolicy.displayLabel(resolution.stream.quality)
+                val hint = QualityPolicy.downgradeHint(
+                    quality,
+                    resolution.stream.quality,
+                    resolution.stream.trial,
+                    resolution.stream.trialSeconds,
+                )
                 _state.update {
                     it.copy(
                         track = resolution.track,
                         resolving = false,
-                        quality = resolution.stream.quality,
-                        usedFallback = resolution.usedFallback,
+                        positionMs = start,
+                        quality = actualLabel,
+                        qualityHint = hint,
+                        usedFallback = resolution.usedFallback || explicitSwitch,
                         trialSeconds = if (resolution.stream.trial) resolution.stream.trialSeconds else 0,
-                        note = resolution.notes.lastOrNull().orEmpty(),
+                        note = buildString {
+                            headerNote?.let { append(it).append(" · ") }
+                            append(resolution.notes.lastOrNull().orEmpty())
+                        }.trim(' ', '·'),
                     )
                 }
             }.onFailure { t ->
@@ -178,6 +260,80 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 _state.update { it.copy(resolving = false, error = repository.hint(t)) }
             }
         }
+    }
+
+    private fun prepareMedia(resolution: PlayResolution, startPositionMs: Long, autoPlay: Boolean) {
+        val headers = repository.playbackHeaders(resolution.track.source)
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(headers["User-Agent"] ?: DEFAULT_UA)
+            .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
+            .setAllowCrossProtocolRedirects(true)
+        val mediaSource = DefaultMediaSourceFactory(httpFactory)
+            .createMediaSource(MediaItem.fromUri(resolution.stream.url))
+        exo.setMediaSource(mediaSource)
+        exo.prepare()
+        if (startPositionMs > 0L) exo.seekTo(startPositionMs)
+        exo.playWhenReady = autoPlay
+    }
+
+    /**
+     * 重建 ExoPlayer 以触发 sink 重新 configure（RoutingAudioSink 只在 configure 时选路）：
+     * 保留当前曲目、播放位置与播放/暂停态。
+     */
+    private fun reloadWithMode(mode: RoutingMode, note: String) {
+        val resolution = lastResolution
+        if (resolution == null) {
+            factory.setRoutingMode(mode)
+            _state.update { it.copy(note = note) }
+            return
+        }
+        val pos = currentPositionMs()
+        val wasPlaying = exo.playWhenReady || _state.value.isPlaying
+        stopTicker()
+        val old = exo
+        val fresh = createExo(mode)
+        exo = fresh
+        old.release()
+        prepareMedia(resolution, pos, wasPlaying)
+        _state.update { it.copy(positionMs = pos, note = note) }
+    }
+
+    private fun currentPositionMs(): Long {
+        val live = runCatching { exo.currentPosition }.getOrDefault(0L)
+        return if (live > 0L) live else _state.value.positionMs
+    }
+
+    private fun createExo(mode: RoutingMode): ExoPlayer {
+        val createdFactory = AuroraRenderersFactory(
+            context = appContext,
+            fallbackResync = ::onFallbackResync,
+            initialMode = mode,
+            onRouteChanged = ::onSinkRouteChanged,
+        )
+        factory = createdFactory
+        val player = ExoPlayer.Builder(appContext, createdFactory).build()
+        player.addListener(object : Player.Listener {
+            private fun current(): Boolean = player === exo
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!current()) return
+                _state.update { it.copy(isPlaying = isPlaying) }
+                if (isPlaying) startTicker() else stopTicker()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (!current()) return
+                _state.update { it.copy(isBuffering = playbackState == Player.STATE_BUFFERING) }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!current()) return
+                _state.update {
+                    it.copy(isPlaying = false, error = "播放失败：${error.errorCodeName}")
+                }
+            }
+        })
+        return player
     }
 
     /** 运行期 3DA 写失败/看门狗回退 2ch 后由引擎播放线程回调：切回主线程按失败位置续播。 */
@@ -190,6 +346,14 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                     positionMs = targetMs,
                     note = "3DA 12ch 输出异常，已自动回退 2ch",
                 )
+            }
+        }
+    }
+
+    private fun onSinkRouteChanged(route: OutputRoute, reason: String?) {
+        if (route == OutputRoute.STEREO_2CH && reason != null) {
+            _state.update {
+                it.copy(note = "3DA 不可用，已回退 2ch：${reason.take(80)}")
             }
         }
     }

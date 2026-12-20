@@ -65,6 +65,8 @@ class EngineGateway(private val engine: AudioEngine) {
         })
     }
 
+    private var callFallbackApplied = false
+
     /** AUTO：先试 3DA，失败回退 2ch（假引擎恒回退，用来验证兜底路径）。 */
     fun start(): Boolean {
         engine.setRoutingMode(RoutingMode.AUTO)
@@ -72,6 +74,31 @@ class EngineGateway(private val engine: AudioEngine) {
         if (!ready) ready = engine.open(OutputRoute.STEREO_2CH)
         applyCurrentPreset()
         return ready
+    }
+
+    /**
+     * 通话态瞬态回退（对齐云屿 487）：通话中 3DA 被系统拒绝，立即显式切 2ch 且不锁死本次进程；
+     * 挂断后由 [exitCallFallback] 重新尝试 3DA。
+     */
+    fun enterCallFallback() {
+        if (callFallbackApplied) return
+        callFallbackApplied = true
+        engine.setRoutingMode(RoutingMode.STEREO_2CH)
+        engine.open(OutputRoute.STEREO_2CH)
+        applyCurrentPreset()
+        _status.value = engine.status()
+    }
+
+    /** 通话结束：显式 THREE_DA 清失败锁并重试 3DA；仍不可用则回到 2ch，最后恢复 AUTO 偏好。 */
+    fun exitCallFallback() {
+        if (!callFallbackApplied) return
+        callFallbackApplied = false
+        engine.setRoutingMode(RoutingMode.THREE_DA)
+        val ready = engine.open(OutputRoute.THREE_DA_12CH)
+        if (!ready) engine.open(OutputRoute.STEREO_2CH)
+        engine.setRoutingMode(RoutingMode.AUTO)
+        applyCurrentPreset()
+        _status.value = engine.status()
     }
 
     fun setSoundEffectEnabled(enabled: Boolean) {

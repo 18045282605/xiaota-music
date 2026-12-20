@@ -4,6 +4,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,6 +105,9 @@ fun AuroraShell() {
     val sourceManage by AppGraph.sourceManage.collectAsState()
     val tuningDraft by AppGraph.tuningDraft.collectAsState()
     val measurementImport by AppGraph.measurementImport.collectAsState()
+    val inCall by AppGraph.inCall.collectAsState()
+    val toast by AppGraph.toast.collectAsState()
+    val bookmarks by AppGraph.bookmarks.collectAsState()
 
     // 测量文件选择（SAF）：选中后在 IO 线程读取文本，再交给 :core 的 stub 解析器预览
     val context = LocalContext.current
@@ -166,6 +170,7 @@ fun AuroraShell() {
         lastGuard = lastGuard,
         selfTest = selfTest,
         driving = driving,
+        inCall = inCall,
     )
 
     LaunchedEffect(destination) {
@@ -251,10 +256,17 @@ fun AuroraShell() {
                                 AppGraph.engine.setSoundEffectEnabled(!engineUi.soundEffectEnabled)
                             },
                             onNextPreset = { AppGraph.engine.selectNextPreset() },
+                            onSelectQuality = AppGraph::setQuality,
+                            onSwitchSource = AppGraph::switchSource,
+                            bookmarked = bookmarks.any { it.key == (playback.track ?: playback.requested)?.key },
+                            onToggleBookmark = {
+                                AppGraph.toggleBookmark(playback.track ?: playback.requested)
+                            },
                         )
 
                         AuroraDestination.Library -> LibraryScreen(
                             state = search,
+                            health = health,
                             onQueryChange = AppGraph::setQuery,
                             onSearch = AppGraph::search,
                             onPick = { index ->
@@ -311,6 +323,30 @@ fun AuroraShell() {
                         )
                     }
                 }
+            }
+        }
+
+        // 失败 / 音质回落 toast：全局底部浮层，点按立即关闭，3.5 s 自动消失
+        toast?.let { message ->
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = if (destination == AuroraDestination.NowPlaying) 36.dp
+                        else CarMetrics.miniPlayerBandHeight + 14.dp
+                    )
+                    .clip(RoundedCornerShape(AuroraRadius.panel))
+                    .background(AuroraColors.Warning.copy(alpha = 0.18f))
+                    .border(1.dp, AuroraColors.Warning.copy(alpha = 0.55f), RoundedCornerShape(AuroraRadius.panel))
+                    .clickable { AppGraph.dismissToast() }
+                    .padding(horizontal = AuroraSpacing.md, vertical = 10.dp),
+            ) {
+                Text(
+                    text = message.text,
+                    style = AuroraType.label,
+                    color = AuroraColors.Warning,
+                    maxLines = 2,
+                )
             }
         }
     }

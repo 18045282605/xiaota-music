@@ -1,12 +1,14 @@
 package com.xiaota.app
 
 import android.content.Context
+import com.aurora06.source.AudioQuality
 import com.aurora06.source.SearchOutcome
 import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
 import com.xiaota.core.player.AuroraPlayer
+import com.xiaota.core.player.CallStateMonitor
 import com.xiaota.core.source.SourceCredentialImporter
 import com.xiaota.core.source.SourceImportKind
 import com.xiaota.core.source.SourceImportRequest
@@ -23,10 +25,14 @@ import com.xiaota.feature.sources.SourceManageUiState
 import com.xiaota.feature.tuning.MeasurementImportUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +52,9 @@ data class DiagnosticsUiState(
     val text: String = "",
     val error: String? = null,
 )
+
+/** 失败 toast（交互对齐云屿 496：失败 toast 回灌）：全局浮层，3.5 s 自动消失。 */
+data class UiToast(val id: Long, val text: String)
 
 /**
  * 进程级单例：音源仓库 + 播放器 + 搜索/诊断/音源管理/调音草稿状态。
@@ -87,12 +96,71 @@ object AppGraph {
     private val _measurementImport = MutableStateFlow(MeasurementImportUiState())
     val measurementImport: StateFlow<MeasurementImportUiState> = _measurementImport.asStateFlow()
 
+    private val _inCall = MutableStateFlow(false)
+    val inCall: StateFlow<Boolean> = _inCall.asStateFlow()
+
+    private val _toast = MutableStateFlow<UiToast?>(null)
+    val toast: StateFlow<UiToast?> = _toast.asStateFlow()
+
+    private val _bookmarks = MutableStateFlow<List<Track>>(emptyList())
+    val bookmarks: StateFlow<List<Track>> = _bookmarks.asStateFlow()
+
+    private var callMonitor: CallStateMonitor? = null
+    private var toastSeq = 0L
+    private var toastJob: Job? = null
+
     fun init(context: Context) {
         if (::player.isInitialized) return
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
+
+        // 通话态：3DA 被系统拒绝 → 瞬态回退 2ch（不锁死），挂断后重试 3DA
+        val monitor = CallStateMonitor(context.applicationContext)
+        callMonitor = monitor
+        scope.launch {
+            monitor.inCall.collect { inCall ->
+                _inCall.value = inCall
+                player.setInCall(inCall)
+                if (inCall) {
+                    engine.enterCallFallback()
+                    showToast("通话中：3DA 暂不可用，已瞬态回退 2ch；挂断后自动重试")
+                } else {
+                    engine.exitCallFallback()
+                }
+            }
+        }
+        monitor.start()
+
+        // 失败 toast / 音质回落提示：统一从播放状态回灌到全局浮层
+        scope.launch {
+            player.state.map { it.error }.distinctUntilChanged().collect { err ->
+                if (err != null) showToast(err)
+            }
+        }
+        scope.launch {
+            player.state.map { it.qualityHint }.distinctUntilChanged().collect { hint ->
+                if (hint != null) showToast(hint)
+            }
+        }
+    }
+
+    fun showToast(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val id = ++toastSeq
+        _toast.value = UiToast(id, trimmed)
+        toastJob?.cancel()
+        toastJob = scope.launch {
+            delay(3500L)
+            if (_toast.value?.id == id) _toast.value = null
+        }
+    }
+
+    fun dismissToast() {
+        toastJob?.cancel()
+        _toast.value = null
     }
 
     fun setQuery(query: String) {
@@ -104,13 +172,11 @@ object AppGraph {
         if (keyword.isEmpty()) return
         val enabled = _sourceManage.value.enabledSources
         if (enabled.isEmpty()) {
+            val message = "全部音源已禁用：请到「音源」页启用至少一个音源"
             _search.update {
-                it.copy(
-                    loading = false,
-                    outcomes = emptyList(),
-                    error = "全部音源已禁用：请到「音源」页启用至少一个音源",
-                )
+                it.copy(loading = false, outcomes = emptyList(), error = message)
             }
+            showToast(message)
             return
         }
         scope.launch {
@@ -132,8 +198,13 @@ object AppGraph {
                         },
                     )
                 }
+                report.outcomes.filter { it.error != null }.forEach { outcome ->
+                    showToast("${outcome.source.label} 搜索失败：${outcome.error}")
+                }
             }.onFailure { t ->
-                _search.update { it.copy(loading = false, error = repository.hint(t)) }
+                val message = repository.hint(t)
+                _search.update { it.copy(loading = false, error = message) }
+                showToast("搜索失败：$message")
             }
         }
     }
@@ -143,6 +214,37 @@ object AppGraph {
         val tracks = _search.value.tracks
         if (index !in tracks.indices) return
         player.play(tracks, index)
+    }
+
+    /** 切档即时重载（保进度）。 */
+    fun setQuality(quality: AudioQuality) {
+        player.setQuality(quality)
+    }
+
+    /** 切源保进度重播（只在启用音源里找同曲；无匹配时回灌失败 toast）。 */
+    fun switchSource() {
+        val enabled = _sourceManage.value.enabledSources
+        player.switchSource(enabled.ifEmpty { Source.values().toList() })
+    }
+
+    /** 本地书签：不依赖任何账号/cookie，只记当前曲目引用（Source + id）。 */
+    fun toggleBookmark(track: Track?) {
+        if (track == null) return
+        val exists = _bookmarks.value.any { it.key == track.key }
+        val updated = if (exists) {
+            _bookmarks.value.filterNot { it.key == track.key }
+        } else {
+            _bookmarks.value + track
+        }
+        _bookmarks.value = updated
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    item.copy(bookmarkCount = updated.count { it.source == item.source })
+                },
+            )
+        }
+        showToast(if (exists) "已移出书签：${track.title}" else "已加入书签：${track.title}")
     }
 
     fun refreshHealth() {
@@ -187,7 +289,9 @@ object AppGraph {
             result.onSuccess { text ->
                 _diagnostics.update { it.copy(running = false, text = text) }
             }.onFailure { t ->
-                _diagnostics.update { it.copy(running = false, error = repository.hint(t)) }
+                val message = repository.hint(t)
+                _diagnostics.update { it.copy(running = false, error = message) }
+                showToast("诊断失败：$message")
             }
         }
     }
@@ -209,30 +313,36 @@ object AppGraph {
             SourceImportRequest(source, SourceImportKind.COOKIE_TEXT, payload),
         )
         when (result) {
-            is SourceImportResult.Failed -> _sourceManage.update { state ->
-                state.copy(
-                    items = state.items.map { item ->
-                        if (item.source == source) {
-                            item.copy(failure = "${result.code} · ${result.message}")
-                        } else {
-                            item
-                        }
-                    },
-                    lastAction = "导入 ${source.label} 失败（stub）",
-                )
+            is SourceImportResult.Failed -> {
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source == source) {
+                                item.copy(failure = "${result.code} · ${result.message}")
+                            } else {
+                                item
+                            }
+                        },
+                        lastAction = "导入 ${source.label} 失败（stub）",
+                    )
+                }
+                showToast("导入 ${source.label} 失败：${result.message}")
             }
 
-            is SourceImportResult.Accepted -> _sourceManage.update { state ->
-                state.copy(
-                    items = state.items.map { item ->
-                        if (item.source == source) {
-                            item.copy(failure = null, loggedIn = true, account = result.account)
-                        } else {
-                            item
-                        }
-                    },
-                    lastAction = "${source.label} 登录态已导入",
-                )
+            is SourceImportResult.Accepted -> {
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source == source) {
+                                item.copy(failure = null, loggedIn = true, account = result.account)
+                            } else {
+                                item
+                            }
+                        },
+                        lastAction = "${source.label} 登录态已导入",
+                    )
+                }
+                showToast("${source.label} 登录态已导入")
             }
         }
     }
@@ -249,6 +359,7 @@ object AppGraph {
                 healthError = null,
             )
         }
+        showToast("已一键清除三源本地登录会话")
         refreshHealth()
     }
 
