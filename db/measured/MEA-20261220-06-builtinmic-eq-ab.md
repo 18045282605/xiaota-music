@@ -9,7 +9,7 @@ updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, eq, surround, builtin-mic, measurement]
 source: 对话 2026-12-20 云屿测量线（车机内置麦 A/B）
-evidence: ["外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2_builtinmic_1300/p0_2_builtinmic_analysis.json (sha256 2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685)", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2_builtinmic_1300/logcat_audiosdk_roundtrip.txt (sha256 64e0b797b54e8f603cf95333442f736479d03ee6927ff9d86807399533d582e7)", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-18/micrec/micrec.apk (sha256 ce6020acf0efbf2a0ef5070ee472ca0ecdfe7ff43297fd3cfa36e0139cc48934)"]
+evidence: ["evidence/20261220-R597/measurement/p0_2_builtinmic_analysis.json (13609 B, sha256 2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685)", "evidence/20261220-R597/measurement/logs/logcat_audiosdk_roundtrip.txt (7382 B, sha256 64e0b797b54e8f603cf95333442f736479d03ee6927ff9d86807399533d582e7)", "外部归档: micrec.apk in 20261220-R597_raw.zip (12785 B, sha256 ce6020acf0efbf2a0ef5070ee472ca0ecdfe7ff43297fd3cfa36e0139cc48934)", "外部归档: https://aka.doubaocdn.com/s/WCKHhqt1cF (20261220-R597_raw.zip, 16472232 B, sha256 c95cebb0d72435e95cd6bcb31e04ce35d4345b7a2f4b0f3db48a1c22aca209f1)"]
 related: [MEA-20261219-01, MEA-20261220-02, CON-AUDIO-004, CON-AUDIO-005, CON-AUDIO-022, PND-AUDIO-005, PND-AUDIO-006, PND-AUDIO-023]
 owner: 云屿测量线
 ---
@@ -23,7 +23,7 @@ owner: 云屿测量线
 ## 方法
 
 - 车机 `R3258H241597`，无人在车；桌面机 U7Pro（`Loostone PureMic U7Pro-K`）不在线，仅有蓝牙耳机麦，不能用于声学对比，故改用**车机内置麦**做同位置相对 A/B（非校准，绝对值不可用于调音；本条目只作相对比较）。
-- 新增内置麦录音探针 `com.probe.micrec`（12785 B，HDB 直装 `--user 12`，`lastUpdateTime=2026-12-20 12:55:26`）：`AudioRecord(MIC, 48000, MONO, PCM16)` 录到 `files/<name>.pcm`，通过 `ContentProvider`（`content://com.probe.micrec.files/<name>`）+ `adb exec-out content read --uri ... --user 12` 二进制拉回；本轮 13 秒完整捕获 `com.probe.meas` ch0 ESS 20–20k / T=6 s / amp=24000（含前后 200–8k 标记，录音起点比播放早 1.5 s）。APK sha256 `ce6020acf0efbf2a0ef5070ee472ca0ecdfe7ff43297fd3cfa36e0139cc48934`（工程：`C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-18/micrec/`）。
+- 新增内置麦录音探针 `com.probe.micrec`（12785 B，HDB 直装 `--user 12`，`lastUpdateTime=2026-12-20 12:55:26`）：`AudioRecord(MIC, 48000, MONO, PCM16)` 录到 `files/<name>.pcm`，通过 `ContentProvider`（`content://com.probe.micrec.files/<name>`）+ `adb exec-out content read --uri ... --user 12` 二进制拉回；本轮 13 秒完整捕获 `com.probe.meas` ch0 ESS 20–20k / T=6 s / amp=24000（含前后 200–8k 标记，录音起点比播放早 1.5 s）。APK sha256 `ce6020acf0efbf2a0ef5070ee472ca0ecdfe7ff43297fd3cfa36e0139cc48934`（原始 APK 位于外部归档 `apk/`）。
 - 软件写入与读回：`com.probe.audiosdk` 新版（16881 B）`seteq`（旧 `EqualizerManager` 反射）与 `seteqbasic`（`AudioControlManagerBasic` 反射），均写 `[bass0=3, superbass=0, bass=0, bassmid=0, mid=0, midtre=0, treble=0, supertreble=0, treble0=0]`，9 段 `ret=true`，读回均为 `eqParaCUSTOMIZE` bass0=3 其余 0。
 - 起点快照（13:06:08 复核恢复后）：`eqMode=CUSTOMIZE, eqPara=[bass0=1, superbass=-1, bass=-1, bassmid=1, mid=1, midtre=1, treble=0, supertreble=0, treble0=0], surround=2, loudness=1, volAdaptive=0, headrest=0, spatialEffect=1, soundSim=10, specField=3, sweetSpot=0, ssAdaptive=1, smartVol=1, mediaFeature=1`；测试结束已恢复并通过 snapshot 复核为同一状态。
 
@@ -53,12 +53,12 @@ owner: 云屿测量线
 
 ## 原始产物
 
-目录：`C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2_builtinmic_1300/`
+目录：`evidence/20261220-R597/measurement/logs/` + 外部归档 `20261220-R597_raw.zip` 的 `p0_2_builtinmic_1300/`
 
 - `p0_2_builtinmic_analysis.json`（13609 B，sha256 `2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685`）：6 条录音的 tau/drift/rms/31 带 dB 及全部差值。
 - 6 条录音：`p02_orig.pcm/.wav`（sha256 pcm `f3c3a9829857fe3132c46b9843c25af9da849c646adc908135ae1a96bbb7d944`）、`p02_old3.pcm`（`20cb870d...fbd06`）、`p02_basic3.pcm`（`86fd30af...e39`）、`p02_s1_orig.pcm`（`06099f16...eba8`）、`p02_s1_old3.pcm`（`a9bcc81d...a315`）、`p02_basic3_s1.pcm`（`39febdff...6565`）；48 kHz mono PCM16，1248000 B/13 s，WAV 头后同数据。
 - `logcat_audiosdk_roundtrip.txt`（7382 B，sha256 `64e0b797b54e8f603cf95333442f736479d03ee6927ff9d86807399533d582e7`）：13:06:5x 复跑旧 `seteq [3,0...]` → `seteqbasic [3,0...]` → `seteqbasic [1,-1,-1,1,1,1,0,0,0]` → snapshot 的原始 `AUDIOSDK:I` 日志（实际声学采集的 AUDIOSDK/MICREC 原始 logcat 在本轮采集后被系统清空，音频 PCM 与上述回放日志留存；采集时的 `DONE samples=624000` 等见对话记录）。
-- 分析脚本：`C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/analyze_p0_2_builtinmic.py`（复用 `analyze_ess.py`）。
+- 分析脚本：`evidence/20261220-R597/measurement/scripts/analyze_p0_2_builtinmic.py`（复用 `analyze_ess.py`）。
 - 实验后车机已恢复原厂快照（13:06:08 `snapshot` 读回与 12:21/12:49 一致）。
 
 ## 解释与影响

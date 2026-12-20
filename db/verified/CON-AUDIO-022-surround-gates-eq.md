@@ -9,7 +9,7 @@ updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, eq, surround, oem-sdk, conclusion]
 source: 对话 2026-12-20 云屿测量线（内置麦 A/B）
-evidence: ["外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2_builtinmic_1300/p0_2_builtinmic_analysis.json (sha256 2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685)", "外部: MEA-20261220-06", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2_builtinmic_1300/logcat_audiosdk_roundtrip.txt (sha256 64e0b797b54e8f603cf95333442f736479d03ee6927ff9d86807399533d582e7)"]
+evidence: ["evidence/20261220-R597/measurement/p0_2_builtinmic_analysis.json (13609 B, sha256 2a327cbd131838b5058bab90377755e03b2f8a3172898c34855babd2bcd08685)", "MEA-20261220-06", "evidence/20261220-R597/measurement/logs/logcat_audiosdk_roundtrip.txt (sha256 64e0b797b54e8f603cf95333442f736479d03ee6927ff9d86807399533d582e7)", "外部归档: https://aka.doubaocdn.com/s/WCKHhqt1cF (20261220-R597_raw.zip, 16472232 B, sha256 c95cebb0d72435e95cd6bcb31e04ce35d4345b7a2f4b0f3db48a1c22aca209f1)"]
 related: [MEA-20261220-06, MEA-20261220-07, CON-AUDIO-023, MEA-20261220-02, MEA-20261219-01, CON-AUDIO-004, CON-AUDIO-005, PND-AUDIO-005, PND-AUDIO-006]
 owner: 云屿测量线
 ---

@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-19",
+  "vehicle": "Avatr 06 / ICHU3200E16-ADV / Android 12 API31 / user 12 / serial R3258H241597",
+  "phone": {
+    "model": "Xiaomi 15",
+    "app": "com.probe.phonerec (座舱录音)",
+    "format": "48 kHz / 16-bit / mono WAV",
+    "source": "UNPROCESSED(preferred)",
+    "position": "中心耳位（固定、去壳）"
+  },
+  "player": {
+    "app": "com.probe.meas (foreground service PlayService)",
+    "path": "AudioTrack 12ch 3DA16, ENC=1001, 48k, mask=0x000B58FC, dev=bus10_3da_out, setVolume(1.0f)",
+    "sweep": "ch0, 20-20000 Hz ESS T=6.0s, amp=24000, 前后 0.5s 200-8k chirp 标记 + 0.25s 静音, total 8.5 s"
+  },
+  "media_volume": "STREAM_MUSIC 6 (confirm log 20:15:58 streamVolume:6)",
+  "env": "驻车、关窗、空调关、背景音乐暂停",
+  "sdk": {
+    "equalizer": "EqualizerManager.setEqualizerMode(CUSTOMIZE, EqualizerType, val)",
+    "surround": "AudioControlManagerAdvanced.setSurroundMode(int)",
+    "loudness": "Basic.setLoudnessMode(int)",
+    "snapshot_before": "eqMode=CUSTOMIZE eq=[1,-1,0,1,3,5,5,4,2] surround=2 loudness=1 volAdaptive=0 headrest=0 smartVol=1 spatialEffect=1 specField=3 sweetSpot=0 ssAdaptive=1 mediaFeature=1"
+  },
+  "files": {
+    "avtrrec_20261219_201721.wav": "P0 #2 五段状态连续录音 89.216 s",
+    "avtrrec_20261219_200642.wav": "ch0 单段扫频 34.6 s（手机 ch0 交叉验证）"
+  }
+}

@@ -8,7 +8,7 @@ date: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, eq, surround, oem-sdk, conclusion]
 source: 对话 2026-12-20 云屿测量线（内置麦五态）
-evidence: ["外部: MEA-20261220-07", "外部: MEA-20261220-06", "外部: C:/Users/Administrator/Doubao/chats/2026-12-19/new-chat-10/avtr_measure/records/run_20261220/p0_2b_5modes_builtinmic_1320/p0_2b_5modes_analysis.json (sha256 2a363eb8af648f25532c78efb922cdfd159efb003674aa44b7dfdd73be17108a)"]
+evidence: ["MEA-20261220-07", "MEA-20261220-06", "evidence/20261220-R597/measurement/p0_2b_5modes_analysis.json (29222 B, sha256 2a363eb8af648f25532c78efb922cdfd159efb003674aa44b7dfdd73be17108a)", "外部归档: https://aka.doubaocdn.com/s/WCKHhqt1cF (20261220-R597_raw.zip, 16472232 B, sha256 c95cebb0d72435e95cd6bcb31e04ce35d4345b7a2f4b0f3db48a1c22aca209f1)"]
 related: [MEA-20261220-07, MEA-20261220-06, CON-AUDIO-022, CON-AUDIO-004, CON-AUDIO-005, PND-AUDIO-005, PND-AUDIO-014]
 owner: 云屿测量线
 ---
