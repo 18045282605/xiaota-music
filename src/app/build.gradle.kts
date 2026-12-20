@@ -46,8 +46,9 @@ android {
 }
 
 dependencies {
-    // UI 线内部依赖：app → ui（引擎与播放核心暂不接入，app 不依赖 :engine）
+    // UI 线内部依赖：app → ui + core（音源与播放），不依赖 :engine
     implementation(project(":ui"))
+    implementation(project(":core"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")

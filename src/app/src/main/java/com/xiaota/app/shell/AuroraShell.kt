@@ -21,9 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,7 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xiaota.app.PlaceholderData
+import com.xiaota.app.AppGraph
 import com.xiaota.app.screens.LibraryScreen
 import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
@@ -52,7 +53,7 @@ import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.GlassLevel
 
-/** 一级导航：播放 / 资料库 / 调音 / 设置（首页与队列在 M3 后续迭代补）。 */
+/** 一级导航：播放 / 资料库（搜索）/ 调音 / 设置（音源状态与诊断）。 */
 enum class AuroraDestination(val label: String, val icon: ImageVector) {
     NowPlaying("播放", AuroraIcons.Play),
     Library("资料库", AuroraIcons.Library),
@@ -62,28 +63,39 @@ enum class AuroraDestination(val label: String, val icon: ImageVector) {
 
 /**
  * 车机壳：左侧窄导航栏 + 内容区 + 底部迷你播放条，全部落在 WindowInsets 安全区内。
- * 布局用 weight 自适应，目标屏 2560×1440 上常规内容净高正好是 128–983 px 换算来的 321 dp。
- * [initialDestination] / [initialGlassLevel] 仅用于预览与截图，正式运行用默认值。
+ * 数据来自 [AppGraph]：三源搜索、跨源兜底取流、Media3 播放。
  */
 @Composable
-fun AuroraShell(
-    initialDestination: AuroraDestination = AuroraDestination.NowPlaying,
-    initialGlassLevel: GlassLevel = GlassLevel.Parking,
-) {
-    var destinationKey by rememberSaveable { mutableStateOf(initialDestination.name) }
-    var glassKey by rememberSaveable { mutableStateOf(initialGlassLevel.name) }
-    var isPlaying by rememberSaveable { mutableStateOf(true) }
+fun AuroraShell() {
+    var destinationKey by rememberSaveable { mutableStateOf(AuroraDestination.Library.name) }
+    var glassKey by rememberSaveable { mutableStateOf(GlassLevel.Parking.name) }
 
     val destination = AuroraDestination.valueOf(destinationKey)
     val glassLevel = GlassLevel.valueOf(glassKey)
-    val track = PlaceholderData.track
-    val miniState = remember(isPlaying) {
-        MiniPlayerUiState(
-            title = track.title,
-            subtitle = track.artist,
-            isPlaying = isPlaying,
-        )
+
+    val playback by AppGraph.player.state.collectAsState()
+    val search by AppGraph.search.collectAsState()
+    val health by AppGraph.health.collectAsState()
+    val diagnostics by AppGraph.diagnostics.collectAsState()
+
+    LaunchedEffect(destination) {
+        if (destination == AuroraDestination.Settings) AppGraph.refreshHealth()
     }
+
+    val onPlayPause: () -> Unit = {
+        if (playback.error != null) AppGraph.player.retry() else AppGraph.player.togglePlayPause()
+    }
+
+    val currentTrack = playback.track
+    val miniState = MiniPlayerUiState(
+        title = currentTrack?.title ?: "未选择曲目",
+        subtitle = if (currentTrack == null) {
+            "在资料库搜索后点歌"
+        } else {
+            currentTrack.artistText.ifEmpty { currentTrack.source.label }
+        },
+        isPlaying = playback.isPlaying,
+    )
 
     Box(
         Modifier
@@ -129,22 +141,36 @@ fun AuroraShell(
                 ) {
                     when (destination) {
                         AuroraDestination.NowPlaying -> NowPlayingScreen(
-                            track = track,
-                            isPlaying = isPlaying,
+                            state = playback,
                             glassLevel = glassLevel,
                             onGlassLevelChange = { glassKey = it.name },
-                            onPlayPause = { isPlaying = !isPlaying },
-                            onNext = { isPlaying = true },
-                            onPrevious = {},
+                            onPlayPause = onPlayPause,
+                            onNext = { AppGraph.player.next() },
+                            onPrevious = { AppGraph.player.previous() },
+                            onSeek = { AppGraph.player.seekTo(it) },
                         )
 
-                        AuroraDestination.Library -> LibraryScreen(glassLevel = glassLevel)
+                        AuroraDestination.Library -> LibraryScreen(
+                            state = search,
+                            onQueryChange = AppGraph::setQuery,
+                            onSearch = AppGraph::search,
+                            onPick = { index ->
+                                AppGraph.playFromSearch(index)
+                                destinationKey = AuroraDestination.NowPlaying.name
+                            },
+                        )
+
                         AuroraDestination.Tuning -> TuningScreen(
                             glassLevel = glassLevel,
                             driving = glassLevel == GlassLevel.Driving,
                         )
 
-                        AuroraDestination.Settings -> SettingsScreen(glassLevel = glassLevel)
+                        AuroraDestination.Settings -> SettingsScreen(
+                            health = health,
+                            diagnostics = diagnostics,
+                            onRefreshHealth = AppGraph::refreshHealth,
+                            onRunDiagnostics = AppGraph::runDiagnostics,
+                        )
                     }
                 }
 
@@ -159,8 +185,8 @@ fun AuroraShell(
                     ) {
                         MiniPlayerBar(
                             state = miniState,
-                            onPlayPause = { isPlaying = !isPlaying },
-                            onNext = { isPlaying = true },
+                            onPlayPause = onPlayPause,
+                            onNext = { AppGraph.player.next() },
                             onExpand = { destinationKey = AuroraDestination.NowPlaying.name },
                             glassLevel = glassLevel,
                         )
@@ -208,11 +234,11 @@ private fun AuroraNavRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
         ) {
-            AuroraDestination.entries.forEach { destination ->
+            AuroraDestination.entries.forEach { item ->
                 NavRailItem(
-                    destination = destination,
-                    selected = destination == current,
-                    onClick = { onSelect(destination) },
+                    destination = item,
+                    selected = item == current,
+                    onClick = { onSelect(item) },
                 )
             }
         }

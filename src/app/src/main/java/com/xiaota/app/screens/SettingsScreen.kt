@@ -2,6 +2,7 @@ package com.xiaota.app.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,72 +22,124 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurora06.source.SourceHealth
+import com.xiaota.app.DiagnosticsUiState
+import com.xiaota.ui.components.StatusCapsule
+import com.xiaota.ui.components.StatusTone
 import com.xiaota.ui.design.AuroraColors
 import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
-import com.xiaota.ui.design.GlassLevel
 
-/** 设置占位页：外观 / 音源 / 路由诊断 / 许可证，全部为静态文案。 */
+/**
+ * 设置页 = 音源状态 + 逐源诊断。
+ * 某源 Cookie 失效/被风控时，这里能看到账号状态与失败原因，播放走跨源兜底。
+ */
 @Composable
 fun SettingsScreen(
-    glassLevel: GlassLevel,
+    health: List<SourceHealth>,
+    diagnostics: DiagnosticsUiState,
+    onRefreshHealth: () -> Unit,
+    onRunDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = listOf(
-        "外观 · 玻璃档位" to "驻车 / 行车 / 关（v0 近似材质）",
-        "音源管理" to "本地与三音源统一入口 · 占位",
-        "音频路由诊断" to "12CH 3DA / STEREO FALLBACK · 占位",
-        "关于与许可证" to "参考 QsMusic（MIT）；不引入 GPL/AGPL",
-    )
-
     Column(modifier.fillMaxSize()) {
-        Text(
-            text = "外观 / 音源 / 诊断 / 许可证 · 占位",
-            style = AuroraType.body,
-            color = AuroraColors.TextSecondary,
-        )
-        Spacer(Modifier.height(AuroraSpacing.sm))
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
         ) {
-            rows.forEach { (title, description) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(AuroraRadius.input))
-                        .background(AuroraColors.Panel.copy(alpha = if (glassLevel == GlassLevel.Off) 1f else 0.72f))
-                        .padding(horizontal = AuroraSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        style = AuroraType.title,
-                        color = AuroraColors.TextPrimary,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(AuroraSpacing.md))
-                    Text(
-                        text = description,
-                        style = AuroraType.label,
-                        color = AuroraColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            Text(
+                text = "音源状态",
+                style = AuroraType.body,
+                color = AuroraColors.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onRefreshHealth, modifier = Modifier.height(44.dp)) {
+                Text(text = "刷新")
+            }
+            Button(
+                onClick = onRunDiagnostics,
+                modifier = Modifier.height(44.dp),
+                enabled = !diagnostics.running,
+            ) {
+                Text(text = if (diagnostics.running) "诊断中…" else "诊断")
             }
         }
 
+        Spacer(Modifier.height(AuroraSpacing.xs))
+        if (health.isEmpty()) {
+            Text(
+                text = "未检测：点「刷新」读取各音源登录态",
+                style = AuroraType.caption,
+                color = AuroraColors.TextTertiary,
+            )
+        } else {
+            health.forEach { item -> HealthRow(item) }
+        }
+
+        Spacer(Modifier.height(AuroraSpacing.xs))
         Text(
-            text = "v0 · 未接播放核心与引擎，所有状态为占位",
+            text = "诊断输出（逐源搜索 → 取流验证）",
+            style = AuroraType.caption,
+            color = AuroraColors.TextTertiary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(AuroraRadius.input))
+                .background(AuroraColors.Panel.copy(alpha = 0.50f))
+                .padding(AuroraSpacing.sm)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = diagnostics.error
+                    ?: diagnostics.text.ifEmpty { "点「诊断」运行逐源搜索 + 取流，结果显示在这里。" },
+                style = AuroraType.caption,
+                color = if (diagnostics.error != null) AuroraColors.Warning else AuroraColors.TextSecondary,
+            )
+        }
+
+        Spacer(Modifier.height(AuroraSpacing.xs))
+        Text(
+            text = "QQ / 酷狗未登录只有 128k 试听；登录态失效可能被风控，建议重新扫码。",
             style = AuroraType.caption,
             color = AuroraColors.TextDecoration,
         )
     }
+}
+
+@Composable
+private fun HealthRow(item: SourceHealth) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(AuroraRadius.input))
+            .background(AuroraColors.Panel.copy(alpha = 0.72f))
+            .padding(horizontal = AuroraSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = item.source.label,
+            style = AuroraType.title,
+            color = AuroraColors.TextPrimary,
+        )
+        Spacer(Modifier.width(AuroraSpacing.sm))
+        Text(
+            text = item.account.ifEmpty { "未登录" },
+            style = AuroraType.caption,
+            color = AuroraColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        StatusCapsule(
+            text = if (item.loggedIn) "已登录" else "游客",
+            tone = if (item.loggedIn) StatusTone.Active else StatusTone.Neutral,
+        )
+    }
+    Spacer(Modifier.height(6.dp))
 }

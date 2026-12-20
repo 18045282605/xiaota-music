@@ -22,4 +22,6 @@ include(":engine")
 
 // UI 线：车机壳与设计系统 v0（M3 先行，播放核心/数据层后续按需加入 :core / :feature）。
 include(":ui")
+// 音源 + 最小播放链路（Media3 ExoPlayer 1.7.0）；不依赖 :engine。
+include(":core")
 include(":app")

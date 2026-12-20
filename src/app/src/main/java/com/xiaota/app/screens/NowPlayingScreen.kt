@@ -2,6 +2,7 @@ package com.xiaota.app.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,10 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xiaota.app.PlaceholderData
-import com.xiaota.app.PlaceholderTrack
+import com.xiaota.core.player.PlaybackState
 import com.xiaota.ui.components.AuroraCoverPlaceholder
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.StatusCapsule
@@ -42,21 +44,27 @@ import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.GlassLevel
 
 /**
- * Now Playing 静态壳：左侧 36% 封面 + 曲目信息，右侧 64% 歌词舞台，底部通栏传输条。
- * 本页不显示全局标题条，封面可用到全部安全高度；玻璃档位放在歌词舞台右上角。
- * 封面按可用高宽取方形，避免在 128–983 px 安全带内溢出。
+ * Now Playing：左侧 36% 封面 + 曲目/音源/音质，右侧 64% 歌词舞台（仍为占位），
+ * 底部通栏传输条。曲目与进度来自 [PlaybackState]（ExoPlayer + 三源取流）。
  */
 @Composable
 fun NowPlayingScreen(
-    track: PlaceholderTrack,
-    isPlaying: Boolean,
+    state: PlaybackState,
     glassLevel: GlassLevel,
     onGlassLevelChange: (GlassLevel) -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val track = state.track ?: state.requested
+    val subtitle = when {
+        track == null -> "在资料库搜索后点歌"
+        track.artistText.isNotEmpty() -> track.artistText
+        else -> track.source.label
+    }
+
     Column(modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -81,7 +89,7 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(AuroraSpacing.sm))
                 Text(
-                    text = track.title,
+                    text = track?.title ?: "未选择曲目",
                     style = AuroraType.headline,
                     color = AuroraColors.TextPrimary,
                     maxLines = 1,
@@ -89,16 +97,52 @@ fun NowPlayingScreen(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = track.artist,
+                    text = subtitle,
                     style = AuroraType.body,
                     color = AuroraColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(AuroraSpacing.xs))
+
                 Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
-                    StatusCapsule(text = track.source, showDot = false)
-                    StatusCapsule(text = track.quality, showDot = false)
+                    track?.let {
+                        StatusCapsule(text = it.source.label, showDot = false)
+                    }
+                    if (state.quality.isNotEmpty()) {
+                        StatusCapsule(text = state.quality, showDot = false)
+                    }
+                }
+
+                // 换源/试听/解析中单独一行，最多三枚，左栏宽度内不会溢出
+                if (state.usedFallback || state.trialSeconds > 0 || state.resolving) {
+                    Spacer(Modifier.height(AuroraSpacing.xxs))
+                    Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
+                        if (state.usedFallback) {
+                            StatusCapsule(text = "已换源", tone = StatusTone.Warning, showDot = false)
+                        }
+                        if (state.trialSeconds > 0) {
+                            StatusCapsule(
+                                text = "试听 ${state.trialSeconds}s",
+                                tone = StatusTone.Warning,
+                                showDot = false,
+                            )
+                        }
+                        if (state.resolving) {
+                            StatusCapsule(text = "解析中…", tone = StatusTone.Active, showDot = false)
+                        }
+                    }
+                }
+
+                state.error?.let { message ->
+                    Spacer(Modifier.height(AuroraSpacing.xs))
+                    Text(
+                        text = message,
+                        style = AuroraType.caption,
+                        color = AuroraColors.Warning,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -126,10 +170,11 @@ fun NowPlayingScreen(
 
         Spacer(Modifier.height(AuroraSpacing.xs))
         NowPlayingTransport(
-            isPlaying = isPlaying,
+            state = state,
             onPlayPause = onPlayPause,
             onNext = onNext,
             onPrevious = onPrevious,
+            onSeek = onSeek,
         )
     }
 }
@@ -174,21 +219,40 @@ private fun LyricsStage(modifier: Modifier = Modifier) {
 
 @Composable
 private fun NowPlayingTransport(
-    isPlaying: Boolean,
+    state: PlaybackState,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
 ) {
+    val duration = state.durationMs
+    val fraction = if (duration > 0L) {
+        (state.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "01:12", style = AuroraType.caption, color = AuroraColors.TextTertiary)
+            Text(
+                text = formatMs(state.positionMs),
+                style = AuroraType.caption,
+                color = AuroraColors.TextTertiary,
+            )
             Spacer(Modifier.width(AuroraSpacing.sm))
             ProgressTrack(
                 modifier = Modifier.weight(1f),
-                progress = 0.38f,
+                progress = fraction,
+                onSeekFraction = { tapped ->
+                    if (duration > 0L) onSeek((duration * tapped).toLong())
+                },
             )
             Spacer(Modifier.width(AuroraSpacing.sm))
-            Text(text = "-02:31", style = AuroraType.caption, color = AuroraColors.TextTertiary)
+            Text(
+                text = if (duration > 0L) formatMs(duration) else "--:--",
+                style = AuroraType.caption,
+                color = AuroraColors.TextTertiary,
+            )
         }
 
         Spacer(Modifier.height(AuroraSpacing.xs))
@@ -196,19 +260,32 @@ private fun NowPlayingTransport(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TransportIconButton(AuroraIcons.SkipPrevious, "上一首", onPrevious)
             Spacer(Modifier.width(AuroraSpacing.md))
-            PlayPauseButton(isPlaying = isPlaying, onClick = onPlayPause)
+            PlayPauseButton(isPlaying = state.isPlaying, onClick = onPlayPause)
             Spacer(Modifier.width(AuroraSpacing.md))
             TransportIconButton(AuroraIcons.SkipNext, "下一首", onNext)
             Spacer(Modifier.weight(1f))
-            StatusCapsule(text = "12CH · 48K · 7.1.4", tone = StatusTone.Active)
+            state.track?.let {
+                StatusCapsule(text = "${it.source.label} · 直链", tone = StatusTone.Active)
+            }
         }
     }
 }
 
 @Composable
-private fun ProgressTrack(modifier: Modifier = Modifier, progress: Float) {
+private fun ProgressTrack(
+    modifier: Modifier = Modifier,
+    progress: Float,
+    onSeekFraction: (Float) -> Unit,
+) {
     Box(
-        modifier = modifier.height(16.dp),
+        modifier = modifier
+            .height(24.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val width = size.width.toFloat()
+                    if (width > 0f) onSeekFraction((offset.x / width).coerceIn(0f, 1f))
+                }
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
@@ -275,4 +352,9 @@ private fun TransportIconButton(
             modifier = Modifier.size(22.dp),
         )
     }
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
