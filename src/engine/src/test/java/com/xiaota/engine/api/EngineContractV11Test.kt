@@ -1,6 +1,8 @@
 package com.xiaota.engine.api
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +18,17 @@ class EngineContractV11Test {
     @Test
     fun apiVersionIsBumpedForV11Additions() {
         assertEquals(2, EngineSpec.API_VERSION)
+    }
+
+    @Test
+    fun selfTestReportDegradedFieldsAreBackwardCompatibleDefaults() {
+        // 旧 5 参构造（如 LegacyV1Engine / FakeEngine）仍可编译，默认非降级。
+        val legacy = SelfTestReport(true, OutputRoute.STEREO_2CH, 0, 0, 0)
+        assertFalse(legacy.degraded)
+        assertNull(legacy.degradedReason)
+        val degraded = legacy.copy(degraded = true, degradedReason = "3DA failed")
+        assertTrue(degraded.degraded)
+        assertEquals("3DA failed", degraded.degradedReason)
     }
 
     @Test

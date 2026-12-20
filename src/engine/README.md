@@ -29,6 +29,7 @@
 | 2ch 实时渲染流水线：PCM16/float/24bit/32bit + 1–8ch + 任意采样率 → 48k → `ChannelProcessor` L/R → 10 ms 预设淡入淡出 + 130 ms 主音量数字衰减 → `LoudnessMeter` → TPDF → PCM16 | `core/StereoRenderPipeline.kt`、`core/PcmInputProcessor.kt` | `StereoRenderPipelineTest` |
 | 预设三道守卫接入：逐通道求和 `CurveGuard.report`，超限按曲线域逐次减半回缩，返回最终 `GuardReport` | `core/PresetGuard.kt`、`core/CurveGuard.kt` | `PresetGuardTest` |
 | 2ch AudioTrack 直出：48 kHz / PCM16 / STEREO，`AudioTrack.volume` 恒 1.0f；`open(STEREO_2CH)` 建轨、`submitPcm` 直推、v1.1 回调、真实 meter/status 计数 | `android/AudioOutput.kt`、`android/EngineImpl.kt` | `EngineImplTest`、`EngineImpl2chTest` |
+| 自检按路由判定：2ch 就绪（含 3DA 失败后回退/运行期回退）`passed=true` 且 `degraded/degradedReason` 标注降级原因；仅 12ch/3DA 未就绪/失败或 2ch 建轨失败 `passed=false`；启动回退保留 `fallbackReason` 并随 `onRouteChanged` 透出 | `api/EngineModels.kt`、`api/AudioEngine.kt`、`android/EngineImpl.kt` | `EngineImplTest`、`EngineContractV11Test` |
 | Media3 2ch `AudioSink` + `EngineRenderersFactory`：非阻塞写/反压续写不重跑 DSP、`getCurrentPositionUs`（已写帧 + 单调时钟）、本地文件解码接入 | `android/EngineAudioSink.kt`、`android/EngineRenderersFactory.kt` | `EngineAudioSinkTest`（含本地 WAV 读取播放） |
 
 ### 2ch 本地文件播放接法
