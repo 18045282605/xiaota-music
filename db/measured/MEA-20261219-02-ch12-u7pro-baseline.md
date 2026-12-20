@@ -1,6 +1,6 @@
 ---
 id: MEA-20261219-02
-title: ch12_final 12 路 U7 Pro 中心耳位 ESS 基线（tau / drift / rms / 十带）
+title: ch12_final 12 路 U7 Pro 中心耳位 ESS 基线（tau / drift / rms / 31 带）
 type: measurement
 status: verified
 confidence: medium
@@ -37,11 +37,11 @@ owner: 云屿调音/测量线
 | 10 | TBL | −3.83 | +4.40 | −131 | −77.1 |
 | 11 | TBR | −2.46 | +5.77 | 3 | −74.9 |
 
-- 十带（63 / 125 / 160 / 250 / 500 / 1k / 2k / 4k / 8k / 10k Hz）的 rel 值见 CSV；ch3 LFE 在 125 Hz 有峰（实测 66.9 dB）已验证
+- 十带（63 / 125 / 160 / 250 / 500 / 1k / 2k / 4k / 8k / 10k Hz）的 rel 值见子集 CSV；完整 31 频带（20–20k Hz，372 数据行）已生成 `channel_frequency_response.csv`（sha256 `4a5f00620c5a2b3f8110c3b5b422e9ae5b0e3b65b3699f3b64b1fc57ecaf7dbf`），延时表 `channel_delays.csv`（sha256 `86f9414c0ab9b0ace3197ab995f3ad32c141ac7c6a2c527e10a0cc0a9310e677`），均已放 vm `measurements/from_cloudisle/`；ch3 LFE 在 125 Hz 有峰（实测 66.9 dB）已验证
 
 ## 局限（confidence medium）
 
 - ch4（BL）仅 1 次有效；ch3（LFE）复测不一致 → 整体按 provisional 看
-- 仅 63–10k 子集；完整 30 带 `ch12_baseline.csv`（2725 B，sha256 `d08e0625160a58745ba1ec5967ebb85d3312869ed464f02fbd04bb2888cf7869`）/ `results.json`（17667 B，sha256 `f1e1dd60d5bbf33ba5b51753f1dcdee0613e66931eb4a66feebefa583ae7545b`）/ `analyze_multi.py`（sha256 `bdb474a633bb894ae1056682bf80c2edb30a50f67b642fc9f43c219d0539679b`）/ `measure_all.py`（sha256 `da28c18815cdbd9b26d6c8b0378bc6c2af902f54a2908e977a42257836604852`）已在 DESKTOP-HMMEEES 定位，待同步归档（PND-AUDIO-015）
+- 仅 63–10k 子集；完整 31 频带 `ch12_baseline.csv`（2725 B，sha256 `d08e0625160a58745ba1ec5967ebb85d3312869ed464f02fbd04bb2888cf7869`）/ `results.json`（17667 B，sha256 `f1e1dd60d5bbf33ba5b51753f1dcdee0613e66931eb4a66feebefa583ae7545b`）/ `analyze_multi.py`（sha256 `bdb474a633bb894ae1056682bf80c2edb30a50f67b642fc9f43c219d0539679b`）/ `measure_all.py`（sha256 `da28c18815cdbd9b26d6c8b0378bc6c2af902f54a2908e977a42257836604852`）已同步到 vm `measurements/from_cloudisle/`（PND-AUDIO-015）
 - 声道顺序按逻辑名 FL FR FC LFE BL BR SL SR TFL TFR TBL TBR；**物理喇叭对应（12 路→25 喇叭）未做短音定位** → PND-AUDIO-004
 - 该延时表换算成的 provisional layout 只可当解析器测试输入，不可当调音值（CON-AUDIO-012）
