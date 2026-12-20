@@ -41,31 +41,35 @@ data class GlassSpec(
  * v0 近似：API 31 没有 Android 13 的折射/背景采样 API，这里用
  * 「半透明实底 + 纵向高光 + 1 px 内描边 + 局部模糊光晕」叠出玻璃观感。
  * 真机性能不达标时应由调用方直接传 [GlassLevel.Off]，不做模糊半径动画。
+ * [driving] 为 true（行车态）时无论档位如何都强制无模糊、无光晕（[MotionSpec.Driving.disableBlur]）。
  */
-fun glassSpec(level: GlassLevel): GlassSpec = when (level) {
-    GlassLevel.Parking -> GlassSpec(
-        fill = AuroraColors.Panel.copy(alpha = 0.58f),
-        topHighlight = Color.White.copy(alpha = 0.10f),
-        border = Color.White.copy(alpha = 0.10f),
-        ambientGlow = AuroraColors.Accent.copy(alpha = 0.04f),
-        blurRadius = 12.dp,
-    )
+fun glassSpec(level: GlassLevel, driving: Boolean = false): GlassSpec {
+    val base = when (level) {
+        GlassLevel.Parking -> GlassSpec(
+            fill = AuroraColors.Panel.copy(alpha = 0.58f),
+            topHighlight = Color.White.copy(alpha = 0.10f),
+            border = Color.White.copy(alpha = 0.10f),
+            ambientGlow = AuroraColors.Accent.copy(alpha = 0.04f),
+            blurRadius = 12.dp,
+        )
 
-    GlassLevel.Driving -> GlassSpec(
-        fill = AuroraColors.Panel.copy(alpha = 0.92f),
-        topHighlight = Color.White.copy(alpha = 0.05f),
-        border = Color.White.copy(alpha = 0.08f),
-        ambientGlow = Color.Transparent,
-        blurRadius = 0.dp,
-    )
+        GlassLevel.Driving -> GlassSpec(
+            fill = AuroraColors.Panel.copy(alpha = 0.92f),
+            topHighlight = Color.White.copy(alpha = 0.05f),
+            border = Color.White.copy(alpha = 0.08f),
+            ambientGlow = Color.Transparent,
+            blurRadius = 0.dp,
+        )
 
-    GlassLevel.Off -> GlassSpec(
-        fill = AuroraColors.CardSolid,
-        topHighlight = Color.Transparent,
-        border = Color.White.copy(alpha = 0.06f),
-        ambientGlow = Color.Transparent,
-        blurRadius = 0.dp,
-    )
+        GlassLevel.Off -> GlassSpec(
+            fill = AuroraColors.CardSolid,
+            topHighlight = Color.Transparent,
+            border = Color.White.copy(alpha = 0.06f),
+            ambientGlow = Color.Transparent,
+            blurRadius = 0.dp,
+        )
+    }
+    return if (driving) base.copy(ambientGlow = Color.Transparent, blurRadius = 0.dp) else base
 }
 
 /**
@@ -77,9 +81,10 @@ fun GlassSurface(
     level: GlassLevel = GlassLevel.Parking,
     shape: Shape = AuroraRadius.cardShape,
     contentPadding: PaddingValues = PaddingValues(AuroraSpacing.lg),
+    driving: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val spec = remember(level) { glassSpec(level) }
+    val spec = remember(level, driving) { glassSpec(level, driving) }
 
     Box(modifier = modifier.clip(shape)) {
         // 实底：保证深色场景下文字对比度不低于层级要求
