@@ -1,0 +1,85 @@
+{
+  "test": "T4",
+  "section": "§5-4",
+  "input_format": "float32 LE interleaved 16ch; 未列出的通道为 0",
+  "order": "gain -> PEQ cascade -> delay -> polarity -> mute（与 ChannelProcessor.kt 一致；若分支顺序不同须在绑定记录中注明并单独评估）",
+  "gain": {
+    "cases": [
+      {
+        "gainDb": 0.0,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0,
+        "expected_linear_ratio": 1.0
+      },
+      {
+        "gainDb": -6.020599913279624,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0,
+        "expected_linear_ratio": 0.5
+      },
+      {
+        "gainDb": 6.020599913279624,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0,
+        "expected_linear_ratio": 2.0
+      }
+    ],
+    "criteria": "稳态 RMS 增益误差 ≤0.01 dB；gainDb=0 逐位直通（0 LSB）"
+  },
+  "polarity": {
+    "cases": [
+      {
+        "polarity": -1,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0
+      },
+      {
+        "polarity": 1,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0
+      }
+    ],
+    "criteria": "polarity=-1 输出 = -输入（dither off 逐样本 0 LSB）"
+  },
+  "mute": {
+    "cases": [
+      {
+        "mute": true,
+        "input": "sine1k_ch0_1024f.f32",
+        "ch": 0
+      }
+    ],
+    "criteria": "mute=true 输出全 0（dither off 0 LSB）"
+  },
+  "delay": "delay_criteria.json",
+  "peq": "peq_expected.json",
+  "crosstalk": {
+    "channels_tested": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "input_templates": [
+      "impulse_ch0_1024f.f32",
+      "sine1k_ch0_1024f.f32"
+    ],
+    "criteria": {
+      "dither_off": "非目标输出通道全 0（0 LSB）",
+      "dither_on": "非目标输出通道 max |q| ≤1 LSB 且与输入无相关信号",
+      "adjacent_channel_leakage_db_max": -120.0
+    }
+  }
+}

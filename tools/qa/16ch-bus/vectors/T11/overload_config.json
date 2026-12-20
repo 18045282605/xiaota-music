@@ -1,0 +1,23 @@
+{
+  "test": "T11",
+  "section": "§7-4",
+  "description": "限幅器 +6 dB 过载测试：输出不超过 ceiling (-1 dBFS)",
+  "ceiling_dbfs": -1.0,
+  "ceiling_linear": 0.8912509381337456,
+  "preset_gain_db": 6.0,
+  "overload_db": 6.0,
+  "inputs": {
+    "steady": "input_overload_1024f.f32",
+    "burst": "input_overload_burst_4096f.f32"
+  },
+  "note": "输入峰值 -1 dBFS + 预设 +6 dB = 内部 +5 dBFS（相对 ceiling -1 dBFS 过载 +6 dB）",
+  "criteria": {
+    "max_sample_peak_dbfs": -1.0,
+    "true_peak_dbtp_max": -1.0,
+    "samples_over_ceiling_max": 0,
+    "overshoot_db_max": 0.0,
+    "nonfinite_samples_max": 0,
+    "dc_offset_abs_max": 0.01,
+    "post_overload_return_overshoot_db_max": 0.0
+  }
+}

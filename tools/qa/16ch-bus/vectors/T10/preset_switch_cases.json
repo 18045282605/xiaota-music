@@ -1,0 +1,202 @@
+{
+  "test": "T10",
+  "section": "§7-3",
+  "description": "预设切换平滑；A/B 响度差 ≤1 LU 再交人耳判断；干/湿 A/B 过渡 150–300 ms",
+  "input": "input_sine997_1024f.f32",
+  "presets": {
+    "A_flat": {
+      "channels": [
+        {
+          "index": 0,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 1,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 2,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 3,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 4,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 5,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 6,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 7,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 8,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 9,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 10,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 11,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 12,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 13,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 14,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        },
+        {
+          "index": 15,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": []
+        }
+      ]
+    },
+    "B_peq": {
+      "channels": [
+        {
+          "index": 0,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": [
+            {
+              "type": "PK",
+              "fcHz": 1000.0,
+              "gainDb": 3.0,
+              "q": 1.4142135623730951
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "gainDb": 0.0,
+          "polarity": 1,
+          "delayMs": 0.0,
+          "peq": [
+            {
+              "type": "PK",
+              "fcHz": 1000.0,
+              "gainDb": 3.0,
+              "q": 1.4142135623730951
+            }
+          ]
+        }
+      ]
+    },
+    "B_ambience_on": {
+      "ambience": {
+        "enabled": true,
+        "aux": [
+          {
+            "index": 12,
+            "enabled": true,
+            "wetDb": -20.0
+          }
+        ]
+      }
+    }
+  },
+  "sequence": [
+    {
+      "from": "A_flat",
+      "to": "B_peq",
+      "at_block": 100,
+      "measure_transition_ms": true
+    },
+    {
+      "from": "B_peq",
+      "to": "B_ambience_on",
+      "at_block": 400,
+      "measure_transition_ms": true
+    },
+    {
+      "from": "B_ambience_on",
+      "to": "A_flat",
+      "at_block": 700,
+      "measure_transition_ms": true
+    }
+  ],
+  "acoustic_judgment_range_hz": [
+    20,
+    8000
+  ],
+  "acoustic_scope_note": "实车声学 A/B 判定限 20–8000 Hz（>10 kHz 不可信）；LUFS 仍按 BS.1770-4 全频计量",
+  "criteria": {
+    "transition_ms_min": 150.0,
+    "transition_ms_max": 300.0,
+    "click_max_delta_factor": 1.2,
+    "lufs_ab_diff_lu_max": 1.0,
+    "peak_dbfs_max": -1.0,
+    "no_zero_run_ms_max": 1.0,
+    "note": "A/B 响度用同一输入、同一时长（≥10 s）分别积分测量；|LUFS(A)-LUFS(B)| ≤1.0 LU 才可进入听感 A/B"
+  }
+}
