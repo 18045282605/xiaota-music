@@ -34,7 +34,7 @@ class EngineAudioSink internal constructor(
     constructor(
         context: Context,
         fallbackResync: ((Long) -> Unit)? = null,
-    ) : this(DefaultAudioOutputFactory, fallbackResync)
+    ) : this(DefaultAudioOutputFactory(context), fallbackResync)
 
     private var listener: AudioSink.Listener? = null
 

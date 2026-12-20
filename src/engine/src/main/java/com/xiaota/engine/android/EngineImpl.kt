@@ -15,6 +15,9 @@ import com.xiaota.engine.api.TuningPreset
 import com.xiaota.engine.core.PcmEncoding
 import com.xiaota.engine.core.PresetGuard
 import com.xiaota.engine.core.StereoRenderPipeline
+import com.xiaota.engine.core.ThreeDaPacketizer
+import com.xiaota.engine.core.ThreeDaProtocol
+import com.xiaota.engine.core.ThreeDaRenderPipeline
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,23 +37,39 @@ import java.nio.ByteOrder
  *    [EngineRenderersFactory] / [EngineAudioSink]（共用同一套 DSP 与 AudioTrack 输出代码）；
  *  - 回调 v1.1 语义：open/close/手动切路由/运行期回退触发 onRouteChanged，自动回退随后触发 onFallbackResync。
  *
- * 明确不做（留给后续）：12ch / 3DA 真车直出（`open(THREE_DA_12CH)` 仍明确失败）、原厂 pin/restore、UI 改动。
+ * M1c 增量：`open(THREE_DA_12CH)` 走真实 12ch 3DA 输出路径（按 `AudioDeviceInfo.address` 含
+ * `bus10_3da_out` 选设备，[ThreeDaPacketizer] 组 44,472 B 包，AudioTrack.volume 恒 1.0f）；
+ * 打开失败仍返回 false 并锁本次进程 2ch，由调用方按契约 `open(STEREO_2CH)`；写失败/看门狗回退
+ * 语义由 [Avtr3daAudioSink] / [RoutingAudioSink] 承载。原厂 pin/restore 不在本类范围。
  * 控制方法线程安全；音频线程（Media3 playback 线程 / 直推调用线程）零分配、无锁。
  */
 class EngineImpl @JvmOverloads constructor(
-    @Suppress("UNUSED_PARAMETER") context: Context? = null,
+    context: Context? = null,
 ) : AudioEngine {
 
-    private var outputFactory: AudioOutputFactory = DefaultAudioOutputFactory
+    private var outputFactory: AudioOutputFactory = DefaultAudioOutputFactory(context)
     private val pipeline = StereoRenderPipeline(EngineSpec.SAMPLE_RATE)
+    private val threeDaPipeline = ThreeDaRenderPipeline(EngineSpec.SAMPLE_RATE)
+    private var packetizerFactory: () -> ThreeDaPacketizer = { ThreeDaPacketizer() }
+    private var packetizer: ThreeDaPacketizer = packetizerFactory()
 
     internal constructor(context: Context?, outputFactory: AudioOutputFactory) : this(context) {
         this.outputFactory = outputFactory
     }
 
+    internal constructor(
+        context: Context?,
+        outputFactory: AudioOutputFactory,
+        packetizerFactory: () -> ThreeDaPacketizer,
+    ) : this(context, outputFactory) {
+        this.packetizerFactory = packetizerFactory
+        this.packetizer = packetizerFactory()
+    }
+
     private val lock = Any()
 
     private var opened: Boolean = false
+    @Volatile
     private var route: OutputRoute? = null
     private var routingMode: RoutingMode = RoutingMode.AUTO
     private var engineMode: EngineMode = EngineMode.DEFAULT
@@ -93,15 +112,7 @@ class EngineImpl @JvmOverloads constructor(
             before = statusLocked()
             output?.release()
             output = null
-            pcmScratch = null
-            inputSampleRate = -1
-            inputChannels = 0
-            inputEncoding = 0
-            pipeline.reset()
-            packetsWritten = 0
-            packetsDrained = 0
-            underruns = 0
-            shortWrites = 0
+            resetStreamStateLocked()
             this.sampleRate = effectiveRate
             when (route) {
                 OutputRoute.STEREO_2CH -> {
@@ -134,21 +145,58 @@ class EngineImpl @JvmOverloads constructor(
                 OutputRoute.THREE_DA_12CH -> {
                     opened = false
                     this.route = null
-                    val reason = if (routingMode == RoutingMode.AUTO && threeDaLockedToStereo) {
-                        "3DA locked to stereo for this process after an earlier failure: $fallbackReason"
+                    if (routingMode == RoutingMode.AUTO && threeDaLockedToStereo) {
+                        val reason = "3DA locked to stereo for this process after an earlier failure: $fallbackReason"
+                        fallbackReason = reason
+                        lastError = reason
+                        ok = false
                     } else {
-                        "3DA output unavailable: EngineImpl M1b-2ch-render skeleton has no AudioTrack/3DA sink yet"
+                        val created = try {
+                            outputFactory.openThreeDa(effectiveRate, null, 0)
+                        } catch (t: Throwable) {
+                            null
+                        }
+                        if (created != null && created.play()) {
+                            output = created
+                            opened = true
+                            this.route = OutputRoute.THREE_DA_12CH
+                            fallbackReason = null
+                            lastError = null
+                            threeDaLockedToStereo = false
+                            ok = true
+                        } else {
+                            created?.release()
+                            val reason = "3DA output unavailable: no output device with address containing " +
+                                "${ThreeDaProtocol.DEVICE_ADDRESS_HINT} or AudioTrack(" +
+                                "ENC=${ThreeDaProtocol.ENCODING_3DA_16BIT}, ${ThreeDaProtocol.SAMPLE_RATE}, " +
+                                "${ThreeDaProtocol.CHANNELS}ch) open failed"
+                            fallbackReason = reason
+                            lastError = reason
+                            threeDaLockedToStereo = true
+                            ok = false
+                        }
                     }
-                    fallbackReason = reason
-                    lastError = reason
-                    threeDaLockedToStereo = true
-                    ok = false
                 }
             }
             after = statusLocked()
         }
         if (after != before) dispatchRouteChanged(after)
         return ok
+    }
+
+    private fun resetStreamStateLocked() {
+        pcmScratch = null
+        inputSampleRate = -1
+        inputChannels = 0
+        inputEncoding = 0
+        pipeline.reset()
+        threeDaPipeline.reset()
+        packetizer = packetizerFactory()
+        packetizer.reset()
+        packetsWritten = 0
+        packetsDrained = 0
+        underruns = 0
+        shortWrites = 0
     }
 
     override fun close() {
@@ -162,11 +210,7 @@ class EngineImpl @JvmOverloads constructor(
             opened = false
             route = null
             fallbackReason = null
-            pcmScratch = null
-            inputSampleRate = -1
-            inputChannels = 0
-            inputEncoding = 0
-            pipeline.reset()
+            resetStreamStateLocked()
             after = statusLocked()
         }
         old?.release()
@@ -192,6 +236,7 @@ class EngineImpl @JvmOverloads constructor(
         val guarded = PresetGuard.enforce(preset)
         val applied = guarded.preset
         pipeline.setPreset(applied.channel(0), applied.channel(1))
+        threeDaPipeline.setPreset(applied.channel(0), applied.channel(1))
         synchronized(lock) {
             activePresetId = applied.id
         }
@@ -201,6 +246,7 @@ class EngineImpl @JvmOverloads constructor(
     override fun setMasterVolume(volume: Float) {
         val v = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
         pipeline.setMasterVolume(v)
+        threeDaPipeline.setMasterVolume(v)
         synchronized(lock) {
             masterVolume = v
         }
@@ -224,21 +270,22 @@ class EngineImpl @JvmOverloads constructor(
         syncUnderrunsLocked()
         val rms = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
         val peak = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
-        rms[0] = pipeline.rmsDbLeft
-        rms[1] = pipeline.rmsDbRight
-        peak[0] = pipeline.peakDbLeft
-        peak[1] = pipeline.peakDbRight
+        val isThreeDa = route == OutputRoute.THREE_DA_12CH
+        rms[0] = if (isThreeDa) threeDaPipeline.rmsDbLeft else pipeline.rmsDbLeft
+        rms[1] = if (isThreeDa) threeDaPipeline.rmsDbRight else pipeline.rmsDbRight
+        peak[0] = if (isThreeDa) threeDaPipeline.peakDbLeft else pipeline.peakDbLeft
+        peak[1] = if (isThreeDa) threeDaPipeline.peakDbRight else pipeline.peakDbRight
         MeterSnapshot(
             rmsDb = rms,
             peakDb = peak,
-            lufsM = pipeline.lufsM,
-            lufsS = pipeline.lufsS,
-            lufsI = pipeline.lufsI,
-            truePeakDb = pipeline.truePeakDb,
+            lufsM = if (isThreeDa) threeDaPipeline.lufsM else pipeline.lufsM,
+            lufsS = if (isThreeDa) threeDaPipeline.lufsS else pipeline.lufsS,
+            lufsI = if (isThreeDa) threeDaPipeline.lufsI else pipeline.lufsI,
+            truePeakDb = if (isThreeDa) threeDaPipeline.truePeakDb else pipeline.truePeakDb,
             packetsWritten = packetsWritten,
             underruns = underruns,
             shortWrites = shortWrites,
-            cpuLoadEstimate = pipeline.cpuLoadEstimate,
+            cpuLoadEstimate = if (isThreeDa) threeDaPipeline.cpuLoadEstimate else pipeline.cpuLoadEstimate,
         )
     }
 
@@ -267,6 +314,8 @@ class EngineImpl @JvmOverloads constructor(
                 degraded = degraded,
                 degradedReason = if (degraded) fallback else null,
             )
+        } else if (s.opened && s.route == OutputRoute.THREE_DA_12CH) {
+            selfTestThreeDaLocked(s)
         } else {
             val reason = fallback ?: s.lastError ?: when {
                 !s.opened -> "output not opened"
@@ -286,6 +335,86 @@ class EngineImpl @JvmOverloads constructor(
                 ),
             )
         }
+    }
+
+    /**
+     * 3DA 路由启动自检（契约 §5）：连续写 150 个 3DA16 包（≈3.13 s）并统计 underrun / 短写。
+     * 使用独立打包器写静音包，不扰动当前播放流与主 packetizer。仅在 [selfTest] 的锁内调用。
+     * 注意：12ch 回采与合法包样本 sha 尚未在实车验证（仅 JVM/离线验证）。
+     */
+    private fun selfTestThreeDaLocked(s: EngineStatus): SelfTestReport {
+        val out = output
+        val details = ArrayList<String>(5)
+        val t0 = System.nanoTime()
+        var short = 0L
+        var error: String? = null
+        var underrunsAfter = s.underruns
+        if (out == null) {
+            error = "3DA output is null"
+        } else {
+            val testPacketizer = try {
+                packetizerFactory()
+            } catch (t: Throwable) {
+                error = "3DA packetizer init failed: ${t.message ?: t.javaClass.simpleName}"
+                null
+            }
+            if (testPacketizer != null) {
+                try {
+                    val frames = DoubleArray(testPacketizer.channels)
+                    val perPacket = testPacketizer.payloadFrames
+                    var p = 0
+                    while (p < SELF_TEST_PACKETS && error == null) {
+                        var f = 0
+                        while (f < perPacket) {
+                            testPacketizer.pushFrame(frames, 0)
+                            f++
+                        }
+                        val pending = testPacketizer.pendingBuffer()
+                        if (pending == null) {
+                            error = "3DA packetizer produced no pending packet at #$p"
+                            break
+                        }
+                        while (pending.hasRemaining()) {
+                            val remaining = pending.remaining()
+                            val w = out.writeBlocking(pending, remaining)
+                            if (w <= 0) {
+                                error = "3DA selfTest write failed ($w) at packet #$p"
+                                break
+                            }
+                            if (w < remaining) short++
+                        }
+                        if (error == null) testPacketizer.markPendingConsumed()
+                        p++
+                    }
+                    underrunsAfter = maxOf(underrunsAfter, out.underrunCount.toLong())
+                } catch (t: Throwable) {
+                    error = "3DA selfTest write threw: ${t.message ?: t.javaClass.simpleName}"
+                }
+            }
+        }
+        underruns = maxOf(underruns, underrunsAfter)
+        val durationMs = (System.nanoTime() - t0) / 1_000_000L
+        val passed = error == null && underrunsAfter == 0L && short == 0L
+        details.add(
+            "route=THREE_DA_12CH: 12ch 3DA16 output ready " +
+                "(ENC=${ThreeDaProtocol.ENCODING_3DA_16BIT}, ${ThreeDaProtocol.SAMPLE_RATE}, " +
+                "${ThreeDaProtocol.CHANNELS}ch, packet=${ThreeDaProtocol.PACKET_BYTES}B)",
+        )
+        details.add(
+            "selfTest wrote $SELF_TEST_PACKETS packets (${SELF_TEST_PACKETS * ThreeDaProtocol.PAYLOAD_FRAMES} frames) " +
+                "durationMs=$durationMs underruns=$underrunsAfter shortWrites=$short",
+        )
+        details.add("opened=true route=THREE_DA_12CH sampleRate=${s.sampleRate} outChannels=${s.outChannels}")
+        details.add("12ch capture / legal packet sha not verified on real car (JVM/offline only)")
+        if (error != null) details.add("reason=$error")
+        return SelfTestReport(
+            passed = passed,
+            route = OutputRoute.THREE_DA_12CH,
+            packetsWritten = SELF_TEST_PACKETS,
+            underrunCount = underrunsAfter,
+            durationMs = durationMs,
+            details = details,
+        )
     }
 
     override fun diagnosticsJson(): String {
@@ -314,10 +443,11 @@ class EngineImpl @JvmOverloads constructor(
     }
 
     /**
-     * Android 扩展：向已打开的 2ch 引擎直推 PCM（测量 / 自检 / 本地 PCM 回放验证用）。
+     * Android 扩展：向已打开的引擎直推 PCM（测量 / 自检 / 本地 PCM 回放验证用）。
      *
      * 支持 PCM16 / float / 24bit / 32bit、1–8ch、任意输入采样率（内部重采样到 48 kHz）；
-     * 阻塞写满所有渲染输出后返回。仅在 `open(STEREO_2CH)` 后可用，否则返回 0。
+     * 阻塞写满所有渲染输出后返回。2ch 路由输出 PCM16 到 2ch AudioTrack；3DA 路由经
+     * [ThreeDaPacketizer] 组成 44,472 B 包写 12ch AudioTrack。未打开时返回 0。
      * Media3 播放本地文件不需要调用本方法，走 [EngineRenderersFactory]。
      */
     @JvmOverloads
@@ -335,13 +465,21 @@ class EngineImpl @JvmOverloads constructor(
             lastError = "unsupported submitPcm input: channels=$channelCount sampleRate=$sampleRate encoding=$encoding"
             return 0
         }
+        val isThreeDa = route == OutputRoute.THREE_DA_12CH
         val totalIn = input.remaining()
         if (inputSampleRate != sampleRate || inputChannels != channelCount || inputEncoding != encoding) {
-            pipeline.configureInput(sampleRate, channelCount, encoding)
-            pcmScratch = ByteBuffer.allocateDirect(pipeline.maxOutputFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            if (isThreeDa) {
+                threeDaPipeline.configureInput(sampleRate, channelCount, encoding)
+            } else {
+                pipeline.configureInput(sampleRate, channelCount, encoding)
+                pcmScratch = ByteBuffer.allocateDirect(pipeline.maxOutputFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            }
             inputSampleRate = sampleRate
             inputChannels = channelCount
             inputEncoding = encoding
+        }
+        if (isThreeDa) {
+            return submitPcmThreeDa(out, input, sampleRate, channelCount, encoding, endOfStream)
         }
         val scratch = pcmScratch ?: return 0
         while (input.hasRemaining()) {
@@ -368,6 +506,95 @@ class EngineImpl @JvmOverloads constructor(
         return totalIn - input.remaining()
     }
 
+    private fun submitPcmThreeDa(
+        out: AudioOutput,
+        input: ByteBuffer,
+        @Suppress("UNUSED_PARAMETER") sampleRate: Int,
+        @Suppress("UNUSED_PARAMETER") channelCount: Int,
+        @Suppress("UNUSED_PARAMETER") encoding: Int,
+        endOfStream: Boolean,
+    ): Int {
+        val totalIn = input.remaining()
+        val p = threeDaPipeline
+        val pk = packetizer
+        val stride = p.channelCount
+        var failed = false
+
+        fun pushFrames(frames: Int): Boolean {
+            var i = 0
+            while (i < frames) {
+                if (pk.hasPending() && !writePendingPacketBlocking(out)) {
+                    failed = true
+                    return false
+                }
+                val complete = pk.pushFrame(p.outFrames, i * stride)
+                i++
+                if (complete && !writePendingPacketBlocking(out)) {
+                    failed = true
+                    return false
+                }
+            }
+            return true
+        }
+
+        while (input.hasRemaining()) {
+            val n = p.processNext(input)
+            if (n > 0) {
+                if (!pushFrames(n)) break
+                updateThreeDaCounters()
+            }
+        }
+        if (endOfStream && !failed) {
+            while (true) {
+                val n = p.drainTail()
+                if (n <= 0) break
+                if (!pushFrames(n)) break
+            }
+            if (!failed) {
+                if (pk.hasPending() && !writePendingPacketBlocking(out)) failed = true
+                if (!failed && pk.hasPartial()) {
+                    pk.padTailToPacket()
+                    if (!writePendingPacketBlocking(out)) failed = true
+                }
+                if (!failed) {
+                    p.resetInputStage()
+                    updateThreeDaCounters()
+                }
+            }
+        }
+        updateThreeDaCounters()
+        return totalIn - input.remaining()
+    }
+
+    private fun writePendingPacketBlocking(out: AudioOutput): Boolean {
+        val pk = packetizer
+        val pending = pk.pendingBuffer() ?: return true
+        while (pending.hasRemaining()) {
+            val remaining = pending.remaining()
+            val w = out.writeBlocking(pending, remaining)
+            if (w <= 0) {
+                val reason = "3DA write failed ($w)"
+                val posUs = threeDaPositionUs()
+                fallbackToStereo(reason, posUs)
+                return false
+            }
+            if (w < remaining) shortWrites++
+        }
+        pk.markPendingConsumed()
+        if (pk.packetsDrained > packetsDrained) packetsDrained = pk.packetsDrained
+        return true
+    }
+
+    private fun updateThreeDaCounters() {
+        val built = packetizer.packetsBuilt
+        if (built > packetsWritten) packetsWritten = built
+        val drained = packetizer.packetsDrained
+        if (drained > packetsDrained) packetsDrained = drained
+    }
+
+    private fun threeDaPositionUs(): Long =
+        threeDaPipeline.framesProcessed * 1_000_000L / EngineSpec.SAMPLE_RATE
+
     private fun updatePacketCounters() {
         val p = pipeline.framesProcessed / 1024L
         if (p > packetsWritten) {
@@ -389,14 +616,41 @@ class EngineImpl @JvmOverloads constructor(
     }
 
     /**
-     * 运行期 3DA 失败后自动回退 2ch 的状态迁移（M1b-3DA 时由 RoutingAudioSink/看门狗调用）。
-     * 锁定本次进程为 2ch，并依次触发 onRouteChanged、onFallbackResync。
+     * 运行期 3DA 失败后自动回退 2ch 的状态迁移（写失败 / 6 s 看门狗）。
+     * 锁定本次进程为 2ch；若当前是 3DA 路由则释放 3DA 输出并按 2ch 重建 AudioTrack，
+     * 随后依次触发 onRouteChanged、onFallbackResync。
      */
     internal fun fallbackToStereo(reason: String, failedPositionUs: Long) {
         val after: EngineStatus
         val cb: EngineCallbacks?
+        var old: AudioOutput? = null
         synchronized(lock) {
-            opened = true
+            val wasThreeDa = route == OutputRoute.THREE_DA_12CH
+            if (wasThreeDa) {
+                old = output
+                output = null
+                val created = try {
+                    outputFactory.open(EngineSpec.SAMPLE_RATE, null, 0)
+                } catch (t: Throwable) {
+                    null
+                }
+                if (created != null && created.play()) {
+                    output = created
+                    opened = true
+                    pipeline.reset()
+                    threeDaPipeline.reset()
+                    packetizer = packetizerFactory()
+                    pcmScratch = null
+                    inputSampleRate = -1
+                    inputChannels = 0
+                    inputEncoding = 0
+                } else {
+                    created?.release()
+                    opened = false
+                }
+            } else {
+                opened = true
+            }
             route = OutputRoute.STEREO_2CH
             fallbackReason = reason
             lastError = reason
@@ -404,6 +658,7 @@ class EngineImpl @JvmOverloads constructor(
             after = statusLocked()
             cb = callbacks
         }
+        old?.release()
         if (cb == null) return
         try {
             cb.onRouteChanged(after)
@@ -449,5 +704,9 @@ class EngineImpl @JvmOverloads constructor(
             lastError = lastError,
             factorySdkAvailable = factorySdkAvailable,
         )
+    }
+
+    private companion object {
+        const val SELF_TEST_PACKETS = 150
     }
 }
