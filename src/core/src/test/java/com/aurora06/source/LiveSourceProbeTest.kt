@@ -1,0 +1,101 @@
+package com.aurora06.source
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import kotlin.test.Test
+
+/**
+ * 真实联网诊断（默认跳过，只有设置环境变量 LIVE_SOURCE_PROBE=1 才跑）：
+ * 逐个音源验证「能搜到、能取流、能播」并打印失败细节，不吞异常。
+ */
+class LiveSourceProbeTest {
+
+    @Test
+    fun probeAllSources() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val kit = SourceKit(MemorySessionStore())
+        runBlocking {
+            for (source in Source.values()) {
+                println("===== ${source.name} / ${source.label} =====")
+                val t0 = System.currentTimeMillis()
+                val tracks = try {
+                    kit.search(source, "晴天 周杰伦", 3).also {
+                        println("search OK ${it.size} in ${System.currentTimeMillis() - t0}ms")
+                        it.take(2).forEach { tr ->
+                            println("  -> ${tr.title} / ${tr.artistText} dur=${tr.durationMs} id=${tr.id} media=${tr.mediaId} extra=${tr.extra}")
+                        }
+                    }
+                } catch (e: Throwable) {
+                    println("search FAIL ${diagError(e)} detail=${(e as? SourceException)?.detail}")
+                    emptyList()
+                }
+                val first = tracks.firstOrNull() ?: continue
+                for (q in listOf(AudioQuality.EXHIGH, AudioQuality.STANDARD, AudioQuality.LOSSLESS)) {
+                    val t1 = System.currentTimeMillis()
+                    try {
+                        val s = kit.resolve(first, q)
+                        val pr = probeStream(kit.clientForProbe(), s.url, refererFor(source))
+                        println("resolve[$q] OK in ${System.currentTimeMillis() - t1}ms quality=${s.quality} trial=${s.trial} bitrate=${s.bitrate} len=${s.contentLength} note=${s.note}")
+                        println("  url=${s.url.take(140)}")
+                        println("  playback probe: ${pr.summary()} hex=${pr.headHex}")
+                    } catch (e: Throwable) {
+                        println("resolve[$q] FAIL in ${System.currentTimeMillis() - t1}ms ${diagError(e)} detail=${(e as? SourceException)?.detail} http=${(e as? SourceException)?.httpCode}")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun probeKugouRaw() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val client = defaultSourceHttp()
+        runBlocking {
+            // 1) mobilecdn search raw
+            val url = "https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=%E6%99%B4%E5%A4%A9&page=1&pagesize=3"
+            try {
+                client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()).execute().use { r ->
+                    val body = r.body?.string().orEmpty()
+                    println("KG mobilecdn search http=${r.code} len=${body.length} head=${body.take(400)}")
+                }
+            } catch (e: Throwable) {
+                println("KG mobilecdn search EX ${e.javaClass.simpleName}: ${e.message}")
+            }
+            // 2) getSongInfo raw with known hash from mobile search
+            try {
+                val o = SourceJson.parseToJsonElement(
+                    client.newCall(
+                        Request.Builder().url("https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=%E6%99%B4%E5%A4%A9&page=1&pagesize=1")
+                            .header("User-Agent", "Mozilla/5.0").build()
+                    ).execute().use { it.body?.string().orEmpty() }
+                ).obj()
+                val info = o?.obj("data")?.arr("info")?.firstOrNull().obj()
+                val hash = info?.str("hash")
+                println("KG mobile first hash=$hash")
+                if (hash != null) {
+                    val u2 = "https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=$hash"
+                    client.newCall(Request.Builder().url(u2).header("User-Agent", "Mozilla/5.0 (Linux; Android 12)").build()).execute().use { r ->
+                        val body = r.body?.string().orEmpty()
+                        println("KG getSongInfo http=${r.code} len=${body.length} head=${body.take(500)}")
+                    }
+                    val u3 = "http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=$hash"
+                    client.newCall(Request.Builder().url(u3).header("User-Agent", "Mozilla/5.0 (Linux; Android 12)").build()).execute().use { r ->
+                        val body = r.body?.string().orEmpty()
+                        println("KG getSongInfo(http) http=${r.code} len=${body.length} head=${body.take(500)}")
+                    }
+                }
+            } catch (e: Throwable) {
+                println("KG raw EX ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    private fun refererFor(source: Source): String? = when (source) {
+        Source.QQ -> "https://y.qq.com/"
+        Source.KUGOU -> "https://www.kugou.com/"
+        else -> null
+    }
+
+    private fun SourceKit.clientForProbe(): OkHttpClient = defaultSourceHttp()
+}
