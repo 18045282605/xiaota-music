@@ -5,11 +5,11 @@ import kotlinx.serialization.Serializable
 /**
  * 小塔音乐 · 声学引擎（AURORA Audio Engine）对外常量。
  *
- * 契约版本：docs/引擎契约_v1.md。这里的数值是 v1 冻结口径，改动需同步升 API_VERSION。
+ * 契约版本：docs/引擎契约_v1.md（v1.1）。这里的数值是契约口径，改动需同步升 API_VERSION。
  */
 object EngineSpec {
-    /** 引擎 API 契约版本（与 TuningPreset.schemaVersion 独立）。 */
-    const val API_VERSION: Int = 1
+    /** 引擎 API 契约版本（与 TuningPreset.schemaVersion 独立；v1.1 增补回调注册与 HYBRID，升到 2）。 */
+    const val API_VERSION: Int = 2
     const val PRESET_SCHEMA_VERSION: Int = 1
 
     /** 内部处理固定 48 kHz。 */
@@ -47,15 +47,31 @@ enum class OutputRoute { THREE_DA_12CH, STEREO_2CH }
 /** 路由偏好。AUTO：优先 3DA，失败自动回退 2ch，本进程生命周期内不再重试 3DA。 */
 enum class RoutingMode { AUTO, THREE_DA, STEREO_2CH }
 
-/** 与原厂 DSP 的关系（方案 §4.5）：首版默认 ENGINE_ONLY，未验证前不承诺。 */
-enum class EngineMode { ENGINE_ONLY, FACTORY_BASE, FACTORY_COARSE }
+/**
+ * 与原厂 DSP 的关系（方案 §4.5，裁决 2026-12-20 待拍板 #3）。
+ *
+ * 默认模式为 [HYBRID]：引擎启动时显式 pin 原厂后级（9 段全 0 写回读 + 写定 surround 写回读
+ * + 其余开关快照），退出/崩溃恢复原厂快照；自研 DSP 全权处理调音。
+ * [ENGINE_ONLY] / [FACTORY_BASE] / [FACTORY_COARSE] 保留为可选项，默认不再是 ENGINE_ONLY。
+ */
+enum class EngineMode {
+    ENGINE_ONLY,
+    FACTORY_BASE,
+    FACTORY_COARSE,
+    HYBRID;
+
+    companion object {
+        /** 默认模式（裁决 2026-12-20：HYBRID / FACTORY_IN_CHAIN）。 */
+        val DEFAULT: EngineMode = HYBRID
+    }
+}
 
 /** 路由 / 引擎实时状态快照。UI 顶栏胶囊（`12CH · 48K · 7.1.4` / `STEREO FALLBACK`）读这里。 */
 data class EngineStatus(
     val opened: Boolean = false,
     val route: OutputRoute? = null,
     val routingMode: RoutingMode = RoutingMode.AUTO,
-    val engineMode: EngineMode = EngineMode.ENGINE_ONLY,
+    val engineMode: EngineMode = EngineMode.DEFAULT,
     val sampleRate: Int = EngineSpec.SAMPLE_RATE,
     val outChannels: Int = EngineSpec.OUT_CHANNELS,
     val activePresetId: String? = null,
