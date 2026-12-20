@@ -14,7 +14,7 @@
 | E 三音源与云屿音乐 | 一个壳接网易/QQ/酷狗，自研 DSP 跑在 float PCM 出口 | 最新 496；QQ 只留 Q001；网易/酷狗/QQ 接口与坑成体系 | `02-cloudisle-playbook.md`、`04-sources-and-qq-tiers.md` |
 | F QQ 车机版拆解 / 注入 / 卡片 | 要 3.18 新界面 + 云屿调音 + 原车媒体卡片 + 不 root | 改包线被签名墙判死；官方包 + 桥接 App 线成品已出待装车 | `05-qq-car-injection-card.md`、`archive/qq-card/` |
 | G 空间音频 / 开源参考 | 分清空间层与频响层，选可用的开源 DSP/渲染参考 | 空间层硬边界明确；Resonance Audio 等只作参考；f0lock 只读算法 | `06-spatial-and-dsp-references.md` |
-| H 新工程 xiaota-music / AURORA-06 | 把知识落成自己的声学引擎 + 新 App | 仓库即事实源；M1a 引擎首批 31 单测通过；UI/播放核心线待接 | 根 `README.md`、`docs/`、`db/`、`src/engine/` |
+| H 新工程 xiaota-music / AURORA-06 | 把知识落成自己的声学引擎 + 新 App | 仓库即事实源；`:engine` 76 单测通过（M1a + M1b-2ch）；`:app/:core/:ui/:feature` 已进 main | 根 `README.md`、`docs/`、`db/`、`src/engine/` |
 | I 方法论 | 取证、验收、协作的固定套路 | 12 条原则 + 三重建账 + 双数值验收 + 证据四件 | `07-methodology-and-pitfalls.md`、`cockpit/tables/principle.md` |
 
 ## A. 座舱 HMI / 3D 车模线
@@ -78,9 +78,9 @@
 
 ## H. 新工程线 xiaota-music / AURORA-06
 
-- 本仓库即新工程：`docs/` 方案/契约/裁决/验收；`db/` 结构化知识；`src/engine/` Kotlin 声学引擎 M1a（31 单测全过）；`:app/:core/:ui/:feature` 待 UI 线接；`tools/tuning-solver/` 离线调音求解器；`db/resources/` 外部开源资源目录。
+- 本仓库即新工程：`docs/` 方案/契约/裁决/验收；`db/` 结构化知识；`src/engine/` Kotlin 声学引擎 M1a + M1b-2ch（76 单测全过）；`:app/:core/:ui/:feature` 已进 main（M2.2 视觉底座 + 三音源播放核心）；`tools/tuning-solver/` 离线调音求解器（未实现）；`db/resources/` 外部开源资源目录。
 - 2026-12-20 实车首轮大测试：3DA 看门狗误判根因与修复、逐项结果已记 `docs/真车大测试_20261220.md` 与 `db/measured/MEA-20261220-01~07`。
-- 待办：M1b Android 桥接（AudioTrack / Media3 sink / 路由回退 / 原厂反射）、UI 壳与播放核心、真车验收。
+- 待办：M1b 剩余（3DA 12ch 直出 / 12 路 DSP 完整链 / 原厂 pin-restore）、MediaSession 与切源保进度、调音求解器、真车验收。
 
 ## I. 卡片线 / 其它已闭环的小线
 

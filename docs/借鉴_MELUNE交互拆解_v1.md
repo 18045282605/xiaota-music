@@ -40,7 +40,7 @@
 
 ### 0.3 与当前仓库的关系
 
-按仓库现状，M1 是引擎线：M1a 已完成首批 31 个单测，M1b（Android 桥接 / Media3 sink / 路由回退）和 M1c（真车验收）尚未开始；当前没有 `:app` 模块，也没有可安装 APK。因此本文把“不打断 M1 壳与引擎合流”定义为：
+按仓库现状（2026-12-20 main `ee007cb`）：M1a 完成、M1b-2ch 已落地（`:engine` 76 单测），3DA 12ch 直出与 M1c 真车验收未做；`:app/:core/:ui/:feature` 已建并进 main（`:core` 6 单测），`gradle :app:assembleDebug` 可构建 debug APK，但尚未做实车验收。因此本文把“不打断 M1 壳与引擎合流”定义为：
 
 - **不碰** `src/engine/**`、`docs/引擎契约_v1.md`、`src/settings.gradle.kts` 的 `include(":engine")`；
 - M1b/M1c 的验收项不因本文增加；

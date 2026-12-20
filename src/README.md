@@ -3,7 +3,7 @@
 小塔音乐 Gradle 工程根（不是单个模块）。技术栈见 `docs/roadmap.md`，接口契约见 `docs/引擎契约_v1.md`。
 
 - 语言 / 框架：Kotlin 2.0.21 + Android Gradle Plugin 8.7.3（Gradle 8.9 / compileSdk 35 / minSdk 26 / JDK 17）
-- 模块：`:engine`（声学引擎，引擎线）；`:app` / `:core` / `:ui` / `:feature`（UI 线，待建，在 `settings.gradle.kts` include）
+- 模块：`:engine`（声学引擎，引擎线）；`:core`（音源 + 播放核心）、`:ui`（设计系统）、`:feature`（引擎入口 + 调音工作台骨架）、`:app`（车机壳）（UI 线，已建并在 `settings.gradle.kts` include）
 - 构建命令（本机无 gradle wrapper jar 时用系统 gradle 8.9/8.13 同口径；或先 `gradle wrapper` 生成）：
   ```bash
   export JAVA_HOME=/home/user/tools/jdk17

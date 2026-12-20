@@ -6,8 +6,8 @@
 - `api/`：公开契约（`EngineSpec` / `AudioEngine` / `EngineCallbacks` / `TuningPreset` / `EngineStatus` / `MeterSnapshot` / `GuardReport` / `SelfTestReport`）
 - `core/`：纯 JVM 可测的 DSP 与协议（`ThreeDaProtocol` / `ThreeDaPacketizer` / `Biquad` / `Lr24Crossover` / `ChannelProcessor` / `LoudnessMeter` / `CurveGuard` / `CompensationWeights` / `PresetGuard` / `PcmInputProcessor` / `StereoRenderPipeline`）
 - `android/`：`EngineImpl`（2ch 真实输出）、`AudioOutput`（AudioTrack PCM16 直出）、`EngineAudioSink` + `EngineRenderersFactory`（Media3 2ch 接入）；3DA 12ch sink / 原厂 pin/restore 待后续
-- `factory/`（M1b 待建）：原厂 `com.huawei.hmsauto.audiocontrol` 反射与快照恢复
-- `diagnostics/`（M1b 待建）：selfTest / 诊断 JSON
+- `factory/`（待建，3DA 12ch 阶段）：原厂 `com.huawei.hmsauto.audiocontrol` 反射与快照恢复
+- `diagnostics/`（待建，3DA 12ch 阶段）：selfTest / 诊断 JSON（2ch 自检已由 `EngineImpl.selfTest()` 提供）
 
 ## 已完成（M1a + 契约 v1.1）
 
