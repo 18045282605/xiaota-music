@@ -36,7 +36,7 @@ owner: 引擎线
 
 | 线 | 探针 | 实际调用 | 12-19/12-20 声学结果 |
 |---|---|---|---|
-| 云屿测量线（12-19 P0 #2） | `com.probe.audiosdk` `eqflat/seteq` | `EqualizerManager.setEqualizerMode("CUSTOMIZE", "BASS0", val)`（`getInstance()` 门面，见 `new-chat-18/audiosdk/.../MainActivity.java` L136-146） | 读回快照全 0、但声学 v0→v1 仅 +0.18 dB（无 EQ 台阶） |
+| 云屿测量线（12-19 P0 #2） | `com.probe.audiosdk` `eqflat/seteq` | `EqualizerManager.setEqualizerMode(EqualizerMode.CUSTOMIZE, EqualizerType.BASS0, val)`（`getInstance()` 门面，见 `new-chat-18/audiosdk/.../MainActivity.java` L136-146） | 读回快照全 0、但声学 v0→v1 仅 +0.18 dB（无 EQ 台阶） |
 | AURORA-06（12-20 full2） | `com.probe.p22` `writeBand2` | `AudioControlManagerBasic.setEqualizerMode(EqualizerMode.CUSTOMIZE, EqualizerType.BASS0, val)`（3 参枚举反射调用，见 `p22_dexdump.txt` method `writeBand2`） | 逐段 ±3 dB 实测约 1:1（40 Hz–8 kHz） |
 
 - 两条日志里的 `ret=true` 都真实改变了 `eqParaCUSTOMIZE` 读回值，但只有 `AudioControlManagerBasic.setEqualizerMode(EqualizerMode, EqualizerType, int)` 改变了后级输出。
