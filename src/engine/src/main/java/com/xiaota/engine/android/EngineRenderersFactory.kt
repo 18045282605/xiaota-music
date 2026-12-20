@@ -22,6 +22,7 @@ class EngineRenderersFactory @JvmOverloads constructor(
     context: Context,
     private val fallbackResync: ((Long) -> Unit)? = null,
     private val routingMode: RoutingMode = RoutingMode.AUTO,
+    private val onRouteReallowed: (() -> Unit)? = null,
 ) : DefaultRenderersFactory(context) {
 
     override fun buildAudioSink(
@@ -32,5 +33,6 @@ class EngineRenderersFactory @JvmOverloads constructor(
         context = context,
         fallbackResync = fallbackResync,
         routingMode = routingMode,
+        onRouteReallowed = onRouteReallowed,
     )
 }

@@ -36,6 +36,7 @@ class RoutingAudioSink internal constructor(
     private val onRouteChanged: ((OutputRoute, String?) -> Unit)? = null,
     private val nanoTime: () -> Long = System::nanoTime,
     private val dither: Boolean = true,
+    private var onRouteReallowed: (() -> Unit)? = null,
 ) : AudioSink {
 
     @JvmOverloads
@@ -44,6 +45,7 @@ class RoutingAudioSink internal constructor(
         fallbackResync: ((Long) -> Unit)? = null,
         routingMode: RoutingMode = RoutingMode.AUTO,
         onRouteChanged: ((OutputRoute, String?) -> Unit)? = null,
+        onRouteReallowed: (() -> Unit)? = null,
     ) : this(
         DefaultAudioOutputFactory(context),
         fallbackResync,
@@ -51,6 +53,7 @@ class RoutingAudioSink internal constructor(
         onRouteChanged,
         System::nanoTime,
         true,
+        onRouteReallowed,
     )
 
     @Volatile
@@ -65,10 +68,40 @@ class RoutingAudioSink internal constructor(
     var fallbackReason: String? = null
         private set
 
-    /** 本次进程是否已因 3DA 失败锁定 2ch；显式切路由清锁，AUTO 不主动清。 */
+    /** 本次进程是否已因 3DA 失败锁定 2ch；显式切路由清锁，AUTO 不主动清。通话态瞬态回退不锁。 */
     @Volatile
     var failedThisBoot: Boolean = false
         private set
+
+    /** 通话态（486 蓝牙通话冷启 3DA 被 AudioPolicy 拒绝 status -38）：瞬态回退 2ch，不锁 failedThisBoot。 */
+    @Volatile
+    private var inCall: Boolean = false
+
+    /** 是否处于通话态瞬态回退；挂断后触发 onRouteReallowed 让上层重载当前曲。 */
+    @Volatile
+    var transientCallFallback: Boolean = false
+        private set
+
+    /**
+     * 通话态钩子：进入通话不锁失败；挂断时若之前发生通话态瞬态回退，触发 onRouteReallowed，
+     * 由上层重新加载/配置当前曲（不自动续播、不锁 failedThisBoot）。
+     */
+    fun setInCall(inCall: Boolean) {
+        val was = this.inCall
+        this.inCall = inCall
+        if (was && !inCall && transientCallFallback) {
+            transientCallFallback = false
+            try {
+                onRouteReallowed?.invoke()
+            } catch (_: Throwable) {
+                // 回调异常不得影响引擎状态
+            }
+        }
+    }
+
+    fun setOnRouteReallowed(listener: (() -> Unit)?) {
+        onRouteReallowed = listener
+    }
 
     private var listener: AudioSink.Listener? = null
     private var audioAttributes: AudioAttributes = AudioAttributes.DEFAULT
@@ -96,6 +129,7 @@ class RoutingAudioSink internal constructor(
         routingMode = mode
         if (mode == RoutingMode.THREE_DA || mode == RoutingMode.STEREO_2CH) {
             failedThisBoot = false
+            transientCallFallback = false
         }
     }
 
@@ -139,19 +173,32 @@ class RoutingAudioSink internal constructor(
                 active = sink
                 route = OutputRoute.THREE_DA_12CH
                 fallbackReason = null
+                transientCallFallback = false
                 configured = true
                 if (playing) sink.play()
                 notifyRouteIfChanged(previousRoute, previousReason)
                 return
             } catch (e: AudioSink.ConfigurationException) {
                 sink.release()
-                failedThisBoot = true
-                threeDaError = "3DA open failed: ${e.message ?: "configuration error"}"
+                if (inCall) {
+                    transientCallFallback = true
+                    threeDaError = "3DA open failed in call (transient, no failedThisBoot lock): " +
+                        (e.message ?: "configuration error")
+                } else {
+                    failedThisBoot = true
+                    threeDaError = "3DA open failed: ${e.message ?: "configuration error"}"
+                }
                 fallbackReason = threeDaError
             } catch (t: Throwable) {
                 sink.release()
-                failedThisBoot = true
-                threeDaError = "3DA open failed: ${t.message ?: t.javaClass.simpleName}"
+                if (inCall) {
+                    transientCallFallback = true
+                    threeDaError = "3DA open failed in call (transient, no failedThisBoot lock): " +
+                        (t.message ?: t.javaClass.simpleName)
+                } else {
+                    failedThisBoot = true
+                    threeDaError = "3DA open failed: ${t.message ?: t.javaClass.simpleName}"
+                }
                 fallbackReason = threeDaError
             }
         }
@@ -177,7 +224,7 @@ class RoutingAudioSink internal constructor(
         stereoSink = stereo
         active = stereo
         route = OutputRoute.STEREO_2CH
-        if (!failedThisBoot) fallbackReason = null
+        if (!failedThisBoot && !transientCallFallback) fallbackReason = null
         configured = true
         if (playing) stereo.play()
         notifyRouteIfChanged(previousRoute, previousReason)
@@ -246,7 +293,12 @@ class RoutingAudioSink internal constructor(
         failedSink?.release()
         threeDaSink = null
         active = null
-        failedThisBoot = true
+        if (inCall) {
+            // 通话态运行期回退同样是瞬态的，不锁 failedThisBoot；挂断后 onRouteReallowed 重载当前曲
+            transientCallFallback = true
+        } else {
+            failedThisBoot = true
+        }
         route = OutputRoute.STEREO_2CH
         fallbackReason = reason
         ended = false
@@ -356,7 +408,7 @@ class RoutingAudioSink internal constructor(
         playing = false
         ended = false
         route = null
-        if (!failedThisBoot) fallbackReason = null
+        if (!failedThisBoot && !transientCallFallback) fallbackReason = null
     }
 
     override fun release() {

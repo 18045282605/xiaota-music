@@ -38,6 +38,13 @@ interface AudioEngine {
     fun setEngineMode(mode: EngineMode)
 
     /**
+     * 通话态钩子（默认空实现，真车数据未验证）：
+     * 通话态 3DA 被拒（AudioPolicy `direct output can not be supported when in call`，status -38）
+     * 按瞬态回退处理，不锁 failedThisBoot；挂断触发 [EngineCallbacks.onRouteReallowed] 重载当前曲。
+     */
+    fun onCallStateChanged(inCall: Boolean) {}
+
+    /**
      * 注册/替换事件回调；传 null 注销（v1.1 新增）。
      *
      * 默认空实现用于保持向后兼容：v1 的既有实现不覆盖也不影响编译，只是不触发回调。
@@ -85,4 +92,10 @@ interface EngineCallbacks {
      * [positionUs] 为失败时的播放位置（微秒），供 App 侧 ExoPlayer `seekTo` 重新同步。
      */
     fun onFallbackResync(positionUs: Long) {}
+
+    /**
+     * 通话态结束（挂断）且此前发生通话态瞬态 3DA→2ch 回退后触发：上层应重新加载/配置当前曲目
+     * 并重新选择 3DA 路由（不自动续播、不锁 failedThisBoot）。
+     */
+    fun onRouteReallowed() {}
 }
