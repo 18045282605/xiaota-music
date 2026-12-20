@@ -12,6 +12,7 @@
 | `reference-pool-v2.md` | 参考池 v2：TwilightEcho / Aureel+RhineLabUI / SideBStudio+SDK / Salam 四项目许可证核查、车机适配判定（保留/改造/不适用）与合并不可搬清单 |
 | `变更评审_M1b_selfTest_v1.md` | M1b 自检契约冻结评审：`SelfTestReport` 降级字段与按路由判定语义（2026-12-20 批准） |
 | `LX音源脚本_技术方案_v1.md` | 外部音源脚本（LX）运行方案对比、Provider 映射、隔离风控、默认关闭交互、release 风险与构建影响 |
+| `云屿496_移交说明_v1.md` | 云屿 496（CloudIsle 496）可运行参考实现移交说明原文归档：三音源 / DSP 代码入口、值得借鉴与明确不抄清单、必须带走的坑（2026-12-20 归档） |
 
 > 结构化的原车接口调查、实测记录、已验证 / 未验证结论、未实测 / 待办统一放 `db/` 知识数据库（入口 `db/README.md`，机器索引 `db/index.json`）。
 >
