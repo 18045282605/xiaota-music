@@ -8,9 +8,9 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, 3da, routing, occupancy, todo]
-source: 对话 2026-12-20 给原厂系统集成工程师的建议
+source: docs/云屿496_移交说明_v1.md（项目负责人移交）；对话 2026-12-20 给原厂系统集成工程师的建议
 evidence: []
-related: [VEH-AUDIO-001, CON-AUDIO-001, CON-AUDIO-002, CON-AUDIO-006, CON-AUDIO-007, CON-AUDIO-012, CON-AUDIO-013, CON-AUDIO-026, PND-AUDIO-016, PND-AUDIO-034, CON-AUDIO-030]
+related: [VEH-AUDIO-001, CON-AUDIO-001, CON-AUDIO-002, CON-AUDIO-006, CON-AUDIO-007, CON-AUDIO-012, CON-AUDIO-013, CON-AUDIO-026, VEH-AUDIO-005, PND-AUDIO-016, PND-AUDIO-034, CON-AUDIO-030]
 owner: 原厂系统集成工程师
 ---
 
@@ -21,6 +21,7 @@ owner: 原厂系统集成工程师
 - **设备选择**：按 `AudioDeviceInfo.address` 含 `bus10_3da_out` 查找，不写死 dev id 29（`VEH-AUDIO-001`、`CON-AUDIO-012`、`docs/裁决_20261220.md` 修订 3、引擎契约 §open）。`VEH-AUDIO-001` 记录的 `dev=29:bus10_3da_out` 是 2026-12-20 当次开机枚举值，仅作观测，不构成硬编码依据。
 - **AudioTrack 音量**：保持 `1.0f`，用户音量走引擎末级数字衰减（`CON-AUDIO-013`、`VEH-AUDIO-002`）。
 - **失败降级**：写包失败 / 6 s 看门狗 / 格式异常 → 本次开机锁 2ch 并通知上层，不自动反复重试（`CON-AUDIO-002`、`CON-AUDIO-006`、`CON-AUDIO-013`）。新 App 的通知接口为 `EngineCallbacks.onRouteChanged` / `onFallbackResync`（`CON-AUDIO-026`）。
+- 《云屿496_移交说明_v1.md》「必须带走的坑」明确复核：**3DA dev id 29 不能写死**、**写失败 / 6s 看门狗锁 2ch**；与本条及 `VEH-AUDIO-001` 口径一致。
 - **通话态**：`MODE_IN_CALL` 下系统拒绝 3DA direct 输出，通话中瞬态回退、不写 `failedThisBoot`，挂断自动重载（`CON-AUDIO-007`、`PND-AUDIO-016`）。
 
 ## 待定义 / 待实车验证

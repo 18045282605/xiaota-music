@@ -8,9 +8,9 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: R3258H241597
 tags: [audio, integration, install, environment]
-source: 对话 2026-12-20 给原厂系统集成工程师的建议（未实测复核）
+source: docs/云屿496_移交说明_v1.md（项目负责人移交）；对话 2026-12-20 给原厂系统集成工程师的建议（未实测复核）
 evidence: []
-related: [CON-AUDIO-003, CON-AUDIO-005, CON-AUDIO-007, CON-AUDIO-020, MEA-20261220-03, MEA-20261220-08, PND-AUDIO-016]
+related: [CON-AUDIO-003, CON-AUDIO-005, CON-AUDIO-007, CON-AUDIO-020, CON-AUDIO-027, CON-AUDIO-028, CON-AUDIO-030, MEA-20261220-03, MEA-20261220-08, PND-AUDIO-016, PND-AUDIO-043]
 owner: 原厂系统集成工程师
 ---
 
@@ -22,7 +22,8 @@ owner: 原厂系统集成工程师
   - 既有佐证：`docs/真车大测试_20261220.md` 记 R3258H241597 / Android 12 (API 31) / 活跃 user 12；`docs/裁决_20261220.md` 记无 root 与平板差异；`knowledge/01`、`knowledge/07` 记 `installpolicy=4`。`installpolicy=4` 目前只见于知识库笔记，db 内无原始命令回显。
 - **平板 `0701205041A00540`**：没有 `com.huawei.hmsauto.audiocontrol`、没有 `bus10_3da_out`。
   - 既有佐证：`docs/裁决_20261220.md`、`docs/引擎_真车验收清单_v1.md` 已明确该差异；`MEA-20261220-08` 记录 477 在平板只能 2ch 回退。
-- **要求**：App 在任何环境都要自动探测能力并降级 2ch，不能崩。`docs/裁决_20261220.md` 已把「平板无原厂 SDK / 无 3DA，自动降级 2ch」列为硬口径；AURORA-06 新 App 尚未在平板/车机实测。
+  - 已装云屿 496 测试包（`docs/云屿496_移交说明_v1.md`：`com.cloudisle.music`，versionCode 496 / `1.9.8-own.496`，minSdk 26 / target 35，sha256 `01e0278c…c7037e03`，平板已装可看）。
+- **要求**：App 在任何环境都要自动探测能力并降级 2ch，不能崩。`docs/裁决_20261220.md` 已把「平板无原厂 SDK / 无 3DA，自动降级 2ch」列为硬口径；《云屿496_移交说明_v1.md》的「必须带走的坑」再次明确「平板无原厂 SDK/3DA 要自动降级不能崩」。AURORA-06 新 App 尚未在平板/车机实测。
 
 ## user 12
 
@@ -42,6 +43,12 @@ owner: 原厂系统集成工程师
 - 既有成功记录：`CON-AUDIO-005` 记 2026-12-20 12:48 用同一通道装入新版 `com.probe.audiosdk`（16881 B，`lastUpdateTime=2026-12-20 12:48:22`）；`MEA-20261220-03` 记 488（84,098,762 B，sha256 `a8d0dbe641ef08012893c6b61a900abe37b22e77cfee57843601ea98e9321c28`）HDB 直装 user 12 OK（11:09:18）。
 - 同 keystore 覆盖装保留登录态；换签名前先 `pm uninstall --user 12`（建议原文，`knowledge/02` §5 同）。
 - 装完用 `aapt2 dump badging` 核版本号，**不信文件名**；包传完 CDN、装完车机后按惯例删本地与设备临时 APK，只留链接和 sha256（建议原文，`knowledge/07` 同；`docs/roadmap.md` M6 也写清理临时 APK、保留 `directinstallhdb.dex`）。
+
+## 明确判死的原厂路线（移交说明 v1）
+
+- 《云屿496_移交说明_v1.md》明确“原厂死路别再试”：**`AudioEffect session0`、`AudioSystem.setParameters`、horizon、`/cust`、root**。
+- 逐条机理与更多死路（`setSweetSpot(1)`、`setSmartVolumeMode(0)` 绕开、`ExciterEnable`、`AudioRecord UNPROCESSED`、共享 AudioTrack 跨线程 write 等）见 `CON-AUDIO-027`、`VEH-AUDIO-002`、`knowledge/03` §3.5；本条不重复展开。
+- 移交说明的其它“必须带走的坑”：3DA dev id 29 不能写死（`PND-AUDIO-045` / `VEH-AUDIO-001`）、写失败 / 6 s 看门狗锁 2ch（`CON-AUDIO-013` / `PND-AUDIO-045`）。
 
 ## carmediaui 白名单
 
