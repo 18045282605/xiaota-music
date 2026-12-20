@@ -1,0 +1,13 @@
+channel,logical,seat,tau_ms,arrival_delta_vs_ch0_ms,delay_ms,delay_samples_48k,drift_ppm,rms_sig_dbfs,ir_peak_s,ref_channel,provisional
+ch0,FL,driver_center_ear,-8.229,0.000,5.83,280,154.7,-66.0,5.991771,ch0,true
+ch1,FR,driver_center_ear,-7.417,0.812,5.02,241,5.3,-71.0,5.992583,ch0,true
+ch2,FC,driver_center_ear,-7.937,0.292,5.54,266,-142.5,-67.0,5.992063,ch0,true
+ch3,LFE,driver_center_ear,2.250,10.479,0.00,0,-47.0,-60.5,6.002250,ch0,true
+ch4,BL,driver_center_ear,-5.271,2.958,2.88,138,105.1,-79.6,5.994729,ch0,true
+ch5,BR,driver_center_ear,-3.521,4.708,1.13,54,-37.2,-76.7,5.996479,ch0,true
+ch6,SL,driver_center_ear,-7.292,0.938,4.90,235,-293.5,-79.0,5.992708,ch0,true
+ch7,SR,driver_center_ear,-3.250,4.979,0.85,41,15.0,-78.0,5.996750,ch0,true
+ch8,TFL,driver_center_ear,-6.042,2.187,3.65,175,9.5,-74.4,5.993958,ch0,true
+ch9,TFR,driver_center_ear,-2.396,5.833,0.00,0,13.0,-74.2,5.997604,ch0,true
+ch10,TBL,driver_center_ear,-3.833,4.396,1.44,69,-131.4,-77.1,5.996167,ch0,true
+ch11,TBR,driver_center_ear,-2.458,5.771,0.06,3,3.4,-74.9,5.997542,ch0,true

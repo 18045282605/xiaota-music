@@ -1,0 +1,45 @@
+{
+  "run_id": "20261220-R597",
+  "date": "2026-12-20",
+  "vehicle": "R597",
+  "system": "Android 12 / API 31 / active user 12",
+  "operator": "云屿测量线（Agent，用户授权远程执行）",
+  "mic": {
+    "model": "车机内置麦（未校准）",
+    "calibration_file": null,
+    "calibration_sha256": null,
+    "note": "仅相对 A/B 20-8 kHz 可信；>10 kHz 有异常跳变；U7Pro 校准麦当轮不在线"
+  },
+  "position": {
+    "seat": "车机舱内固定内置麦；12-19 U7Pro 为中心耳位",
+    "height_cm": null,
+    "orientation": "n/a",
+    "note": "本轮为内置麦相对测量，非 12ch 标准回采"
+  },
+  "capture": {
+    "sample_rate": 48000,
+    "channels": 1,
+    "format": "PCM16",
+    "duration_s": 13.0,
+    "files": "PCM in external archive 20261220-R597_raw.zip"
+  },
+  "test": {
+    "signal": "com.probe.meas 12ch 3DA ch0 ESS 20-20000 Hz T=6 s amp=24000；com.probe.micrec 内置麦录 13 s",
+    "level_dbfs": null,
+    "operator": "云屿测量线"
+  },
+  "channels": [
+    "FL",
+    "FR",
+    "FC",
+    "LFE",
+    "BL",
+    "BR",
+    "SL",
+    "SR",
+    "TFL",
+    "TFR",
+    "TBL",
+    "TBR"
+  ]
+}

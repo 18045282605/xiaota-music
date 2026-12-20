@@ -1,0 +1,143 @@
+{
+  "_note": "486 Phase B provisional 初版：相对中心耳位对齐延时（最大相对到达 5.8ms - 相对到达值）；上声道 hpf 200Hz；低音管理默认 120Hz LR24",
+  "provisional": true,
+  "source": "云屿 486 Phase B provisional 初版；延时来自 12-19 19:40 U7 Pro 中心耳位 ESS 基线（ch4 仅 1 次有效）；physical 未做短音定位",
+  "bass_management": {
+    "enabled": true,
+    "crossover_hz": 120.0
+  },
+  "channels": [
+    {
+      "ch": 0,
+      "logical": "FL",
+      "physical": "TBD",
+      "name": "FL",
+      "delay_ms": 5.8,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 1,
+      "logical": "FR",
+      "physical": "TBD",
+      "name": "FR",
+      "delay_ms": 5.0,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 2,
+      "logical": "FC",
+      "physical": "TBD",
+      "name": "FC",
+      "delay_ms": 5.5,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 3,
+      "logical": "LFE",
+      "physical": "TBD",
+      "name": "LFE",
+      "delay_ms": 0.0,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 4,
+      "logical": "BL",
+      "physical": "TBD",
+      "name": "BL",
+      "delay_ms": 2.9,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 5,
+      "logical": "BR",
+      "physical": "TBD",
+      "name": "BR",
+      "delay_ms": 1.1,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 6,
+      "logical": "SL",
+      "physical": "TBD",
+      "name": "SL",
+      "delay_ms": 4.9,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 7,
+      "logical": "SR",
+      "physical": "TBD",
+      "name": "SR",
+      "delay_ms": 0.9,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 0.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 8,
+      "logical": "TFL",
+      "physical": "TBD",
+      "name": "TFL",
+      "delay_ms": 3.6,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 200.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 9,
+      "logical": "TFR",
+      "physical": "TBD",
+      "name": "TFR",
+      "delay_ms": 0.0,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 200.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 10,
+      "logical": "TBL",
+      "physical": "TBD",
+      "name": "TBL",
+      "delay_ms": 1.4,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 200.0,
+      "lpf_hz": 0.0
+    },
+    {
+      "ch": 11,
+      "logical": "TBR",
+      "physical": "TBD",
+      "name": "TBR",
+      "delay_ms": 0.0,
+      "trim_db": 0.0,
+      "polarity": 1,
+      "hpf_hz": 200.0,
+      "lpf_hz": 0.0
+    }
+  ]
+}

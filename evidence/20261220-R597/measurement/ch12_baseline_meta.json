@@ -1,0 +1,7 @@
+{
+  "note": "1/3-oct bands subset 63-10k only; full results.json/ch12_baseline.csv at external raw archive path <measurement-raw>/records/ch12_final/ ; ch4 only one valid run, ch3(LFE) re-measure inconsistent (see report) -> provisional",
+  "mic": "Loostone PureMic U7Pro-K (WASAPI, 48k)",
+  "position": "中心耳位",
+  "date": "2026-12-19 19:40 local",
+  "source": "analyze_ess/measure_all.py (com.probe.meas, ch0..ch11 sweep 20-20k T=6s, amp=24000)"
+}

@@ -1,0 +1,11 @@
+=== 2026-12-20 13:11:46 P0#2b built-in mic 5 surround modes ===
+SET surround=1
+SET surround=2
+SET surround=3
+SET surround=5
+SET surround=7
+SET surround=1 eq=bass0+3
+SET surround=2 eq=bass0+3
+SET surround=3 eq=bass0+3
+SET surround=5 eq=bass0+3
+SET surround=7 eq=bass0+3

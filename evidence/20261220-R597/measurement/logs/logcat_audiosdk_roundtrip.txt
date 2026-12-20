@@ -1,0 +1,55 @@
+--------- beginning of main
+12-20 13:06:51.507 I/AUDIOSDK(29798): [CTL] BEGIN op=seteq val=-999 vals=3,0,0,0,0,0,0,0,0 mode=null
+12-20 13:06:51.509 I/AUDIOSDK(29798): [CTL] MGRS eqm=true basic=true adv=true
+12-20 13:06:51.527 I/AUDIOSDK(29798): [CTL] SNAP[before] eqMode=CUSTOMIZE eqPara=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:51.544 I/AUDIOSDK(29798): [CTL] SNAP[before] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:51.565 I/AUDIOSDK(29798): [CTL] EQ_MODE_CUSTOMIZE ret=true
+12-20 13:06:51.571 I/AUDIOSDK(29798): [CTL] EQ_WRITE BASS0(0)=3 ret=true
+12-20 13:06:51.665 I/AUDIOSDK(29798): [CTL] EQ_WRITE SUPERBASS(1)=0 ret=true
+12-20 13:06:51.759 I/AUDIOSDK(29798): [CTL] EQ_WRITE BASS(2)=0 ret=true
+12-20 13:06:51.854 I/AUDIOSDK(29798): [CTL] EQ_WRITE BASSMID(3)=0 ret=true
+12-20 13:06:51.947 I/AUDIOSDK(29798): [CTL] EQ_WRITE MID(4)=0 ret=true
+12-20 13:06:52.041 I/AUDIOSDK(29798): [CTL] EQ_WRITE MIDTRE(5)=0 ret=true
+12-20 13:06:52.135 I/AUDIOSDK(29798): [CTL] EQ_WRITE TREBLE(6)=0 ret=true
+12-20 13:06:52.228 I/AUDIOSDK(29798): [CTL] EQ_WRITE SUPERTREBLE(7)=0 ret=true
+12-20 13:06:52.323 I/AUDIOSDK(29798): [CTL] EQ_WRITE TREBLE0(8)=0 ret=true
+12-20 13:06:52.768 I/AUDIOSDK(29798): [CTL] SNAP[after_eq_write] eqMode=CUSTOMIZE eqPara=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:52.777 I/AUDIOSDK(29798): [CTL] SNAP[after_eq_write] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:52.777 I/AUDIOSDK(29798): [CTL] DONE op=seteq
+12-20 13:06:53.227 I/AUDIOSDK(29878): [CTL] BEGIN op=seteqbasic val=-999 vals=3,0,0,0,0,0,0,0,0 mode=null
+12-20 13:06:53.229 I/AUDIOSDK(29878): [CTL] MGRS eqm=true basic=true adv=true
+12-20 13:06:53.247 I/AUDIOSDK(29878): [CTL] SNAP[before] eqMode=CUSTOMIZE eqPara=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:53.265 I/AUDIOSDK(29878): [CTL] SNAP[before] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:53.271 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE BASS0(0)=3 ret=true
+12-20 13:06:53.395 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE SUPERBASS(1)=0 ret=true
+12-20 13:06:53.518 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE BASS(2)=0 ret=true
+12-20 13:06:53.643 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE BASSMID(3)=0 ret=true
+12-20 13:06:53.766 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE MID(4)=0 ret=true
+12-20 13:06:53.890 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE MIDTRE(5)=0 ret=true
+12-20 13:06:54.013 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE TREBLE(6)=0 ret=true
+12-20 13:06:54.137 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE SUPERTREBLE(7)=0 ret=true
+12-20 13:06:54.260 I/AUDIOSDK(29878): [CTL] EQ_BASIC_WRITE TREBLE0(8)=0 ret=true
+12-20 13:06:54.734 I/AUDIOSDK(29878): [CTL] SNAP[after_eq_basic_write] eqMode=CUSTOMIZE eqPara=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:54.741 I/AUDIOSDK(29878): [CTL] SNAP[after_eq_basic_write] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:54.741 I/AUDIOSDK(29878): [CTL] DONE op=seteqbasic
+12-20 13:06:54.961 I/AUDIOSDK(29952): [CTL] BEGIN op=seteqbasic val=-999 vals=1,-1,-1,1,1,1,0,0,0 mode=null
+12-20 13:06:54.963 I/AUDIOSDK(29952): [CTL] MGRS eqm=true basic=true adv=true
+12-20 13:06:54.979 I/AUDIOSDK(29952): [CTL] SNAP[before] eqMode=CUSTOMIZE eqPara=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=0; bass0=3; bassmid=0; mid=0; midtre=0; superbass=0; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:54.994 I/AUDIOSDK(29952): [CTL] SNAP[before] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:54.998 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE BASS0(0)=1 ret=true
+12-20 13:06:55.122 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE SUPERBASS(1)=-1 ret=true
+12-20 13:06:55.246 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE BASS(2)=-1 ret=true
+12-20 13:06:55.369 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE BASSMID(3)=1 ret=true
+12-20 13:06:55.493 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE MID(4)=1 ret=true
+12-20 13:06:55.617 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE MIDTRE(5)=1 ret=true
+12-20 13:06:55.741 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE TREBLE(6)=0 ret=true
+12-20 13:06:55.865 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE SUPERTREBLE(7)=0 ret=true
+12-20 13:06:55.990 I/AUDIOSDK(29952): [CTL] EQ_BASIC_WRITE TREBLE0(8)=0 ret=true
+12-20 13:06:56.465 I/AUDIOSDK(29952): [CTL] SNAP[after_eq_basic_write] eqMode=CUSTOMIZE eqPara=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:56.471 I/AUDIOSDK(29952): [CTL] SNAP[after_eq_basic_write] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:56.471 I/AUDIOSDK(29952): [CTL] DONE op=seteqbasic
+12-20 13:06:56.711 I/AUDIOSDK(30046): [CTL] BEGIN op=snapshot val=-999 vals=null mode=null
+12-20 13:06:56.713 I/AUDIOSDK(30046): [CTL] MGRS eqm=true basic=true adv=true
+12-20 13:06:56.731 I/AUDIOSDK(30046): [CTL] SNAP[before] eqMode=CUSTOMIZE eqPara=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; } eqParaCUSTOMIZE=Equalizer{bass=-1; bass0=1; bassmid=1; mid=1; midtre=1; superbass=-1; supertreble=0; treble=0; treble0=0; CREATOR={}; }
+12-20 13:06:56.752 I/AUDIOSDK(30046): [CTL] SNAP[before] surround=2 loudness=1 volAdaptive=0 headrest=0 spatialEffect=1 soundSim=10 soundField=SoundFieldMode{balance=0; fader=0; CREATOR={}; } specField=3 sweetSpot=0 ssAdaptive=1 smartVol=1 mediaFeature=1
+12-20 13:06:56.752 I/AUDIOSDK(30046): [CTL] DONE op=snapshot

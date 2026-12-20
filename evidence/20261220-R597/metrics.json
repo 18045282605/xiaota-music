@@ -1,0 +1,438 @@
+{
+  "schema": "aurora06.evidence.metrics.v1",
+  "run_id": "20261220-R597",
+  "date": "2026-12-20",
+  "vehicle": "R597",
+  "operator": "云屿测量线（Agent，用户授权远程执行）",
+  "source_db_entries": [
+    "MEA-20261220-06",
+    "MEA-20261220-07",
+    "CON-AUDIO-022",
+    "CON-AUDIO-023",
+    "CON-AUDIO-004",
+    "PND-AUDIO-005",
+    "PND-AUDIO-014"
+  ],
+  "tests": {
+    "P0_2_builtinmic_eq_ab": {
+      "result": "PASS",
+      "scope": "relative frequency response 20-8000 Hz; built-in car mic; single run",
+      "entry_ids": [
+        "MEA-20261220-06",
+        "CON-AUDIO-022"
+      ],
+      "protocol": "surround=2/1, EQ flat vs old EqualizerManager write [bass0=3,0..] vs AudioControlManagerBasic write [bass0=3,0..]; ESS ch0 amp=24000 T=6s; 6 recordings",
+      "diffs": {
+        "s2_old3_vs_s2_orig": {
+          "mean_20_8k_db": -0.02,
+          "maxabs_20_8k_db": 0.23,
+          "bands_db": {
+            "20": -0.01,
+            "31.5": -0.01,
+            "40": -0.03,
+            "63": -0.02,
+            "100": -0.0,
+            "160": -0.01,
+            "250": -0.01,
+            "400": -0.0,
+            "500": 0.01,
+            "1000": 0.02,
+            "2000": 0.01,
+            "4000": -0.09,
+            "8000": -0.23
+          }
+        },
+        "s2_basic3_vs_s2_old3": {
+          "mean_20_8k_db": 0.0,
+          "maxabs_20_8k_db": 0.18,
+          "bands_db": {
+            "20": 0.01,
+            "31.5": -0.02,
+            "40": -0.0,
+            "63": -0.02,
+            "100": -0.0,
+            "160": -0.01,
+            "250": -0.01,
+            "400": -0.0,
+            "500": -0.01,
+            "1000": -0.01,
+            "2000": -0.03,
+            "4000": 0.0,
+            "8000": 0.15
+          }
+        },
+        "s1_orig_vs_s2_orig": {
+          "mean_20_8k_db": -1.47,
+          "maxabs_20_8k_db": 3.64,
+          "bands_db": {
+            "20": -1.41,
+            "31.5": -1.62,
+            "40": -1.79,
+            "63": -2.47,
+            "100": -3.19,
+            "160": -3.58,
+            "250": -3.19,
+            "400": 0.14,
+            "500": 0.34,
+            "1000": -0.16,
+            "2000": -0.05,
+            "4000": -1.07,
+            "8000": -1.98
+          }
+        },
+        "s1_old3_vs_s1_orig": {
+          "mean_20_8k_db": 1.85,
+          "maxabs_20_8k_db": 3.86,
+          "bands_db": {
+            "20": 3.86,
+            "31.5": 3.71,
+            "40": 3.65,
+            "63": 3.27,
+            "100": 3.08,
+            "160": 3.08,
+            "250": 2.44,
+            "400": 1.13,
+            "500": 0.72,
+            "1000": -0.06,
+            "2000": 0.12,
+            "4000": 1.05,
+            "8000": 1.55
+          }
+        },
+        "s1_basic3_vs_s1_orig": {
+          "mean_20_8k_db": 1.87,
+          "maxabs_20_8k_db": 3.82,
+          "bands_db": {
+            "20": 3.82,
+            "31.5": 3.73,
+            "40": 3.66,
+            "63": 3.31,
+            "100": 3.07,
+            "160": 3.11,
+            "250": 2.45,
+            "400": 1.14,
+            "500": 0.74,
+            "1000": -0.09,
+            "2000": 0.23,
+            "4000": 1.1,
+            "8000": 1.58
+          }
+        },
+        "s1_basic3_vs_s1_old3": {
+          "mean_20_8k_db": 0.02,
+          "maxabs_20_8k_db": 0.12,
+          "bands_db": {
+            "20": -0.04,
+            "31.5": 0.02,
+            "40": 0.01,
+            "63": 0.04,
+            "100": -0.01,
+            "160": 0.03,
+            "250": 0.01,
+            "400": 0.01,
+            "500": 0.02,
+            "1000": -0.03,
+            "2000": 0.11,
+            "4000": 0.05,
+            "8000": 0.04
+          }
+        }
+      },
+      "conclusion": "surround=2 blocks user EQ on both SDK paths; surround=1 makes both paths acoustically equivalent (20-8k delta <=0.12 dB); EQ active only in s1 (refined by P0#2b)."
+    },
+    "P0_2b_surround_5modes": {
+      "result": "PASS",
+      "scope": "relative 20-8000 Hz; built-in car mic; single run per state; modes s1/s2/s3/s5/s7",
+      "entry_ids": [
+        "MEA-20261220-07",
+        "CON-AUDIO-023"
+      ],
+      "protocol": "surround s1/s2/s3/s5/s7 flat fingerprint + per-state bass0=+3 via basic (all 5) and old path (s3/s5/s7); 13 recordings; factory state restored",
+      "surround_fingerprint_vs_s2": {
+        "s1_flat_vs_s2_flat": {
+          "mean_20_8k_db": -0.16,
+          "maxabs_20_8k_db": 1.25,
+          "bands_db": {
+            "20": -0.57,
+            "31.5": -0.53,
+            "40": -0.54,
+            "63": -0.57,
+            "100": -0.47,
+            "160": -0.54,
+            "250": -0.72,
+            "400": 1.25,
+            "500": 1.1,
+            "1000": -0.22,
+            "2000": 0.16,
+            "4000": 0.28,
+            "8000": -0.3
+          }
+        },
+        "s3_flat_vs_s2_flat": {
+          "mean_20_8k_db": 0.39,
+          "maxabs_20_8k_db": 2.57,
+          "bands_db": {
+            "20": 0.84,
+            "31.5": 0.84,
+            "40": 0.87,
+            "63": 0.89,
+            "100": 0.84,
+            "160": 0.17,
+            "250": -0.49,
+            "400": 2.57,
+            "500": 2.31,
+            "1000": -0.5,
+            "2000": 0.11,
+            "4000": 0.01,
+            "8000": -0.78
+          }
+        },
+        "s5_flat_vs_s2_flat": {
+          "mean_20_8k_db": 1.38,
+          "maxabs_20_8k_db": 4.89,
+          "bands_db": {
+            "20": 2.46,
+            "31.5": 2.4,
+            "40": 2.51,
+            "63": 3.23,
+            "100": 3.02,
+            "160": -1.66,
+            "250": -1.31,
+            "400": 0.47,
+            "500": 0.42,
+            "1000": -0.15,
+            "2000": 1.41,
+            "4000": 4.89,
+            "8000": 0.41
+          }
+        },
+        "s7_flat_vs_s2_flat": {
+          "mean_20_8k_db": -0.03,
+          "maxabs_20_8k_db": 1.58,
+          "bands_db": {
+            "20": 0.35,
+            "31.5": 0.37,
+            "40": 0.36,
+            "63": 0.33,
+            "100": 0.42,
+            "160": -0.21,
+            "250": -0.78,
+            "400": 1.58,
+            "500": 1.39,
+            "1000": -0.29,
+            "2000": -0.18,
+            "4000": -0.59,
+            "8000": -1.23
+          }
+        }
+      },
+      "eq_bass0_plus3": {
+        "s1_eq3_vs_s1_flat": {
+          "mean_20_8k_db": 0.59,
+          "maxabs_20_8k_db": 3.03,
+          "bands_db": {
+            "20": 3.03,
+            "31.5": 2.67,
+            "40": 2.49,
+            "63": 1.42,
+            "100": 0.37,
+            "160": 0.07,
+            "250": -0.01,
+            "400": -0.0,
+            "500": -0.01,
+            "1000": -0.01,
+            "2000": 0.03,
+            "4000": -0.08,
+            "8000": -0.12
+          }
+        },
+        "s2_eq3_vs_s2_flat": {
+          "mean_20_8k_db": -0.01,
+          "maxabs_20_8k_db": 0.16,
+          "bands_db": {
+            "20": -0.01,
+            "31.5": -0.01,
+            "40": -0.01,
+            "63": -0.02,
+            "100": -0.01,
+            "160": -0.02,
+            "250": -0.0,
+            "400": 0.0,
+            "500": -0.01,
+            "1000": -0.01,
+            "2000": 0.01,
+            "4000": -0.01,
+            "8000": -0.16
+          }
+        },
+        "s3_eq3_vs_s3_flat": {
+          "mean_20_8k_db": 0.0,
+          "maxabs_20_8k_db": 0.08,
+          "bands_db": {
+            "20": 0.04,
+            "31.5": 0.04,
+            "40": 0.01,
+            "63": 0.0,
+            "100": 0.02,
+            "160": 0.02,
+            "250": 0.02,
+            "400": 0.01,
+            "500": 0.02,
+            "1000": -0.03,
+            "2000": 0.05,
+            "4000": -0.08,
+            "8000": -0.07
+          }
+        },
+        "s5_eq3_vs_s5_flat": {
+          "mean_20_8k_db": 0.02,
+          "maxabs_20_8k_db": 0.07,
+          "bands_db": {
+            "20": 0.01,
+            "31.5": 0.06,
+            "40": 0.01,
+            "63": 0.03,
+            "100": 0.03,
+            "160": 0.04,
+            "250": 0.04,
+            "400": 0.03,
+            "500": 0.02,
+            "1000": -0.02,
+            "2000": 0.04,
+            "4000": 0.01,
+            "8000": -0.07
+          }
+        },
+        "s7_eq3_vs_s7_flat": {
+          "mean_20_8k_db": -0.01,
+          "maxabs_20_8k_db": 0.14,
+          "bands_db": {
+            "20": -0.02,
+            "31.5": 0.04,
+            "40": -0.01,
+            "63": -0.02,
+            "100": 0.01,
+            "160": 0.01,
+            "250": -0.0,
+            "400": -0.0,
+            "500": -0.01,
+            "1000": 0.01,
+            "2000": -0.02,
+            "4000": -0.04,
+            "8000": -0.14
+          }
+        },
+        "s3_old3_vs_s3_flat": {
+          "mean_20_8k_db": -0.02,
+          "maxabs_20_8k_db": 0.13,
+          "bands_db": {
+            "20": -0.05,
+            "31.5": -0.04,
+            "40": -0.03,
+            "63": -0.03,
+            "100": -0.01,
+            "160": -0.02,
+            "250": -0.01,
+            "400": 0.02,
+            "500": 0.01,
+            "1000": 0.0,
+            "2000": 0.02,
+            "4000": -0.0,
+            "8000": -0.13
+          }
+        },
+        "s5_old3_vs_s5_flat": {
+          "mean_20_8k_db": -0.04,
+          "maxabs_20_8k_db": 0.15,
+          "bands_db": {
+            "20": -0.06,
+            "31.5": -0.02,
+            "40": -0.03,
+            "63": -0.07,
+            "100": -0.04,
+            "160": -0.05,
+            "250": -0.0,
+            "400": 0.01,
+            "500": -0.01,
+            "1000": 0.04,
+            "2000": -0.04,
+            "4000": -0.14,
+            "8000": -0.15
+          }
+        },
+        "s7_old3_vs_s7_flat": {
+          "mean_20_8k_db": -0.03,
+          "maxabs_20_8k_db": 0.16,
+          "bands_db": {
+            "20": -0.16,
+            "31.5": 0.04,
+            "40": 0.01,
+            "63": -0.09,
+            "100": -0.08,
+            "160": -0.07,
+            "250": -0.01,
+            "400": 0.02,
+            "500": -0.01,
+            "1000": -0.02,
+            "2000": 0.0,
+            "4000": -0.11,
+            "8000": 0.01
+          }
+        }
+      },
+      "conclusion": "user 9-band EQ only reaches output in surround=1; s2/s3/s5/s7 block it on both SDK paths though writes return true and readback shows bass0=3."
+    },
+    "P0_2_phone_u7pro_legacy": {
+      "result": "INCONCLUSIVE",
+      "scope": "historical 2026-12-19 phone Xiaomi 15 center-ear measurement; not re-analyzed as valid EQ-flat proof (s2 gate discovered 12-20)",
+      "entry_ids": [
+        "MEA-20261219-01",
+        "CON-AUDIO-005"
+      ],
+      "note": "v0 vs v1 eqflat difference +0.18 dB was measured under surround=2, now explained by s2 gating; retained as historical baseline only."
+    },
+    "ch12_u7pro_baseline": {
+      "result": "INCONCLUSIVE",
+      "scope": "provisional 2026-12-19 U7Pro center-ear 12ch baseline; single run; ch4 only one valid run; LFE re-measure inconsistent",
+      "entry_ids": [
+        "MEA-20261219-02",
+        "PND-AUDIO-031"
+      ],
+      "files": [
+        "measurement/ch12_baseline_full.csv",
+        "measurement/channel_delays.csv",
+        "measurement/channel_frequency_response.csv",
+        "measurement/ch12_results_full.json"
+      ],
+      "note": "provisional delay table only for parser tests, not final tuning values; physical mapping TBD."
+    }
+  },
+  "external_archive": {
+    "name": "20261220-R597_raw.zip",
+    "bytes": 16472232,
+    "sha256": "c95cebb0d72435e95cd6bcb31e04ce35d4345b7a2f4b0f3db48a1c22aca209f1",
+    "url": "https://aka.doubaocdn.com/s/WCKHhqt1cF",
+    "contents": "19 PCM (48 kHz mono PCM16; 6 P0#2 + 13 P0#2b), analysis JSONs, key logcat, protocol, audiosdk.apk, micrec.apk"
+  },
+  "tools": {
+    "audiosdk_apk": {
+      "bytes": 16881,
+      "sha256": "62bb0852d7dd2db57f140840894ffdbd4d39626075f83ab94aa9710c65549121"
+    },
+    "micrec_apk": {
+      "bytes": 12785,
+      "sha256": "ce6020acf0efbf2a0ef5070ee472ca0ecdfe7ff43297fd3cfa36e0139cc48934"
+    },
+    "meas_apk": {
+      "bytes": 16881,
+      "sha256": "71cf95babb3243fa1b2518a9a170a7663e1f0d9d581fea6e239af4bd5310ec5f",
+      "url": "https://aka.doubaocdn.com/s/UHLM9nDRhO"
+    }
+  },
+  "limitations": [
+    "built-in mic uncalibrated; 20-8k relative only; >10k artifacts observed; single run per state",
+    "no loudness (LUFS) measurement in this window",
+    "P0#1 short-tone localization still BLOCKED on human listening sheet",
+    "no 150-packet selftest/soak/route-switch evidence in this window"
+  ]
+}
