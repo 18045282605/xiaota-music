@@ -27,7 +27,7 @@
 | 能力 | 文件 | 单测 |
 |---|---|---|
 | 2ch 实时渲染流水线：PCM16/float/24bit/32bit + 1–8ch + 任意采样率 → 48k → `ChannelProcessor` L/R → 10 ms 预设淡入淡出 + 130 ms 主音量数字衰减 → `LoudnessMeter` → TPDF → PCM16 | `core/StereoRenderPipeline.kt`、`core/PcmInputProcessor.kt` | `StereoRenderPipelineTest` |
-| 预设三道守卫接入：逐通道求和 `CurveGuard.report`，超限按曲线域逐次减半回缩，返回最终 `GuardReport` | `core/PresetGuard.kt`、`core/CurveGuard.kt` | `PresetGuardTest` |
+| 预设三道守卫接入：逐通道 PEQ + 生效 AutoEQ 层（按 `amount` 缩放、与通道合成）过 `CurveGuard`，超限按曲线域回缩；`cap_modal` 支持可选 `baselineModalDb`（`max(7.0, baseline+0.5)`，未传绝对 7.0），模态回缩只削 90.3/118.3/149.1 Hz ±0.35 oct 窗口内正增益 | `core/PresetGuard.kt`、`core/CurveGuard.kt` | `PresetGuardTest`、`CurveGuardTest` |
 | 2ch AudioTrack 直出：48 kHz / PCM16 / STEREO，`AudioTrack.volume` 恒 1.0f；`open(STEREO_2CH)` 建轨、`submitPcm` 直推、v1.1 回调、真实 meter/status 计数 | `android/AudioOutput.kt`、`android/EngineImpl.kt` | `EngineImplTest`、`EngineImpl2chTest` |
 | 自检按路由判定：2ch 就绪（含 3DA 失败后回退/运行期回退）`passed=true` 且 `degraded/degradedReason` 标注降级原因；仅 12ch/3DA 未就绪/失败或 2ch 建轨失败 `passed=false`；启动回退保留 `fallbackReason` 并随 `onRouteChanged` 透出 | `api/EngineModels.kt`、`api/AudioEngine.kt`、`android/EngineImpl.kt` | `EngineImplTest`、`EngineContractV11Test` |
 | Media3 2ch `AudioSink` + `EngineRenderersFactory`：非阻塞写/反压续写不重跑 DSP、`getCurrentPositionUs`（已写帧 + 单调时钟）、本地文件解码接入 | `android/EngineAudioSink.kt`、`android/EngineRenderersFactory.kt` | `EngineAudioSinkTest`（含本地 WAV 读取播放） |
@@ -60,8 +60,8 @@ player.play()
 
 | 能力 | 文件 | 单测 |
 |---|---|---|
-| 12 路 DSP 链：全局 preamp → AutoEQ 独立层（独立 preamp/bands/amount，`preampDb` 与 bands 同乘 `amount`，`amount=0` 逐位旁路；`strategy` 枚举 exact/natural/grid 默认 natural）→ 2→12 上混（`off` 默认直通；`safe` 展开 FL/FR/FC/LFE/BL/BR/SL/SR，`heightMode=decorrelated` 按 496 mode3 2–6 kHz −16 dB 派生顶置 4 路）→ LR24 分频（主通道 HP `hpHz` / LFE LP `lpHz` / 可选 `satellitesLpHz`，60..200 Hz 夹紧）→ 12 路 `ChannelProcessor`（逐通道增益/PEQ/延时/极性/静音）→ 12 路联动主 limiter（`limiter.thresholdDb`，零延迟峰值检测 + 60 ms release）→ 12 路 `LoudnessMeter` | `core/ThreeDaRenderPipeline.kt`、`core/MasterLimiter.kt` | `ThreeDaDspTest`、`ThreeDaCoreTest`、`EngineImpl3daTest` |
-| 契约 v1.2：`TuningPreset` 增补 `preampDb` / `limiter.thresholdDb` / `autoEq`（含 `strategy` 枚举，默认 natural） / `vocalRider`（v1 仅 enabled/amount 透传，不影响音频）；默认值向后兼容，`schemaVersion=1`，`API_VERSION=3`（两者分层语义见契约 §4.1）；`EngineImpl.applyPreset` 下发完整预设到 3DA 12ch 流水线，`meter()` 读回 12 路 | `api/EngineModels.kt`、`android/EngineImpl.kt`、`docs/引擎契约_v1.md`、`docs/引擎_契约变更评审_v1.2.md` | `PresetJsonTest`、`EngineContractV11Test` |
+| 12 路 DSP 链：全局 preamp → AutoEQ 独立层（独立 preamp/bands/amount，`preampDb` 与 bands 同乘 `amount`，`amount=0` 逐位旁路；`strategy` 为 `AutoEqStrategy` 枚举 exact/natural/grid 默认 natural，兼容旧字符串解析）→ 2→12 上混（`off` 默认直通；`safe` 展开 FL/FR/FC/LFE/BL/BR/SL/SR，`heightMode=decorrelated` 按 496 mode3 2–6 kHz −16 dB 派生顶置 4 路）→ LR24 分频（主通道 HP `hpHz` / LFE LP `lpHz` / 可选 `satellitesLpHz`，60..200 Hz 夹紧）→ 12 路 `ChannelProcessor`（逐通道增益/PEQ/延时/极性/静音）→ 12 路联动主 limiter（`limiter.thresholdDb`，零延迟峰值检测 + 60 ms release）→ 12 路 `LoudnessMeter` | `core/ThreeDaRenderPipeline.kt`、`core/MasterLimiter.kt` | `ThreeDaDspTest`、`ThreeDaCoreTest`、`EngineImpl3daTest` |
+| 契约 v1.2：`TuningPreset` 增补 `preampDb` / `limiter.thresholdDb` / `autoEq`（`strategy` 为 `AutoEqStrategy` 枚举，默认 natural，兼容旧字符串解析） / `vocalRider`（v1 仅 enabled/amount 透传，不影响音频）；默认值向后兼容，`schemaVersion=1`，`API_VERSION=3`（两者分层语义见契约 §4.1）；`PresetGuard` 覆盖生效 AutoEQ 层（按 `amount` 缩放后与通道 PEQ 合成过守卫）；`CurveGuard` 的 `cap_modal` 支持可选 `baselineModalDb`（`max(7.0, baseline+0.5)`，未传绝对 7.0），只削保护窗内正增益；`EngineImpl.applyPreset` 下发完整预设到 3DA 12ch 流水线，`meter()` 读回 12 路 | `api/EngineModels.kt`、`core/PresetGuard.kt`、`core/CurveGuard.kt`、`android/EngineImpl.kt`、`docs/引擎契约_v1.md`、`docs/引擎_契约变更评审_v1.2.md` | `PresetJsonTest`、`PresetGuardTest`、`CurveGuardTest`、`EngineContractV11Test` |
 
 ## 构建 / 单测
 
@@ -78,7 +78,7 @@ gradle :engine:testDebugUnitTest --no-daemon
 
 ## 尚未覆盖（M1b-12ch-dsp-chain 边界）
 
-- `vocalRider` v1 仅契约/JSON 透传、不影响音频（实时算法未做）；`autoEq.strategy` 默认档待 496 源码最终确认；随速补偿未接入；主 limiter 为零延迟前馈（无 5 ms 前瞻）；`lfeLpHz` 保留给离散 LFE 输入；>2ch 源仍先下混 2ch 再上混；2ch 回退链未消费新全局字段。
+- `vocalRider` v1 仅契约/JSON 透传、不影响音频（实时算法未做）；`autoEq.strategy` 默认档待 496 源码最终确认；`CurveGuard` 的 `cap_modal` 相对口径已支持可选 `baselineModalDb`（未传保持绝对 7.0，调用方需传同一基线启用 rel）；随速补偿未接入；主 limiter 为零延迟前馈（无 5 ms 前瞻）；`lfeLpHz` 保留给离散 LFE 输入；>2ch 源仍先下混 2ch 再上混；2ch 回退链未消费新全局字段。
 - 真车未验证：**真车出声仍待 probe18**（各通道单音/扫频外采确认 12ch→25 喇叭映射、metadata 最小集、buffer 节奏；N 是否固定 826、尾部 195 帧处理未确认）；150 包/12ch 回采未做过（仅有云屿 484/496 基线的 66 包/122,298 帧/2.55 s、underruns=0、-101 旁证）；无合法包样本与 sha；12ch 采集通路未验证；`bus10_3da_out` 实车选路与 AudioTrack 建轨未实机验证。
 - 通话态（`MODE_IN_CALL`）无真车数据：本增量未做通话瞬态回退/日志采集，不下可靠性结论。
 - 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。

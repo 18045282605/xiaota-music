@@ -25,7 +25,7 @@ class EngineContractV11Test {
         // API_VERSION：编译/运行时公开契约版本；PRESET_SCHEMA_VERSION：预设 JSON 结构版本
         assertEquals(3, EngineSpec.API_VERSION)
         assertEquals(1, EngineSpec.PRESET_SCHEMA_VERSION)
-        assertEquals("natural", AutoEqCfg().strategy)
+        assertEquals(AutoEqStrategy.NATURAL, AutoEqCfg().strategy)
         assertEquals(false, VocalRiderCfg().enabled)
     }
 
