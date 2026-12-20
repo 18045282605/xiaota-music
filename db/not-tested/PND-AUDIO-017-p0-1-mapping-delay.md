@@ -10,7 +10,7 @@ vehicle: R3258H241597
 tags: [audio, measurement, mapping, delay]
 source: 交接回复_云屿调音_给AURORA06_20261220.md
 evidence: ["外部: /home/user/Doubao/chats/38461143341889794/measurements/from_cloudisle/avtr_speaker_layout.json"]
-related: [MEASURE-20261220-03, VEH-AUDIO-004, PND-AUDIO-021]
+related: [MEA-20261220-03, VEH-AUDIO-004, PND-AUDIO-021]
 owner: 测量线 / 云屿线
 ---
 
