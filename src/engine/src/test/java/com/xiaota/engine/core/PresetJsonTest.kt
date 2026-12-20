@@ -1,9 +1,12 @@
 package com.xiaota.engine.core
 
+import com.xiaota.engine.api.AutoEqCfg
 import com.xiaota.engine.api.ChannelParams
 import com.xiaota.engine.api.EngineSpec
+import com.xiaota.engine.api.LimiterCfg
 import com.xiaota.engine.api.PeqBand
 import com.xiaota.engine.api.TuningPreset
+import com.xiaota.engine.api.VocalRiderCfg
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -25,6 +28,10 @@ class PresetJsonTest {
         assertEquals("off", back.upmix.mode)
         assertEquals(120.0, back.crossover.lpHz, 0.0)
         assertEquals(1, back.channels[0].polarity)
+        assertEquals(0.0, back.preampDb, 0.0)
+        assertEquals(-1.0, back.limiter.thresholdDb, 0.0)
+        assertEquals(false, back.autoEq.enabled)
+        assertEquals(false, back.vocalRider.enabled)
     }
 
     @Test
@@ -34,6 +41,42 @@ class PresetJsonTest {
         assertEquals("car-base", p.id)
         assertEquals(12, p.channels.size)
         assertEquals(8.0, p.guards.capCurveDb, 0.0)
+        assertEquals(0.0, p.preampDb, 0.0)
+        assertEquals(-1.0, p.limiter.thresholdDb, 0.0)
+        assertEquals(0, p.autoEq.bands.size)
+        assertEquals(0.0, p.vocalRider.amount, 0.0)
+    }
+
+    @Test
+    fun v12GlobalFieldsRoundTrip() {
+        val p = TuningPreset(
+            id = "v12",
+            preampDb = -0.9,
+            limiter = LimiterCfg(thresholdDb = -1.0),
+            autoEq = AutoEqCfg(
+                enabled = true,
+                name = "cabin-baseline",
+                bands = listOf(
+                    PeqBand("LS", 65.0, 2.0, 0.7071067811865476),
+                    PeqBand("PK", 2800.0, 1.2, 1.4142135623730951),
+                ),
+                preampDb = -1.5,
+                amount = 0.8,
+            ),
+            vocalRider = VocalRiderCfg(enabled = true, amount = 0.4),
+        )
+        val s = json.encodeToString(p)
+        assertTrue(s.contains("\"preampDb\":-0.9"))
+        assertTrue(s.contains("\"limiter\":{\"thresholdDb\":-1.0}"))
+        assertTrue(s.contains("\"autoEq\":{"))
+        assertTrue(s.contains("\"vocalRider\":{\"enabled\":true,\"amount\":0.4}"))
+        val back = json.decodeFromString<TuningPreset>(s)
+        assertEquals(p, back)
+        assertEquals("cabin-baseline", back.autoEq.name)
+        assertEquals(2, back.autoEq.bands.size)
+        assertEquals(-1.5, back.autoEq.preampDb, 0.0)
+        assertEquals(0.8, back.autoEq.amount, 0.0)
+        assertEquals(0.4, back.vocalRider.amount, 0.0)
     }
 
     @Test

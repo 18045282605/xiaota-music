@@ -2,18 +2,27 @@ package com.xiaota.engine.core
 
 import com.xiaota.engine.api.ChannelParams
 import com.xiaota.engine.api.EngineSpec
+import com.xiaota.engine.api.PeqBand
+import com.xiaota.engine.api.TuningPreset
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
+import kotlin.math.pow
 
 /**
- * 3DA 12ch 实时渲染流水线（M1c 输出链路子集）：
+ * 3DA 12ch 实时渲染流水线（M1b 12 路 DSP 链）：
  *
- *   输入 PCM（任意采样率/位深/1–8ch） → 48 kHz 立体声 → FL/FR ChannelProcessor
- *   → 预设法 10 ms 淡出/淡入 + 主音量 130 ms raised-cosine 数字衰减 → LoudnessMeter 计量
- *   → 12ch double 帧（FL/FR 来自左右声道，其余通道暂置 0，等待 12 路 DSP / 上混链接入）
+ *   输入 PCM（任意采样率/位深/1–8ch → 48 kHz 立体声）
+ *   → 全局 preamp → AutoEQ 独立层（可选）
+ *   → 2→12 上混（`upmix.mode=off` 时 FL/FR 逐位直通，其余 10 路静音；`safe` 时按方案 §3.4 系数展开）
+ *   → LR24 分频/低音管理（`safe` 时主通道 HP、LFE LP、可选卫星 LP）
+ *   → 12 路 ChannelProcessor（增益/PEQ/延时/极性/静音）
+ *   → 预设法 10 ms 淡出/淡入 + 主音量 130 ms raised-cosine 数字衰减
+ *   → 12 路联动主 limiter（阈值来自 `TuningPreset.limiter.thresholdDb`）
+ *   → 12 路 LoudnessMeter 计量 → 交错 12ch double 输出帧
  *
  * 输出帧直接喂给 [ThreeDaPacketizer]（TPDF 抖动与 PCM16 量化由打包器完成，避免二次抖动）。
  * 线程约定同 [StereoRenderPipeline]：控制/配置方法在控制线程，[processNext]/[drainTail]
@@ -23,17 +32,115 @@ class ThreeDaRenderPipeline(
     val outputSampleRate: Int = EngineSpec.SAMPLE_RATE,
     val channelCount: Int = EngineSpec.OUT_CHANNELS,
 ) {
-    private class ProcessorBank(sampleRate: Int) {
-        val left = ChannelProcessor(sampleRate)
-        val right = ChannelProcessor(sampleRate)
+    private class RenderBank(
+        private val sampleRate: Int,
+        private val channels: Int,
+        preset: TuningPreset,
+    ) {
+        val processors: Array<ChannelProcessor> = Array(channels) { c ->
+            ChannelProcessor(sampleRate).apply { configure(preset.channel(c)) }
+        }
+
+        val preampLin: Double = if (preset.preampDb.isFinite()) dbToLin(preset.preampDb) else 1.0
+
+        val autoEqActive: Boolean
+        val autoEqPreampLin: Double
+        val autoEqLeft: Array<Biquad>
+        val autoEqRight: Array<Biquad>
+
+        val upmixSafe: Boolean = preset.upmix.mode.equals("safe", ignoreCase = true)
+        val widthLin: Double = dbToLin(
+            if (preset.upmix.widthDb.isFinite()) {
+                preset.upmix.widthDb.coerceIn(0.0, MAX_WIDTH_DB)
+            } else {
+                0.0
+            },
+        )
+        val heightActive: Boolean = upmixSafe &&
+            preset.upmix.heightMode.equals("decorrelated", ignoreCase = true)
+        val heightHp: Biquad?
+        val heightLp: Biquad?
+
+        val crossoverActive: Boolean = upmixSafe &&
+            preset.crossover.type.equals("LR24", ignoreCase = true)
+        val highPasses: Array<Lr24Crossover?>
+        val lowPasses: Array<Lr24Crossover?>
+
+        val limiterThresholdDb: Double = preset.limiter.thresholdDb
+
+        init {
+            val eq = preset.autoEq
+            val amount = if (eq.amount.isFinite()) eq.amount.coerceIn(0.0, 1.0) else 1.0
+            autoEqActive = eq.enabled && amount > 0.0 && eq.bands.isNotEmpty()
+            if (autoEqActive) {
+                autoEqPreampLin = if (eq.preampDb.isFinite()) dbToLin(eq.preampDb * amount) else 1.0
+                autoEqLeft = buildBiquads(eq.bands, amount, sampleRate)
+                autoEqRight = buildBiquads(eq.bands, amount, sampleRate)
+            } else {
+                autoEqPreampLin = 1.0
+                autoEqLeft = emptyArray()
+                autoEqRight = emptyArray()
+            }
+
+            if (heightActive) {
+                heightHp = Biquad().apply {
+                    set("HP", sampleRate.toDouble(), HEIGHT_HP_HZ, 0.0, Biquad.Q_BUTTERWORTH)
+                }
+                heightLp = Biquad().apply {
+                    set("LP", sampleRate.toDouble(), HEIGHT_LP_HZ, 0.0, Biquad.Q_BUTTERWORTH)
+                }
+            } else {
+                heightHp = null
+                heightLp = null
+            }
+
+            if (crossoverActive) {
+                val hpHz = clampCrossover(preset.crossover.hpHz)
+                val lpHz = clampCrossover(preset.crossover.lpHz)
+                val satLp = preset.crossover.satellitesLpHz
+                    ?.takeIf { it.isFinite() && it > 0.0 }
+                    ?.coerceIn(MIN_SATELLITE_LP_HZ, MAX_SATELLITE_LP_HZ)
+                highPasses = Array(channels) { c ->
+                    if (c == LFE_INDEX) null else Lr24Crossover(sampleRate.toDouble(), hpHz, true)
+                }
+                lowPasses = Array(channels) { c ->
+                    if (c == LFE_INDEX) {
+                        Lr24Crossover(sampleRate.toDouble(), lpHz, false)
+                    } else if (satLp != null) {
+                        Lr24Crossover(sampleRate.toDouble(), satLp, false)
+                    } else {
+                        null
+                    }
+                }
+            } else {
+                highPasses = arrayOfNulls(channels)
+                lowPasses = arrayOfNulls(channels)
+            }
+        }
+
+        fun reset() {
+            for (p in processors) p.reset()
+            for (f in autoEqLeft) f.reset()
+            for (f in autoEqRight) f.reset()
+            heightHp?.reset()
+            heightLp?.reset()
+            for (f in highPasses) f?.reset()
+            for (f in lowPasses) f?.reset()
+        }
     }
 
-    private val loudness = LoudnessMeter(2, LoudnessMeter.STEREO_WEIGHTS).also {
-        it.configure(outputSampleRate, 2)
-    }
-    private val pendingBank = AtomicReference<ProcessorBank?>()
-    private var activeBank = ProcessorBank(outputSampleRate)
-    private val meterFrame = DoubleArray(2)
+    private val loudness = LoudnessMeter(
+        maxOf(channelCount, EngineSpec.OUT_CHANNELS),
+        if (channelCount == EngineSpec.OUT_CHANNELS) {
+            LoudnessMeter.DEFAULT_WEIGHTS_12
+        } else {
+            DoubleArray(channelCount) { 1.0 }
+        },
+    ).also { it.configure(outputSampleRate, channelCount) }
+
+    private val limiter = MasterLimiter(channelCount, outputSampleRate)
+    private val pendingBank = AtomicReference<RenderBank?>()
+    private var activeBank = RenderBank(outputSampleRate, channelCount, TuningPreset.default())
 
     private val fadeSamples = (outputSampleRate * 10 / 1000).coerceAtLeast(1)
     private val volumeRampSamples = (outputSampleRate * 130 / 1000).coerceAtLeast(1)
@@ -41,12 +148,24 @@ class ThreeDaRenderPipeline(
     private var inputProcessor: PcmInputProcessor
     var maxOutputFrames: Int
         private set
-    private var workLeft: DoubleArray
-    private var workRight: DoubleArray
+    private var workChannels: Array<DoubleArray>
 
     /** 交错 12ch 输出帧缓冲，容量 = maxOutputFrames * channelCount。 */
     var outFrames: DoubleArray
         private set
+
+    private val rmsByChannel = DoubleArray(channelCount) { -120.0 }
+    private val peakByChannel = DoubleArray(channelCount) { -120.0 }
+    private val sumSqScratch = DoubleArray(channelCount)
+    private val peakScratch = DoubleArray(channelCount)
+
+    /** 12 路 RMS（dBFS）；无信号为 -120。 */
+    val rmsDb: DoubleArray
+        get() = rmsByChannel
+
+    /** 12 路峰值（dBFS）；无信号为 -120。 */
+    val peakDb: DoubleArray
+        get() = peakByChannel
 
     @Volatile
     private var targetVolume: Float = 1.0f
@@ -106,9 +225,9 @@ class ThreeDaRenderPipeline(
         val p = PcmInputProcessor(outputSampleRate, 2, PcmEncoding.PCM_16BIT, outputSampleRate)
         inputProcessor = p
         maxOutputFrames = p.maxOutputFrames
-        workLeft = DoubleArray(maxOutputFrames)
-        workRight = DoubleArray(maxOutputFrames)
+        workChannels = Array(channelCount) { DoubleArray(maxOutputFrames) }
         outFrames = DoubleArray(maxOutputFrames * channelCount)
+        limiter.configure(activeBank.limiterThresholdDb)
     }
 
     /** 切换输入 PCM 格式（重建输入解码/重采样状态并 reset DSP 状态；不改变预设与主音量）。 */
@@ -116,18 +235,27 @@ class ThreeDaRenderPipeline(
         val p = PcmInputProcessor(sampleRate, channelCount, encoding, outputSampleRate)
         inputProcessor = p
         maxOutputFrames = p.maxOutputFrames
-        workLeft = DoubleArray(maxOutputFrames)
-        workRight = DoubleArray(maxOutputFrames)
+        workChannels = Array(this.channelCount) { DoubleArray(maxOutputFrames) }
         outFrames = DoubleArray(maxOutputFrames * this.channelCount)
         reset()
     }
 
-    /** 控制线程：配置下一份左右通道处理条，音频线程在块边界原子切换（10 ms 淡出→淡入）。 */
+    /**
+     * 控制线程：配置下一份 12 路处理条与全局参数（preamp / limiter / AutoEQ / 上混 / 分频），
+     * 音频线程在块边界原子切换（10 ms 淡出→淡入）。
+     */
+    fun setPreset(preset: TuningPreset) {
+        pendingBank.set(RenderBank(outputSampleRate, channelCount, preset))
+    }
+
+    /** 兼容旧调用：仅配置 FL/FR 两个通道条，其余通道与全局块用默认值（上混默认 off）。 */
     fun setPreset(left: ChannelParams, right: ChannelParams) {
-        val bank = ProcessorBank(outputSampleRate)
-        bank.left.configure(left)
-        bank.right.configure(right)
-        pendingBank.set(bank)
+        val channels = TuningPreset.defaultChannels().toMutableList()
+        val li = left.index.coerceIn(0, channels.size - 1)
+        val ri = right.index.coerceIn(0, channels.size - 1)
+        channels[li] = left
+        channels[ri] = right
+        setPreset(TuningPreset(id = "legacy", channels = channels))
     }
 
     /** 控制线程：主音量 0..1，末级数字衰减，130 ms raised-cosine 平滑。 */
@@ -137,8 +265,8 @@ class ThreeDaRenderPipeline(
 
     /** 清空 DSP 状态/计量/输入重采样（不改变预设与主音量目标）。 */
     fun reset() {
-        activeBank.left.reset()
-        activeBank.right.reset()
+        activeBank.reset()
+        limiter.reset()
         loudness.reset()
         inputProcessor.reset()
         fadeState = FADE_NONE
@@ -151,6 +279,10 @@ class ThreeDaRenderPipeline(
         rampTotal = 0
         framesProcessed = 0L
         cpuLoadEstimate = 0.0
+        for (c in 0 until channelCount) {
+            rmsByChannel[c] = -120.0
+            peakByChannel[c] = -120.0
+        }
         rmsDbLeft = -120.0
         rmsDbRight = -120.0
         peakDbLeft = -120.0
@@ -192,12 +324,17 @@ class ThreeDaRenderPipeline(
         return n
     }
 
+    private fun applyBank(bank: RenderBank) {
+        activeBank = bank
+        limiter.configure(bank.limiterThresholdDb)
+    }
+
     private fun renderBlock(srcL: DoubleArray, srcR: DoubleArray, frames: Int) {
         if (!hasProcessedAudio) {
             val pending = pendingBank.get()
             if (pending != null) {
                 val next = pendingBank.getAndSet(null)
-                if (next != null) activeBank = next
+                if (next != null) applyBank(next)
             }
             currentVolume = targetVolume.toDouble()
             rampStart = currentVolume
@@ -215,10 +352,10 @@ class ThreeDaRenderPipeline(
             }
         }
 
-        var sumSqL = 0.0
-        var sumSqR = 0.0
-        var peakL = 0.0
-        var peakR = 0.0
+        for (c in 0 until channelCount) {
+            sumSqScratch[c] = 0.0
+            peakScratch[c] = 0.0
+        }
         var done = 0
         while (done < frames) {
             if (fadeState == FADE_NONE && pendingBank.get() != null) {
@@ -235,7 +372,7 @@ class ThreeDaRenderPipeline(
             if (segLen <= 0) {
                 if (state == FADE_OUT) {
                     val next = pendingBank.getAndSet(null)
-                    if (next != null) activeBank = next
+                    if (next != null) applyBank(next)
                     fadeState = FADE_IN
                     fadePos = 0
                 } else {
@@ -244,8 +381,9 @@ class ThreeDaRenderPipeline(
                 }
                 continue
             }
-            activeBank.left.process(srcL, done, segLen, workLeft, 0)
-            activeBank.right.process(srcR, done, segLen, workRight, 0)
+
+            renderSegment(activeBank, srcL, srcR, done, segLen)
+
             for (i in 0 until segLen) {
                 var presetGain = 1.0
                 if (state == FADE_OUT) {
@@ -265,29 +403,24 @@ class ThreeDaRenderPipeline(
                     currentVolume = rampTarget
                 }
                 val g = presetGain * currentVolume
-                var l = workLeft[i] * g
-                var r = workRight[i] * g
-                if (!l.isFinite()) l = 0.0
-                if (!r.isFinite()) r = 0.0
-
-                meterFrame[0] = l
-                meterFrame[1] = r
-                loudness.push(meterFrame, 0)
-                sumSqL += l * l
-                sumSqR += r * r
-                val al = if (l < 0.0) -l else l
-                val ar = if (r < 0.0) -r else r
-                if (al > peakL) peakL = al
-                if (ar > peakR) peakR = ar
-
                 val base = (done + i) * channelCount
-                outFrames[base] = l
-                outFrames[base + 1] = r
-                for (c in 2 until channelCount) outFrames[base + c] = 0.0
+                for (c in 0 until channelCount) {
+                    val v = workChannels[c][i] * g
+                    outFrames[base + c] = if (v.isFinite()) v else 0.0
+                }
+                limiter.process(outFrames, base, channelCount)
+                loudness.push(outFrames, base)
+                for (c in 0 until channelCount) {
+                    val v = outFrames[base + c]
+                    sumSqScratch[c] += v * v
+                    val a = if (v < 0.0) -v else v
+                    if (a > peakScratch[c]) peakScratch[c] = a
+                }
             }
+
             if (state == FADE_OUT && fadePos >= fadeSamples) {
                 val next = pendingBank.getAndSet(null)
-                if (next != null) activeBank = next
+                if (next != null) applyBank(next)
                 fadeState = FADE_IN
                 fadePos = 0
             } else if (state == FADE_IN && fadePos >= fadeSamples) {
@@ -298,10 +431,14 @@ class ThreeDaRenderPipeline(
         }
 
         val f = frames.toDouble()
-        rmsDbLeft = if (sumSqL > 0.0) 10.0 * log10(sumSqL / f) else -120.0
-        rmsDbRight = if (sumSqR > 0.0) 10.0 * log10(sumSqR / f) else -120.0
-        peakDbLeft = if (peakL > 0.0) 20.0 * log10(peakL) else -120.0
-        peakDbRight = if (peakR > 0.0) 20.0 * log10(peakR) else -120.0
+        for (c in 0 until channelCount) {
+            rmsByChannel[c] = if (sumSqScratch[c] > 0.0) 10.0 * log10(sumSqScratch[c] / f) else -120.0
+            peakByChannel[c] = if (peakScratch[c] > 0.0) 20.0 * log10(peakScratch[c]) else -120.0
+        }
+        rmsDbLeft = rmsByChannel[0]
+        rmsDbRight = if (channelCount > 1) rmsByChannel[1] else rmsByChannel[0]
+        peakDbLeft = peakByChannel[0]
+        peakDbRight = if (channelCount > 1) peakByChannel[1] else peakByChannel[0]
         lufsM = loudness.lufsM
         lufsS = loudness.lufsS
         lufsI = loudness.lufsI
@@ -309,9 +446,116 @@ class ThreeDaRenderPipeline(
         framesProcessed += frames
     }
 
+    /** 渲染一段输入到 [workChannels]（上混/分频/12 路 ChannelProcessor），零分配。 */
+    private fun renderSegment(
+        bank: RenderBank,
+        srcL: DoubleArray,
+        srcR: DoubleArray,
+        offset: Int,
+        frames: Int,
+    ) {
+        val ch = channelCount
+        for (i in 0 until frames) {
+            var l = srcL[offset + i]
+            var r = srcR[offset + i]
+            if (!l.isFinite()) l = 0.0
+            if (!r.isFinite()) r = 0.0
+            l *= bank.preampLin
+            r *= bank.preampLin
+            if (bank.autoEqActive) {
+                l *= bank.autoEqPreampLin
+                r *= bank.autoEqPreampLin
+                val lf = bank.autoEqLeft
+                for (k in lf.indices) l = lf[k].tick(l)
+                val rf = bank.autoEqRight
+                for (k in rf.indices) r = rf[k].tick(r)
+            }
+
+            if (bank.upmixSafe) {
+                val mono = 0.5 * (l + r)
+                val side = 0.5 * (l - r) * bank.widthLin
+                val fl = mono + side
+                val fr = mono - side
+                val lp = 0.75 * l - 0.25 * r
+                val rp = 0.75 * r - 0.25 * l
+                val fc = 0.75 * mono
+                val sl = 0.5 * (lp - 0.8 * rp)
+                val sr = 0.5 * (rp - 0.8 * lp)
+                var height = 0.0
+                if (bank.heightActive) {
+                    var h = mono
+                    bank.heightHp?.let { h = it.tick(h) }
+                    bank.heightLp?.let { h = it.tick(h) }
+                    height = h * HEIGHT_LAYER_GAIN
+                }
+                for (c in 0 until ch) {
+                    var v = when (c) {
+                        0 -> fl
+                        1 -> fr
+                        2 -> fc
+                        3 -> mono
+                        4 -> sl
+                        5 -> sr
+                        6 -> sl
+                        7 -> sr
+                        8, 9, 10, 11 -> height
+                        else -> 0.0
+                    }
+                    if (bank.crossoverActive) {
+                        bank.highPasses[c]?.let { v = it.tick(v) }
+                        bank.lowPasses[c]?.let { v = it.tick(v) }
+                    }
+                    workChannels[c][i] = v
+                }
+            } else {
+                for (c in 0 until ch) {
+                    var v = when (c) {
+                        0 -> l
+                        1 -> r
+                        else -> 0.0
+                    }
+                    if (bank.crossoverActive) {
+                        bank.highPasses[c]?.let { v = it.tick(v) }
+                        bank.lowPasses[c]?.let { v = it.tick(v) }
+                    }
+                    workChannels[c][i] = v
+                }
+            }
+        }
+        for (c in 0 until ch) {
+            bank.processors[c].process(workChannels[c], 0, frames, workChannels[c], 0)
+        }
+    }
+
     private companion object {
         const val FADE_NONE = 0
         const val FADE_OUT = 1
         const val FADE_IN = 2
+        const val LFE_INDEX = 3
+        const val MAX_WIDTH_DB = 3.0
+        const val MIN_SATELLITE_LP_HZ = 20.0
+        const val MAX_SATELLITE_LP_HZ = 20000.0
+        const val HEIGHT_HP_HZ = 2000.0
+        const val HEIGHT_LP_HZ = 6000.0
+        /** 496 空间资产 mode3 高度层 2–6 kHz −16 dB。 */
+        val HEIGHT_LAYER_GAIN: Double = 10.0.pow(-16.0 / 20.0)
+
+        fun dbToLin(db: Double): Double = 10.0.pow(db / 20.0)
+
+        fun clampCrossover(hz: Double): Double =
+            if (hz.isFinite()) {
+                hz.coerceIn(EngineSpec.MIN_CROSSOVER_HZ, EngineSpec.MAX_CROSSOVER_HZ)
+            } else {
+                EngineSpec.DEFAULT_CROSSOVER_HZ
+            }
+
+        fun buildBiquads(bands: List<PeqBand>, amount: Double, sampleRate: Int): Array<Biquad> =
+            Array(bands.size) { i ->
+                val b = bands[i]
+                Biquad().apply {
+                    val gain = if (b.gainDb.isFinite()) b.gainDb * amount else 0.0
+                    set(b.type, sampleRate.toDouble(), b.fcHz, gain, b.q)
+                }
+            }
     }
 }

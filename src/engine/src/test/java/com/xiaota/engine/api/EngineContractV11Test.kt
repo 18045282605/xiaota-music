@@ -16,8 +16,8 @@ class EngineContractV11Test {
     }
 
     @Test
-    fun apiVersionIsBumpedForV11Additions() {
-        assertEquals(2, EngineSpec.API_VERSION)
+    fun apiVersionIsBumpedForV11AndV12Additions() {
+        assertEquals(3, EngineSpec.API_VERSION)
     }
 
     @Test

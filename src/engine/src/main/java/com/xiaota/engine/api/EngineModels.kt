@@ -5,11 +5,11 @@ import kotlinx.serialization.Serializable
 /**
  * 小塔音乐 · 声学引擎（AURORA Audio Engine）对外常量。
  *
- * 契约版本：docs/引擎契约_v1.md（v1.1）。这里的数值是契约口径，改动需同步升 API_VERSION。
+ * 契约版本：docs/引擎契约_v1.md（v1.2）。这里的数值是契约口径，改动需同步升 API_VERSION。
  */
 object EngineSpec {
-    /** 引擎 API 契约版本（与 TuningPreset.schemaVersion 独立；v1.1 增补回调注册与 HYBRID，升到 2）。 */
-    const val API_VERSION: Int = 2
+    /** 引擎 API 契约版本（与 TuningPreset.schemaVersion 独立；v1.2 增补 preamp/limiter/AutoEQ/VocalRider 字段，升到 3）。 */
+    const val API_VERSION: Int = 3
     const val PRESET_SCHEMA_VERSION: Int = 1
 
     /** 内部处理固定 48 kHz。 */
@@ -191,6 +191,37 @@ data class GuardCfg(
     val capModalDb: Double = 7.0,
 )
 
+/** 主 limiter 配置（v1.2 新增；阈值口径对齐 496 `cabin` 资产 -1.0 dBFS）。 */
+@Serializable
+data class LimiterCfg(
+    /** 输出峰值上限（dBFS，≤0）；0 dBFS = 1.0 满幅。 */
+    val thresholdDb: Double = -1.0,
+)
+
+/**
+ * AutoEQ 独立层（v1.2 新增；与 `channels[].peq` 主 EQ 分离，默认关闭）。
+ * 字段对齐 496 AutoEq：enabled / name / bands / preamp / amount；`amount = 0` 必须逐位等价于旁路。
+ */
+@Serializable
+data class AutoEqCfg(
+    val enabled: Boolean = false,
+    /** 496 持久化的 `eq_auto_name`（仅标识，不参与 DSP）。 */
+    val name: String = "",
+    val bands: List<PeqBand> = emptyList(),
+    /** AutoEQ 层独立前级（dB）。 */
+    val preampDb: Double = 0.0,
+    /** 0..1 强度；0 = 逐位旁路，1 = 全量。 */
+    val amount: Double = 1.0,
+)
+
+/** VocalRider 人声平衡字段（v1.2 新增；字段形态待 DSP 线最终确认，当前仅契约/JSON 透传）。 */
+@Serializable
+data class VocalRiderCfg(
+    val enabled: Boolean = false,
+    /** 0..1 强度；0 = 旁路。 */
+    val amount: Double = 0.0,
+)
+
 @Serializable
 data class PresetMeta(
     val name: String = "",
@@ -209,6 +240,14 @@ data class TuningPreset(
     val upmix: UpmixCfg = UpmixCfg(),
     val compensation: CompensationCfg = CompensationCfg(),
     val guards: GuardCfg = GuardCfg(),
+    /** 全局前级（dB，所有通道与 AutoEQ 之前）；默认 0 dB 直通。 */
+    val preampDb: Double = 0.0,
+    /** 主 limiter 阈值（默认 -1.0 dBFS，对齐 496 cabin 资产）。 */
+    val limiter: LimiterCfg = LimiterCfg(),
+    /** AutoEQ 独立层（默认关闭）。 */
+    val autoEq: AutoEqCfg = AutoEqCfg(),
+    /** VocalRider 人声平衡（默认关闭）。 */
+    val vocalRider: VocalRiderCfg = VocalRiderCfg(),
     val meta: PresetMeta = PresetMeta(),
 ) {
     /** 按 index 取通道；越界回退为默认通道。 */

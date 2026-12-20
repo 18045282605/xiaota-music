@@ -236,7 +236,7 @@ class EngineImpl @JvmOverloads constructor(
         val guarded = PresetGuard.enforce(preset)
         val applied = guarded.preset
         pipeline.setPreset(applied.channel(0), applied.channel(1))
-        threeDaPipeline.setPreset(applied.channel(0), applied.channel(1))
+        threeDaPipeline.setPreset(applied)
         synchronized(lock) {
             activePresetId = applied.id
         }
@@ -271,10 +271,19 @@ class EngineImpl @JvmOverloads constructor(
         val rms = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
         val peak = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 }
         val isThreeDa = route == OutputRoute.THREE_DA_12CH
-        rms[0] = if (isThreeDa) threeDaPipeline.rmsDbLeft else pipeline.rmsDbLeft
-        rms[1] = if (isThreeDa) threeDaPipeline.rmsDbRight else pipeline.rmsDbRight
-        peak[0] = if (isThreeDa) threeDaPipeline.peakDbLeft else pipeline.peakDbLeft
-        peak[1] = if (isThreeDa) threeDaPipeline.peakDbRight else pipeline.peakDbRight
+        if (isThreeDa) {
+            val r = threeDaPipeline.rmsDb
+            val p = threeDaPipeline.peakDb
+            for (c in 0 until minOf(EngineSpec.OUT_CHANNELS, r.size, p.size)) {
+                rms[c] = r[c]
+                peak[c] = p[c]
+            }
+        } else {
+            rms[0] = pipeline.rmsDbLeft
+            rms[1] = pipeline.rmsDbRight
+            peak[0] = pipeline.peakDbLeft
+            peak[1] = pipeline.peakDbRight
+        }
         MeterSnapshot(
             rmsDb = rms,
             peakDb = peak,

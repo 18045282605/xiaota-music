@@ -1,10 +1,10 @@
 # :engine 声学引擎
 
-对外契约见 `docs/引擎契约_v1.md`（当前 v1.1，`API_VERSION = 2`）；分工与修订见 `docs/裁决_20261220.md`。
+对外契约见 `docs/引擎契约_v1.md`（当前 v1.2，`API_VERSION = 3`）；分工与修订见 `docs/裁决_20261220.md`。
 
 - 包名：`com.xiaota.engine`（Android library，minSdk 26 / compileSdk 35）
 - `api/`：公开契约（`EngineSpec` / `AudioEngine` / `EngineCallbacks` / `TuningPreset` / `EngineStatus` / `MeterSnapshot` / `GuardReport` / `SelfTestReport`）
-- `core/`：纯 JVM 可测的 DSP 与协议（`ThreeDaProtocol` / `ThreeDaPacketizer` / `Biquad` / `Lr24Crossover` / `ChannelProcessor` / `LoudnessMeter` / `CurveGuard` / `CompensationWeights` / `PresetGuard` / `PcmInputProcessor` / `StereoRenderPipeline` / `ThreeDaRenderPipeline`）
+- `core/`：纯 JVM 可测的 DSP 与协议（`ThreeDaProtocol` / `ThreeDaPacketizer` / `Biquad` / `Lr24Crossover` / `ChannelProcessor` / `LoudnessMeter` / `CurveGuard` / `CompensationWeights` / `PresetGuard` / `PcmInputProcessor` / `StereoRenderPipeline` / `ThreeDaRenderPipeline` / `MasterLimiter`）
 - `android/`：`EngineImpl`（2ch / 12ch 3DA 真实输出）、`AudioOutput` / `ThreeDaOutput`（AudioTrack PCM16 2ch 与 3DA 12ch 直出）、`EngineAudioSink` / `Avtr3daAudioSink` / `RoutingAudioSink` + `EngineRenderersFactory`（Media3 2ch ↔ 3DA 路由接入）；原厂 pin/restore 不在本线
 - `factory/`（待建，原厂集成线）：原厂 `com.huawei.hmsauto.audiocontrol` 反射与快照恢复；原厂不会自动恢复，需要 dirty journal 启动恢复
 - `diagnostics/`（待建）：独立 selfTest / 诊断 JSON（当前最小诊断在 `EngineImpl`）
@@ -56,6 +56,13 @@ player.play()
 | `RoutingAudioSink` + `EngineRenderersFactory`：AUTO 优先 3DA，设备缺失/建轨失败回退 2ch 并锁本次进程；`routeSet` 只写偏好，sink 仅在 `configure` 选路（需 reconfigure/reload）；显式 `setRoutingMode(THREE_DA/STEREO_2CH)` 清 `failedThisBoot`；运行期写失败/看门狗自动切 2ch，依次触发 `onRouteChanged`、`onFallbackResync(positionUs)` | `android/RoutingAudioSink.kt`、`android/EngineRenderersFactory.kt` | `RoutingAudioSinkTest` |
 | `EngineImpl.open(THREE_DA_12CH)` 真实路径：`submitPcm` 经 12ch 流水线 + 打包器写 44,472 B 包；打开失败仍返回 false 并锁本次进程 2ch；`applyPreset` 守卫逻辑不变；运行期写失败锁 2ch、重建 2ch 输出并回调；3DA `selfTest` 写 150 包静音并统计 underrun/短写 | `android/EngineImpl.kt` | `EngineImpl3daTest`、`EngineImplTest` |
 
+## 已完成（M1b-12ch-dsp-chain，2026-12-20）
+
+| 能力 | 文件 | 单测 |
+|---|---|---|
+| 12 路 DSP 链：全局 preamp → AutoEQ 独立层（独立 preamp/bands/amount，`amount=0` 逐位旁路）→ 2→12 上混（`off` 默认直通；`safe` 展开 FL/FR/FC/LFE/BL/BR/SL/SR，`heightMode=decorrelated` 按 496 mode3 2–6 kHz −16 dB 派生顶置 4 路）→ LR24 分频（主通道 HP `hpHz` / LFE LP `lpHz` / 可选 `satellitesLpHz`，60..200 Hz 夹紧）→ 12 路 `ChannelProcessor`（逐通道增益/PEQ/延时/极性/静音）→ 12 路联动主 limiter（`limiter.thresholdDb`，零延迟峰值检测 + 60 ms release）→ 12 路 `LoudnessMeter` | `core/ThreeDaRenderPipeline.kt`、`core/MasterLimiter.kt` | `ThreeDaDspTest`、`ThreeDaCoreTest`、`EngineImpl3daTest` |
+| 契约 v1.2：`TuningPreset` 增补 `preampDb` / `limiter.thresholdDb` / `autoEq` / `vocalRider`（默认值向后兼容，`schemaVersion=1`，`API_VERSION=3`）；`EngineImpl.applyPreset` 下发完整预设到 3DA 12ch 流水线，`meter()` 读回 12 路 | `api/EngineModels.kt`、`android/EngineImpl.kt`、`docs/引擎契约_v1.md`、`docs/引擎_契约变更评审_v1.2.md` | `PresetJsonTest`、`EngineContractV11Test` |
+
 ## 构建 / 单测
 
 ```bash
@@ -69,9 +76,9 @@ gradle :engine:testDebugUnitTest --no-daemon
 以 **云屿 496** 为当前迁移基线（`docs/云屿496_移交说明_v1.md`；484 真车结论与验收不撤销，但不再把 484 当作最终基线）。云屿工程只读参考：`/home/user/Doubao/chats/38458940871997186/cloudisle/app/src/main/java/com/cloudisle/music/audio/`
 （M1b/M1c 迁入 `CockpitDspEngine` / `Avtr3daAudioSink` / `ThreeDaPacketizer` / `AudioRouteController` / `AvtrDspSink` / `OriginalSound`）。
 
-## 尚未覆盖（M1c-12ch-sink 边界）
+## 尚未覆盖（M1b-12ch-dsp-chain 边界）
 
-- 12 路 DSP 完整链 / 上混 / 分频 / 主 limiter / 随速补偿未接入 12ch 路径：当前仅 FL/FR 有声，其余 10 通道置 0。
+- `vocalRider` 仅契约/JSON 字段（待 DSP 线确认形态与算法），未进实时链；随速补偿未接入；主 limiter 为零延迟前馈（无 5 ms 前瞻）；`lfeLpHz` 保留给离散 LFE 输入；>2ch 源仍先下混 2ch 再上混；2ch 回退链未消费新全局字段。
 - 真车未验证：**真车出声仍待 probe18**（各通道单音/扫频外采确认 12ch→25 喇叭映射、metadata 最小集、buffer 节奏；N 是否固定 826、尾部 195 帧处理未确认）；150 包/12ch 回采未做过（仅有云屿 484/496 基线的 66 包/122,298 帧/2.55 s、underruns=0、-101 旁证）；无合法包样本与 sha；12ch 采集通路未验证；`bus10_3da_out` 实车选路与 AudioTrack 建轨未实机验证。
 - 通话态（`MODE_IN_CALL`）无真车数据：本增量未做通话瞬态回退/日志采集，不下可靠性结论。
 - 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。

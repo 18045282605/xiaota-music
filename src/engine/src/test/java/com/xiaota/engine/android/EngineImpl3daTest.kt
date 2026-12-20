@@ -1,6 +1,7 @@
 package com.xiaota.engine.android
 
 import com.xiaota.engine.api.ChannelParams
+import com.xiaota.engine.api.CrossoverCfg
 import com.xiaota.engine.api.EngineCallbacks
 import com.xiaota.engine.api.EngineSpec
 import com.xiaota.engine.api.EngineStatus
@@ -8,6 +9,7 @@ import com.xiaota.engine.api.OutputRoute
 import com.xiaota.engine.api.PeqBand
 import com.xiaota.engine.api.RoutingMode
 import com.xiaota.engine.api.TuningPreset
+import com.xiaota.engine.api.UpmixCfg
 import com.xiaota.engine.core.PcmEncoding
 import com.xiaota.engine.core.ThreeDaPacketizer
 import com.xiaota.engine.core.ThreeDaProtocol
@@ -147,6 +149,44 @@ class EngineImpl3daTest {
         val fr = b.getShort(ThreeDaProtocol.PAYLOAD_OFFSET + 2).toInt()
         assertTrue("fl=$fl", abs(fl - 4096) <= 4)
         assertTrue("fr=$fr", abs(fr + 8192) <= 4)
+    }
+
+    @Test
+    fun applyPresetUpmixSafeFillsAllTwelveChannelsAndMeterReportsThem() {
+        val tOut = threeDaOut()
+        val factory = FakeAudioOutputFactory(output = stereoOut(), threeDaOutput = tOut)
+        val engine = EngineImpl(null, factory, { ThreeDaPacketizer(dither = false) })
+        assertTrue(engine.open(OutputRoute.THREE_DA_12CH))
+
+        val preset = TuningPreset(
+            id = "upmix-safe",
+            upmix = UpmixCfg(mode = "safe", widthDb = 0.0, heightMode = "decorrelated"),
+            crossover = CrossoverCfg(type = "none"),
+        )
+        assertTrue(engine.applyPreset(preset).ok)
+
+        val frames = 1024
+        val input = ByteBuffer.allocate(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until frames) {
+            val t = 2.0 * kotlin.math.PI * 3000.0 * i / 48000.0
+            input.putShort((0.1 * kotlin.math.sin(t) * 32767.0).toInt().toShort())
+            input.putShort((0.05 * kotlin.math.sin(t) * 32767.0).toInt().toShort())
+        }
+        input.flip()
+        assertEquals(frames * 4, engine.submitPcm(input, 48000, 2, PcmEncoding.PCM_16BIT, endOfStream = true))
+
+        val m = engine.meter()
+        for (c in 0 until EngineSpec.OUT_CHANNELS) {
+            assertTrue("ch$c rms=${m.rmsDb[c]}", m.rmsDb[c] > -120.0)
+        }
+        val b = ByteBuffer.wrap(tOut.bytes()).order(ByteOrder.LITTLE_ENDIAN)
+        // 上混 safe 后 FC/LFE/SL/SR 等通道在包内应有非零样本
+        var nonZero = 0
+        for (i in 0 until frames) {
+            val base = ThreeDaProtocol.PAYLOAD_OFFSET + i * 24
+            if (b.getShort(base + 4).toInt() != 0) nonZero++
+        }
+        assertTrue("FC payload should be non-zero", nonZero > 0)
     }
 
     @Test
