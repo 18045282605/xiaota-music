@@ -48,14 +48,18 @@ python3 tools/tuning-solver/solve.py --strict-provisional
 - **边界**：抬谷 `+3 dB`、削峰 `−6 dB`（2:1）；主动集把越界变量钉到最近边界并冻结后重解其余变量。深谷 `err = target − measured > 6 dB` 只写入 `deep_valleys` 提示，对应段冻结 0 不补偿；14000 Hz 超出 20–8000 可信区，冻结 0 并在 `coverage.unsupported_target_bands` 说明。
 - **正则**：`λ=0.3` 加入正规方程 `(AᵀA + λI)g = Aᵀerr`；`A[i][j]` 为第 j 段 +1 dB 的响应基，最终曲线/守卫/评分用精确 RBJ biquad 重算。
 - **三道守卫**：`cap_curve 8.0 → cap_side 2.5（软 1.2）→ cap_modal 80–170 Hz 7.0（rel：上限 `max(7.0, 基准峰+0.5)`，只收保护点 ±0.35 oct 内正增益）`；超限时对 AutoEQ 有效增益整体二分回缩（不逐段裁剪）。
-- **amount**：`0..1` 线性缩放有效增益；`amount=0` 跳过 AutoEQ 层，响应在每个探测点精确 `0.0`，评分与旁路逐位相同。求解器 `preampDb = -max(0, max effective band gain)`（amount=0 时 0.0）。
-- **扩展字段默认**：`limiter.thresholdDb=-1.0 dBFS`；`vocalRider` 关闭/全 0（无标定数据不编造）；`preampDb` 派生。
+- **AutoEQ 口径**：`strategy ∈ {exact, natural, grid}`（默认 `exact`，输出写入实际策略）；`name` 只作 AutoEQ 文件名（如 `r597-candidate-autoeq.json`），不承载档位；`autoEq.preampDb` 基础值 = `-max(0, max stored band gainDb)`，层内有效值 `autoEq.preampDb_eff = autoEq.preampDb * amount`，`amount=0` 时层内 preamp 归零（导出字段写 `0.0`）。全局 `preampDb=0.0` 中性，总前级 = `全局 preampDb + autoEq.preampDb_eff`。
+- **amount**：`0..1` 线性缩放 AutoEQ 有效增益与层内 preamp；`amount=0` 跳过整个 AutoEQ 层（含 preamp），响应在每个探测点精确 `0.0`，评分与旁路逐位相同。
+- **vocalRider**：只保留 `enabled` / `amount`，仅契约与 JSON 透传、不进实时链、不影响音频；求解器固定输出 `{"enabled": false, "amount": 0.0}`。
+- **扩展字段默认**：`limiter.thresholdDb=-1.0 dBFS`；`vocalRider` 两字段透传；AutoEQ 的 `name/strategy/amount/preampDb` 均按上述规则派生写入。
+- **版本分层**：`EngineSpec.API_VERSION`（引擎接口版本，当前 `2`，不进 JSON）与 `TuningPreset.schemaVersion`（JSON schema 版本，保持 `1`，除非引擎线另有定义）独立；详见规格 §1.1。
 
 ## 样例文件
 
 - `samples/r597_solver_input.json`：从 15 个样本解析出的实际求解输入（含曲线 31 点、目标、可信区、排除项）。
 - `samples/r597_candidate_preset.json`：R597 候选预设（可直接被 `TuningPreset` 读取；扩展字段按规格）。
 - `samples/r597_solver_report.json`：provenance、active set、深谷、未支撑频段、评分、守卫 before/after、解析 issues。
+- `samples/r597_amount0_input.json` / `r597_amount0_preset.json` / `r597_amount0_report.json`：`amount=0` 逐位旁路用例；`autoEq.enabled=false`、`autoEq.preampDb=0.0`、层内有效 preamp 与有效响应精确为 `0.0`，评分前后完全一致。
 - `samples/parse_validation_report.json`：15 文件解析/校验报告（21 issues：1 error=`V-DIFF-005` 0.2 dB 舍入超差，20 warnings 均为样本本身 provisional/缺失/旧列名等真实提示）。
 - `samples/synthetic_modal_notch_*.json`：合成行为样例（三模态 + 910 Hz 8 dB 深谷 + 2000 Hz 峰），演示主动集上下界冻结与守卫回缩。
 

@@ -219,6 +219,8 @@
     "amount": 1.0,
     "lambda": 0.3,
     "strategy": "exact",
+    "auto_eq_name": "r597-candidate-autoeq.json",
+    "preamp_link": "autoEq.preampDb_eff = autoEq.preampDb * amount；amount=0 → 0.0（层内 preamp 一并归零）",
     "bounds": {
       "maxBoostDb": 3.0,
       "maxCutDb": -6.0,

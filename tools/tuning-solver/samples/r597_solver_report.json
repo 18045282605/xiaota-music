@@ -17,7 +17,7 @@
     "内置麦只有 20-8000 Hz 可信，>8 kHz 不可信；目标 14 kHz 段未支撑被排除",
     "物理喇叭映射/极性未闭环（physical=TBD、tones_sheet 全空、polarity 未测）",
     "目标曲线为方案 v1.0 cabin10 provisional 草案，非实车验证",
-    "无相位/THD/响度数据；VocalRider/limiter 仅默认值"
+    "无相位/THD/响度数据；VocalRider 仅契约/JSON 透传（不进实时链、不影响音频），limiter 仅默认值"
   ],
   "measured_input": {
     "source_file": "p0_2b_5modes_analysis.json",
@@ -210,6 +210,7 @@
       "deepValleyAction": "hint_only_no_boost"
     },
     "strategy": "exact",
+    "auto_eq_name": "r597-candidate-autoeq.json",
     "amount": 1.0,
     "active_set_iterations": 2,
     "active_set": [
@@ -287,10 +288,14 @@
       "3600.0": 1.5,
       "14000.0": 0.0
     },
-    "preamp_rule": "preampDb = -max(0, max effective band gain); amount=0 时为 0.0",
-    "preamp_db": -3.0,
+    "preamp_rule": "全局 preampDb=0.0（中性）；autoEq.preampDb 基础值 = -max(0, max stored band gainDb)；层内有效 preampDb_eff = autoEq.preampDb * amount；amount=0 时层内 preamp 归零（导出字段写 0.0）",
+    "preamp_db": 0.0,
+    "auto_eq_preamp_db_base": -3.0,
+    "auto_eq_preamp_db_field": -3.0,
+    "auto_eq_preamp_db_effective": -3.0,
+    "total_preamp_db": -3.0,
     "limiter_threshold_dbfs": -1.0,
-    "vocal_rider": "disabled/default（无标定样本，未编造数值）",
+    "vocal_rider": "enabled=false, amount=0.0；仅契约与 JSON 透传、不进实时链、不影响音频",
     "linearization_note": "主动集使用 A[i][j]=单段 +1 dB 的响应作为线性基；最终曲线/守卫/评分用精确 RBJ biquad 重算"
   },
   "scoring": {

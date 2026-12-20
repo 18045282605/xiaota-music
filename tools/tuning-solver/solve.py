@@ -210,28 +210,37 @@ def target_interp(parsed, curve):
     return supported, unsupported
 
 
-def preamp_from_effective(effective_gains, amount):
-    if amount == 0.0:
-        return 0.0
-    max_boost = max(0.0, max(effective_gains) if effective_gains else 0.0)
+def auto_eq_preamp_from_bands(bands):
+    """AutoEQ 层内 preampDb 基础值（amount=1 口径）：-max(0, max_j stored gainDb)。"""
+    max_boost = max(0.0, max((b.gainDb for b in bands), default=0.0))
     v = -max_boost
     return 0.0 if abs(v) < 1e-12 else round(v, 2)
 
 
-def build_preset(parsed, solved_bands, effective_amount, preamp_db, curve, run_key, created_at, guards_cfg):
+def auto_eq_name_for(curve):
+    """AutoEQ 文件名（仅文件名，不承载档位；档位由 strategy 表达）。"""
+    if curve.get("run_id") == "20261220-R597":
+        return "r597-candidate-autoeq.json"
+    return "candidate-autoeq.json"
+
+
+def build_preset(parsed, solved_bands, effective_amount, global_preamp_db, auto_eq_preamp_db,
+                 auto_eq_name, strategy, curve, run_key, created_at, guards_cfg):
     p = default_preset_base()
     p["id"] = "r597-candidate-autoeq" if curve.get("run_id") == "20261220-R597" else "candidate-autoeq"
-    p["preampDb"] = preamp_db
+    p["preampDb"] = global_preamp_db
     p["limiter"] = {"thresholdDb": -1.0}
     p["autoEq"] = {
         "enabled": bool(effective_amount > 0.0),
+        "name": auto_eq_name,
+        "strategy": strategy,
         "amount": float(effective_amount),
-        "strategy": "exact",
+        "preampDb": float(auto_eq_preamp_db),
         "bands": [b.as_dict() for b in solved_bands],
     }
+    # vocalRider 仅契约与 JSON 透传，不进实时链、不影响音频
     p["vocalRider"] = {
-        "enabled": False, "amount": 0.0, "targetLiftDb": 0.0,
-        "maxBoostDb": 3.0, "maxCutDb": -3.0,
+        "enabled": False, "amount": 0.0,
     }
     p["channels"] = default_channels()
     p["crossover"] = {"type": "LR24", "hpHz": 60.0, "lpHz": 120.0, "lfeLpHz": 120.0, "satellitesLpHz": None}
@@ -328,17 +337,14 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
     base_gains = list(active["gains"])
     # 2 位小数落盘（0.01 dB 精度），0 保持精确 0.0
     base_rounded = [0.0 if abs(g) < 0.005 else round(g, 2) for g in base_gains]
-    # 基础 bands 按 cabin10 网格 type/q
+    # 基础 bands 按 strategy 生成（exact=10 段 Q=1.414；natural=10 段 Q=1.0；grid=5 段 Q=1）
     def make_bands(gains):
-        out = []
-        for i, hz in enumerate(CABIN10_HZ):
-            typ = "LS" if i == 0 else ("HS" if i == n - 1 else "PK")
-            q = cg.BUTTERWORTH_Q if typ in ("LS", "HS") else (1.0 if strategy == "natural" else cg.DEFAULT_PEAK_Q)
-            out.append(cg.PeqBand(typ, hz, float(gains[i]), q))
-        return out
+        return cg.cabin10_bands(gains, strategy)
 
+    global_preamp = 0.0  # 全局 preamp 由用户/基线层控制；求解器默认中性 0.0，AutoEQ 余量写入 autoEq.preampDb
     if effective_amount == 0.0:
-        # amount=0：旁路。仍然保留基础求解结果给 amount 恢复使用，但有效层严格为 0。
+        # amount=0：旁路。保留基础求解 bands 供恢复 amount 使用，但有效层严格为 0；
+        # 层内 preamp 随 amount 一并归零（导出字段写 0.0）。
         stored_base = make_bands(base_rounded)
         effective_bands = [cg.PeqBand(b.type, b.fcHz, 0.0, b.q) for b in stored_base]
         guard_before_effective = cg.guard_report([0.0] * n, effective_bands, None, GUARD_CAPS, strategy)
@@ -349,7 +355,9 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
         }
         stored_final = stored_base
         effective_final = effective_bands
-        preamp = 0.0
+        auto_eq_preamp_base_derived = auto_eq_preamp_from_bands(stored_final)
+        auto_eq_preamp_field = 0.0
+        auto_eq_preamp_effective = 0.0
         bypass = True
     else:
         stored_base = make_bands(base_rounded)
@@ -370,8 +378,13 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
         final_rep = cg.guard_report([0.0] * n, effective_final, None, GUARD_CAPS, strategy)
         shrink["after"] = final_rep
         shrink["effectiveShrinkFactor"] = s
-        preamp = preamp_from_effective([b.gainDb for b in effective_final], effective_amount)
+        auto_eq_preamp_base_derived = auto_eq_preamp_from_bands(stored_final)
+        auto_eq_preamp_field = auto_eq_preamp_base_derived
+        auto_eq_preamp_effective = auto_eq_preamp_field * effective_amount
+        if abs(auto_eq_preamp_effective) < 1e-12:
+            auto_eq_preamp_effective = 0.0
         bypass = False
+    auto_eq_name = auto_eq_name_for(curve)
 
     # --- 评分：只用 err = target - measured ---
     bands_score = []
@@ -418,7 +431,9 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
 
     # --- 预设与报告 ---
     created_at = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).isoformat(timespec="seconds")
-    preset = build_preset(parsed, stored_final, effective_amount, preamp, curve, run_key, created_at, GUARD_CAPS)
+    preset = build_preset(parsed, stored_final, effective_amount, global_preamp,
+                          auto_eq_preamp_field, auto_eq_name, strategy,
+                          curve, run_key, created_at, GUARD_CAPS)
 
     # 报告：列出被排除的 provisional/estimated 输入，避免它们被当实测值
     excluded = [
@@ -441,7 +456,7 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
         "内置麦只有 20-8000 Hz 可信，>8 kHz 不可信；目标 14 kHz 段未支撑被排除",
         "物理喇叭映射/极性未闭环（physical=TBD、tones_sheet 全空、polarity 未测）",
         "目标曲线为方案 v1.0 cabin10 provisional 草案，非实车验证",
-        "无相位/THD/响度数据；VocalRider/limiter 仅默认值",
+        "无相位/THD/响度数据；VocalRider 仅契约/JSON 透传（不进实时链、不影响音频），limiter 仅默认值",
     ]
     report = {
         "schema_version": "tuning-solver.report.v1",
@@ -505,16 +520,24 @@ def solve(parsed, run_key="p0_2b_5modes_analysis.json::s2_flat", amount=1.0,
                 "deepValleyAction": "hint_only_no_boost",
             },
             "strategy": strategy,
+            "auto_eq_name": auto_eq_name,
             "amount": effective_amount,
             "active_set_iterations": active["iterations"],
             "active_set": active["activeSet"],
             "unconstrained_solution_db": {str(CABIN10_HZ[j]): round(base_gains[j], 4) for j in range(n)},
             "rounded_base_gains_db": {str(CABIN10_HZ[j]): base_rounded[j] for j in range(n)},
-            "stored_autoEq_gains_db": {str(CABIN10_HZ[j]): stored_final[j].gainDb for j in range(n)},
-            "preamp_rule": "preampDb = -max(0, max effective band gain); amount=0 时为 0.0",
-            "preamp_db": preamp,
+            "stored_autoEq_gains_db": {str(b.fcHz): b.gainDb for b in stored_final},
+            "preamp_rule": (
+                "全局 preampDb=0.0（中性）；autoEq.preampDb 基础值 = -max(0, max stored band gainDb)；"
+                "层内有效 preampDb_eff = autoEq.preampDb * amount；amount=0 时层内 preamp 归零（导出字段写 0.0）"
+            ),
+            "preamp_db": global_preamp,
+            "auto_eq_preamp_db_base": auto_eq_preamp_base_derived,
+            "auto_eq_preamp_db_field": auto_eq_preamp_field,
+            "auto_eq_preamp_db_effective": round(auto_eq_preamp_effective, 6),
+            "total_preamp_db": round(global_preamp + auto_eq_preamp_effective, 6),
             "limiter_threshold_dbfs": -1.0,
-            "vocal_rider": "disabled/default（无标定样本，未编造数值）",
+            "vocal_rider": "enabled=false, amount=0.0；仅契约与 JSON 透传、不进实时链、不影响音频",
             "linearization_note": "主动集使用 A[i][j]=单段 +1 dB 的响应作为线性基；最终曲线/守卫/评分用精确 RBJ biquad 重算",
         },
         "scoring": scoring,
@@ -584,6 +607,8 @@ def build_solver_input(parsed, run_key, amount, lam, strategy):
             "amount": amount,
             "lambda": lam,
             "strategy": strategy,
+            "auto_eq_name": auto_eq_name_for(curve),
+            "preamp_link": "autoEq.preampDb_eff = autoEq.preampDb * amount；amount=0 → 0.0（层内 preamp 一并归零）",
             "bounds": {"maxBoostDb": DEFAULT_MAX_BOOST_DB, "maxCutDb": DEFAULT_MAX_CUT_DB, "ratio": "2:1"},
             "deepValleyThresholdDb": DEEP_VALLEY_THRESHOLD_DB,
             "deepValleyAction": "hint_only_no_boost",
@@ -647,6 +672,9 @@ def main(argv=None):
         "bypass_bitwise": report["bypass_bitwise"],
         "amount": preview_amount(preset),
         "preampDb": preset["preampDb"],
+        "autoEqPreampDb": preset["autoEq"]["preampDb"],
+        "autoEqPreampDbEffective": report["solver"]["auto_eq_preamp_db_effective"],
+        "autoEqStrategy": preset["autoEq"]["strategy"],
         "deep_valleys": [d["freq_hz"] for d in report["deep_valleys"]],
         "unsupported_target_hz": [u["freq_hz"] for u in report["coverage"]["unsupported_target_bands"]],
         "score_pre_rmse_db": report["scoring"]["pre"]["rmse_db"],

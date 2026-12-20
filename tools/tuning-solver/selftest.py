@@ -117,14 +117,36 @@ def run_tests():
     check("r597_guard_ok", report["guards"]["before"]["ok"] and report["guards"]["after"]["ok"])
     check("r597_lambda", report["solver"]["lambda"] == 0.3)
     check("r597_score_definition", "target - measured" in report["scoring"]["definition"])
+    check("r597_autoEq_contract",
+          preset["autoEq"]["enabled"] is True
+          and preset["autoEq"]["name"] == "r597-candidate-autoeq.json"
+          and preset["autoEq"]["name"] not in ("exact", "natural", "grid")
+          and preset["autoEq"]["strategy"] == "exact"
+          and preset["autoEq"]["preampDb"] == -3.0
+          and preset["preampDb"] == 0.0
+          and report["solver"]["auto_eq_preamp_db_effective"] == -3.0,
+          {k: preset["autoEq"].get(k) for k in ("enabled", "name", "strategy", "amount", "preampDb")})
+    check("r597_vocalRider_passthrough",
+          preset["vocalRider"] == {"enabled": False, "amount": 0.0},
+          preset["vocalRider"])
     check("r597_validator", vp.validate_preset(preset).checks["summary"]["passed"] is True,
           vp.validate_preset(preset).errors)
+
+    # 三档 strategy 均写入输出并可校验（exact/natural/grid）
+    for strat in ("exact", "natural", "grid"):
+        ps_s, _ = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3, strat)
+        pv = vp.validate_preset(ps_s)
+        check(f"strategy_{strat}_output", ps_s["autoEq"]["strategy"] == strat
+              and pv.checks["summary"]["passed"] is True,
+              {"strategy": ps_s["autoEq"]["strategy"], "bands": len(ps_s["autoEq"]["bands"]),
+               "errors": pv.errors})
 
     # ---------- 3. amount=0 逐位等价旁路 ----------
     p0, r0 = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 0.0, 0.3, "exact")
     check("amount0_report_flag", r0["bypass_bitwise"] is True)
     check("amount0_preset_bypass", p0["autoEq"]["enabled"] is False and p0["autoEq"]["amount"] == 0.0
-          and p0["preampDb"] == 0.0, p0["autoEq"])
+          and p0["preampDb"] == 0.0 and p0["autoEq"]["preampDb"] == 0.0
+          and r0["solver"]["auto_eq_preamp_db_effective"] == 0.0, p0["autoEq"])
     eff0 = [cg.PeqBand(b["type"], b["fcHz"], b["gainDb"] * p0["autoEq"]["amount"], b["q"])
             for b in p0["autoEq"]["bands"]]
     zero_resp = all(cg.profile_gain_db(eff0, hz) == 0.0 for hz in cg.PROBE_HZ)
@@ -146,11 +168,19 @@ def run_tests():
                        for hz in cg.PROBE_HZ)
     check("amount_half_scaling", max_gain_scale_err < 1e-12 and max_resp_err < 0.01,
           {"gain_scale_err": max_gain_scale_err, "response_linearity_err_db": max_resp_err})
+    preamp_base_half = p_half["autoEq"]["preampDb"]
+    preamp_eff_half = r_half["solver"]["auto_eq_preamp_db_effective"]
+    max_pos_half = max((b.gainDb for b in base_full if b.gainDb > 0), default=0.0)
+    check("autoEq_preamp_amount_linkage",
+          preamp_base_half == -3.0 and abs(preamp_eff_half - preamp_base_half * 0.5) < 1e-9
+          and abs(preamp_eff_half - (-0.5 * max_pos_half)) < 0.011,
+          {"base": preamp_base_half, "effective": preamp_eff_half})
 
     # ---------- 4. strict-provisional 门禁 ----------
     ps, rs = solver.solve(parsed, "p0_2b_5modes_analysis.json::s2_flat", 1.0, 0.3, "exact", strict_provisional=True)
     check("strict_provisional_bypass", rs["bypass_bitwise"] is True and ps["autoEq"]["amount"] == 0.0
-          and ps["autoEq"]["enabled"] is False)
+          and ps["autoEq"]["enabled"] is False and ps["autoEq"]["preampDb"] == 0.0
+          and ps["autoEq"]["name"] == "r597-candidate-autoeq.json" and ps["autoEq"]["strategy"] == "exact")
 
     # ---------- 5. 合成样本：主动集 + 深谷 + cap_modal rel 回缩 ----------
     syn = make_synthetic_parsed()
@@ -203,6 +233,21 @@ def run_tests():
     bad_v = vp.validate_preset(bad)
     check("validator_rejects_out_of_range", bad_v.errors and any("preampDb" in e["path"] for e in bad_v.errors),
           bad_v.errors)
+    bad_vr = copy.deepcopy(preset)
+    bad_vr["vocalRider"]["targetLiftDb"] = 0.0
+    bad_vr_v = vp.validate_preset(bad_vr)
+    check("validator_rejects_old_vocalRider_fields",
+          any("vocalRider" in e["path"] for e in bad_vr_v.errors), bad_vr_v.errors)
+    bad_name = copy.deepcopy(preset)
+    bad_name["autoEq"]["name"] = "exact"
+    bad_name_v = vp.validate_preset(bad_name)
+    check("validator_rejects_name_as_tier",
+          any("autoEq.name" in e["path"] for e in bad_name_v.errors), bad_name_v.errors)
+    bad_amt0 = copy.deepcopy(p0)
+    bad_amt0["autoEq"]["preampDb"] = -3.0
+    bad_amt0_v = vp.validate_preset(bad_amt0)
+    check("validator_rejects_amount0_nonzero_ae_preamp",
+          any("autoEq.preampDb" in e["path"] for e in bad_amt0_v.errors), bad_amt0_v.errors)
 
     return results
 
