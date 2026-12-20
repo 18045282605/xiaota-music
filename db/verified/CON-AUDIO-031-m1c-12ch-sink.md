@@ -8,9 +8,9 @@ date: 2026-12-20
 updated: 2026-12-20
 vehicle: none
 tags: [audio, engine, m1c, 3da, 12ch, routing, watchdog, unit-test]
-source: 分支 feat/m1c-12ch-sink（基于 origin/main ee007cb）；src/engine；docs/引擎契约_v1.md §3/§5/§7/§8
+source: 分支 feat/m1c-12ch-sink-v3（基于 ea93073 / origin/main edce16e）；src/engine；docs/引擎契约_v1.md §3/§5/§7/§8；docs/云屿496_移交说明_v1.md
 evidence: ["src/engine/src/main/java/com/xiaota/engine/android/ThreeDaOutput.kt", "src/engine/src/main/java/com/xiaota/engine/android/Avtr3daAudioSink.kt", "src/engine/src/main/java/com/xiaota/engine/android/RoutingAudioSink.kt", "src/engine/src/main/java/com/xiaota/engine/android/EngineImpl.kt", "src/engine/src/main/java/com/xiaota/engine/core/ThreeDaRenderPipeline.kt", "src/engine/src/test/java/com/xiaota/engine/android/EngineImpl3daTest.kt", "src/engine/src/test/java/com/xiaota/engine/android/RoutingAudioSinkTest.kt", "src/engine/src/test/java/com/xiaota/engine/android/Avtr3daAudioSinkTest.kt"]
-related: [CON-AUDIO-002, CON-AUDIO-006, CON-AUDIO-027, CON-AUDIO-028]
+related: [CON-AUDIO-002, CON-AUDIO-006, CON-AUDIO-026, CON-AUDIO-027, CON-AUDIO-028]
 owner: 引擎线
 ---
 
@@ -29,8 +29,16 @@ M1c 把 `open(THREE_DA_12CH)` 从恒失败做成真实 12ch 输出路径，同�
 - `cd src && gradle :engine:testDebugUnitTest --no-daemon`：**102 项全过**（原 76 + 新增 26）。
 - 新增：`ThreeDaCoreTest`（5，打包参数可配置/12ch 流水线/重采样）、`ThreeDaDeviceSelectorTest`（3，按 address 选设备）、`Avtr3daAudioSinkTest`（7，组包/反压/看门狗/写失败/数字音量/尾包）、`RoutingAudioSinkTest`（6，选路/失败回退锁/运行期回调/看门狗/configure 才切路由）、`EngineImpl3daTest`（5，打开/组包/守卫/回退/运行期写失败）；更新 `EngineImplTest` 1 项断言。
 
+## 对照云屿 496 移交说明（2026-12-20）
+
+- **Avtr3daAudioSink / ThreeDaPacketizer 口径**：对齐云屿 496 基线；协议验证到 MCR metadata 层（magic `0xFFFFAF3D`、N=826 metadata 19,824 B、payload 1024 帧、44,472 B 包、12ch FL/FR/…顺序），N/payload/channels/dither/seed 可配置且默认逐位保持金标准。
+- **写失败 / 6 s 看门狗锁 2ch**：`Avtr3daAudioSink` 仅 `playing` 计时，>6 s 抛 `-101`；`RoutingAudioSink` 捕获写失败/看门狗后自动切 2ch、置 `failedThisBoot` 锁本次进程，并依次回调 `onRouteChanged` / `onFallbackResync(positionUs)`；启动失败回退 2ch 不触发 resync；平板无 3DA/无 SDK 自动降级不崩。
+- **dev id 29 不能写死**：`ThreeDaDeviceSelector` 只按 `AudioDeviceInfo.address` 含 `bus10_3da_out` 选设备；代码/测试中无 dev id 29 常量。
+- **真车出声 probe18 未验收**：本条目仅 JVM 单测（102 项全过），不构成真车出声结论；probe18 尚未验收，需做各通道单音/扫频外采确认 12ch→25 喇叭映射、metadata 最小集、buffer 节奏、N 是否固定 826 与尾部 195 帧处理。
+
 ## 未覆盖 / 未实车（不得据此下可靠性结论）
 
+- **真车出声 probe18 未验收**：各通道单音/扫频外采确认 12ch→25 喇叭映射、metadata 最小集、buffer 节奏、N 是否固定 826、尾部 195 帧处理均未验收。
 - 150 包/12ch 回采实车未做过，仅有 66 包/122,298 帧/2.55 s、underruns=0、-101 的旁证；没有合法包样本/sha；12ch 采集通路未验证。
 - 12 路 DSP 完整链/上混/分频/主 limiter/随速补偿未接入（当前仅 FL/FR 有声）。
 - 通话态（`MODE_IN_CALL`）无真车数据，需先做最小复现和日志采集。
