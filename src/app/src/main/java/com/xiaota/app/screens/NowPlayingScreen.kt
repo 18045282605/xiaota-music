@@ -161,6 +161,37 @@ fun NowPlayingScreen(
                 }
             }
 
+            // 引擎降级（如 3DA 不可用 → 2ch 合法回退）：明确标出降级与原因，不静默隐藏
+            if (engine.degraded) {
+                Spacer(Modifier.height(AuroraSpacing.xxs))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+                ) {
+                    StatusCapsule(
+                        text = engine.degradedLabel,
+                        tone = StatusTone.Warning,
+                        showDot = false,
+                    )
+                    Text(
+                        text = "degraded · ${engine.routeLabel}",
+                        style = AuroraType.caption,
+                        color = AuroraColors.Warning,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                engine.degradedReason?.let { reason ->
+                    Text(
+                        text = "降级原因：$reason",
+                        style = AuroraType.caption,
+                        color = AuroraColors.Warning.copy(alpha = 0.88f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             state.error?.let { message ->
                 Spacer(Modifier.height(AuroraSpacing.xs))
                 Text(

@@ -19,12 +19,26 @@ class SourceRepository(context: Context) {
 
     val kit: SourceKit = SourceKit(PrefSourceSessionStore(context.applicationContext))
 
-    suspend fun searchAll(keyword: String, limit: Int = 10): SearchReport = kit.searchAll(keyword, limit)
+    suspend fun searchAll(
+        keyword: String,
+        limit: Int = 10,
+        sources: List<Source>? = null,
+    ): SearchReport = if (sources == null) kit.searchAll(keyword, limit) else kit.searchAll(keyword, limit, sources)
 
     suspend fun play(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): PlayResolution =
         kit.play(track, quality, allowFallback = true)
 
     suspend fun health(): List<SourceHealth> = kit.health()
+
+    /**
+     * 一键清除本机保存的三源登录会话（Cookie / token / 昵称缓存）。
+     * 只调用各音源自己的 logout()，不动播放队列、历史与其它偏好；设备标识（kg.mid 等）保留。
+     */
+    fun clearAllSessions() {
+        kit.netease.logout()
+        kit.qq.logout()
+        kit.kugou.logout()
+    }
 
     suspend fun diagnoseText(keyword: String): String = kit.diagnoseText(keyword, AudioQuality.STANDARD)
 
