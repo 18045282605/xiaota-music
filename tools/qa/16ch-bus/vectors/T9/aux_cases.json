@@ -1,0 +1,67 @@
+{
+  "test": "T9",
+  "section": "§7-2",
+  "description": "任一 AUX 打开：无削波、无爆音、无单声道严重抵消；AUX 湿声比主声低 15–25 dB；短早期反射 10–40 ms；输出峰值上限 -1 dBFS；120 Hz 以下单声道",
+  "semantic_config": "AUX 开关/湿声量字段需在绑定分支 API 时映射；不假设物理喇叭映射",
+  "cases": [
+    {
+      "id": "aux12_only",
+      "enabled_aux": [
+        12
+      ],
+      "wetDb_target": -20.0
+    },
+    {
+      "id": "aux13_only",
+      "enabled_aux": [
+        13
+      ],
+      "wetDb_target": -20.0
+    },
+    {
+      "id": "aux14_only",
+      "enabled_aux": [
+        14
+      ],
+      "wetDb_target": -20.0
+    },
+    {
+      "id": "aux15_only",
+      "enabled_aux": [
+        15
+      ],
+      "wetDb_target": -20.0
+    },
+    {
+      "id": "aux_all",
+      "enabled_aux": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "wetDb_target": -20.0
+    }
+  ],
+  "inputs": {
+    "wet_dry_ref": "input_aux_ref_2048f.f32",
+    "impulse": "input_aux_impulse_1024f.f32",
+    "mono_low": "input_mono_low_4096f.f32",
+    "hot": "input_aux_hot_2048f.f32"
+  },
+  "criteria": {
+    "wet_dry_db_min": -25.0,
+    "wet_dry_db_max": -15.0,
+    "early_reflection_ms_min": 10.0,
+    "early_reflection_ms_max": 40.0,
+    "early_reflection_pre_energy_db_max": -60.0,
+    "early_reflection_principal_tap_rel_db_min": -20.0,
+    "peak_dbfs_max": -1.0,
+    "true_peak_dbtp_max": -1.0,
+    "click_max_delta_factor": 1.2,
+    "mono_below_120hz_side_to_mid_db_max": -20.0,
+    "mono_below_120hz_corr_min": 0.98,
+    "mono_below_120hz_loss_db_max": 1.0,
+    "note": "热输入下峰值不得超过 -1 dBFS；切换/起播窗口按 click 指标判定无爆音"
+  }
+}

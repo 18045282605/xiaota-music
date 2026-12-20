@@ -1,0 +1,46 @@
+{
+  "test": "T3",
+  "section": "§5-3",
+  "cases": [
+    {
+      "name": "single",
+      "tolerance_lsb": 0,
+      "files": [
+        "T3/input_single.f32",
+        "T3/expected_single.f32",
+        "T3/expected_single.pkt",
+        "T3/case_single.json"
+      ]
+    },
+    {
+      "name": "sum",
+      "tolerance_lsb": 0,
+      "files": [
+        "T3/input_sum.f32",
+        "T3/expected_sum.f32",
+        "T3/expected_sum.pkt",
+        "T3/case_sum.json"
+      ]
+    },
+    {
+      "name": "sparse",
+      "tolerance_lsb": 0,
+      "files": [
+        "T3/input_sparse.f32",
+        "T3/expected_sparse.f32",
+        "T3/expected_sparse.pkt",
+        "T3/case_sparse.json"
+      ]
+    },
+    {
+      "name": "irrational",
+      "tolerance_lsb": 1,
+      "files": [
+        "T3/input_irrational.f32",
+        "T3/expected_irrational.f32",
+        "T3/expected_irrational.pkt",
+        "T3/case_irrational.json"
+      ]
+    }
+  ]
+}

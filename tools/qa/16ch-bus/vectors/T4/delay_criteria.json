@@ -1,0 +1,56 @@
+{
+  "test": "T4",
+  "delay_unit": "samples @ 48000 Hz; delayMs = samples * 1000 / 48000",
+  "integer": [
+    {
+      "samples": 0,
+      "delayMs": 0.0
+    },
+    {
+      "samples": 1,
+      "delayMs": 0.020833333333333332
+    },
+    {
+      "samples": 47,
+      "delayMs": 0.9791666666666666
+    },
+    {
+      "samples": 48,
+      "delayMs": 1.0
+    },
+    {
+      "samples": 480,
+      "delayMs": 10.0
+    }
+  ],
+  "fractional": [
+    {
+      "samples": 0.5,
+      "delayMs": 0.010416666666666666
+    },
+    {
+      "samples": 1.25,
+      "delayMs": 0.026041666666666668
+    },
+    {
+      "samples": 48.5,
+      "delayMs": 1.0104166666666667
+    },
+    {
+      "samples": 96.75,
+      "delayMs": 2.015625
+    }
+  ],
+  "criteria": {
+    "integer": "输出脉冲逐样本精确移位 d（dither off：0 LSB 误差；脉冲外全 0）",
+    "fractional": {
+      "impulse_centroid_err_samples_max": 0.1,
+      "energy_outside_window_db_max": -60.0,
+      "window": "[floor(d)-2, ceil(d)+2] samples",
+      "passband_100_8000hz_ripple_db_max": 1.5,
+      "dc_gain_err_db_max": 0.05,
+      "note": "若分支声明具体分数延时算法，则另按该算法解析响应比对（≤0.1 dB），不得临时猜测算法"
+    },
+    "drift": "连续 48000 帧内首/尾脉冲位置偏移 ≤0.1 sample（无累积漂移）"
+  }
+}

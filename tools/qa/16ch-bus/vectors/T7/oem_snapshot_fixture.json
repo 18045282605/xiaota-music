@@ -1,0 +1,26 @@
+{
+  "note": "夹具数据，仅用于 JVM/平板 fake SDK 状态机验证；真车必须现场快照读回，不得以本夹具替代",
+  "surround": 2,
+  "eqMode": "CUSTOMIZE",
+  "eqBands": [
+    1,
+    -1,
+    -1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0
+  ],
+  "loudness": 1,
+  "smartVolume": 1,
+  "volumeAdaptive": 0,
+  "headrest": 0,
+  "spatialEffect": 1,
+  "soundSim": 10,
+  "specField": 3,
+  "sweetSpot": 0,
+  "ssAdaptive": 1,
+  "mediaFeature": 1
+}
