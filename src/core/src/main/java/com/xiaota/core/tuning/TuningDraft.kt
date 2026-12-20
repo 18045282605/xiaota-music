@@ -37,11 +37,15 @@ data class ChannelDraft(
     val delayMs: Double = 0.0,
     /** +1 同相 / -1 反相；现有样本未做极性测量，默认 +1 仅占位。 */
     val polarity: Int = 1,
+    /** 额外 PEQ 段（可选，工作台主编辑区已改为 10 段 EQ；保留给导入/求解器扩展）。 */
     val peq: List<PeqBandDraft> = emptyList(),
+    /** 座舱 10 段主 EQ 增益（dB），顺序与 [EngineSpec.CABIN10_HZ] 一致：0=LS 60Hz、9=HS 14k、其余 PK。 */
+    val eq10: List<Double> = List(EngineSpec.CABIN10_HZ.size) { 0.0 },
 ) {
     val quantizedDelayMs: Double get() = quantizeDelayMs(delayMs)
     val delaySamples: Int get() = (quantizedDelayMs * EngineSpec.SAMPLE_RATE / 1000.0).roundToInt()
     val provisional: Boolean get() = true
+    val eq10ActiveCount: Int get() = eq10.count { kotlin.math.abs(it) >= 0.05 }
 }
 
 data class TuningDraft(
@@ -117,6 +121,19 @@ fun ChannelDraft.addPeqBand(): ChannelDraft {
 fun ChannelDraft.removePeqBand(bandId: Int): ChannelDraft =
     copy(peq = peq.filterNot { it.id == bandId })
 
+/** 10 段主 EQ 单段增益，范围 [-12, +12] dB，0.1 dB 精度（守卫 cap_curve=8 dB 会再收正增益）。 */
+fun ChannelDraft.withEq10Gain(bandIndex: Int, gainDb: Double): ChannelDraft {
+    if (bandIndex !in EngineSpec.CABIN10_HZ.indices) return this
+    return copy(
+        eq10 = Cabin10.normalized(eq10).mapIndexed { i, g ->
+            if (i == bandIndex) gainDb.coerceIn(Cabin10.MIN_GAIN_DB, Cabin10.MAX_GAIN_DB).roundToTenth() else g
+        },
+    )
+}
+
+fun ChannelDraft.withEq10Delta(bandIndex: Int, deltaDb: Double): ChannelDraft =
+    withEq10Gain(bandIndex, Cabin10.normalized(eq10).getOrElse(bandIndex) { 0.0 } + deltaDb)
+
 const val MAX_PEQ_BANDS: Int = 6
 
 private fun Double.roundToTenth(): Double = (this * 10.0).roundToInt() / 10.0
@@ -138,12 +155,13 @@ object StubResponseModel {
         }
     }
 
-    /** 示意幅频：对数频轴上的高斯/架式形状叠加，叠加 [ChannelDraft.peq] 的 gainDb。 */
+    /** 示意幅频：对数频轴上的高斯/架式形状叠加，叠加 10 段 EQ 与 [ChannelDraft.peq] 的 gainDb。 */
     fun magnitudeDb(channel: ChannelDraft, freqHz: Double): Double {
-        if (freqHz <= 0.0 || channel.peq.isEmpty()) return 0.0
+        val bands = Cabin10.draftBands(channel.eq10) + channel.peq
+        if (freqHz <= 0.0 || bands.isEmpty()) return 0.0
         val x = ln(freqHz)
         var sum = 0.0
-        channel.peq.forEach { band ->
+        bands.forEach { band ->
             val center = ln(band.fcHz.coerceAtLeast(1.0))
             val width = 1.0 / band.q.coerceAtLeast(0.2)
             val shape = when (band.type) {

@@ -37,17 +37,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xiaota.core.tuning.Cabin10
 import com.xiaota.core.tuning.ChannelDraft
-import com.xiaota.core.tuning.MAX_PEQ_BANDS
+import com.xiaota.core.tuning.GuardUiInfo
 import com.xiaota.core.tuning.MeasurementParseResult
-import com.xiaota.core.tuning.PeqBandDraft
 import com.xiaota.core.tuning.TuningDraft
-import com.xiaota.core.tuning.addPeqBand
-import com.xiaota.core.tuning.removePeqBand
 import com.xiaota.core.tuning.withDelayMs
+import com.xiaota.core.tuning.withEq10Delta
 import com.xiaota.core.tuning.withGainDb
-import com.xiaota.core.tuning.withPeqGain
 import com.xiaota.core.tuning.withPolarity
+import kotlin.math.abs
 import com.xiaota.engine.api.OutputRoute
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.ui.components.StatusCapsule
@@ -59,11 +58,11 @@ import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 
 /**
- * 调音工作台（按 docs/调音数据模型_v1.md 的骨架）：
- * - 左：12 路通道列表；路由为 STEREO_2CH 时进入「2ch 回退态」（仅 FL/FR 可用，其余置灰、编辑只读）；
- * - 中：频响 / 相位示意图（占位模型，随 PEQ/延时/极性变化）；
- * - 右：PEQ / 延时 / 极性的本地草稿编辑骨架（未下发给引擎）；
- * - 顶：预设切换 + 引擎自检 + 测量文件导入与解析预览（解析器为 stub）。
+ * 调音工作台（接真实引擎）：
+ * - 左：12 路通道列表（2ch 回退态标出仅 FL/FR 出声）；
+ * - 中：频响 / 相位示意图（占位模型，随 10 段 EQ/延时/极性变化）；
+ * - 右：10 段 cabin10 EQ / 延时 / 极性草稿编辑 +「应用到引擎」+ 守卫回缩展示；
+ * - 顶：真实预设切换 + 引擎自检 + 测量文件导入与解析预览（解析器为 stub）。
  * 行车降级：编辑与自检锁死、导入入口置灰，仅保留预设切换。
  */
 @Composable
@@ -71,9 +70,13 @@ fun TuningWorkbenchScreen(
     engine: EngineUiState,
     draft: TuningDraft,
     measurementImport: MeasurementImportUiState = MeasurementImportUiState(),
+    guardInfo: GuardUiInfo? = null,
+    draftApplied: Boolean = false,
     onSelectPreset: (String) -> Unit = {},
     onRunSelfTest: () -> Unit = {},
     onDraftChange: (TuningDraft) -> Unit = {},
+    onApplyDraft: () -> Unit = {},
+    onResetDraft: () -> Unit = {},
     onRequestMeasurementFile: () -> Unit = {},
     onDismissMeasurement: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -84,19 +87,26 @@ fun TuningWorkbenchScreen(
     val channel = draft.channel(selectedIndex)
     val driving = engine.driving
     val fallback2ch = engine.status.route == OutputRoute.STEREO_2CH
-    val editsLocked = driving || fallback2ch || !engine.ready
+    // 2ch 回退态不再锁死编辑：平板上仍可改 10 段 EQ 并应用到引擎（引擎当前仅 FL/FR 进入 DSP）
+    val editsLocked = driving || !engine.ready
     val lockText = when {
         driving -> "行车锁定：调音编辑与自检已禁用，仅保留预设切换"
         !engine.ready -> "引擎未就绪：当前为只读草稿"
-        fallback2ch -> "2ch 回退态：3DA 12 路未启用，12 路草稿只读展示"
+        fallback2ch -> "2ch 回退态：可编辑/应用预设；引擎当前仅 FL/FR 进入 DSP"
         else -> null
     }
-    val statusText = engine.selfTest?.let { report ->
-        val head = "自检：${if (report.passed) "通过" else "未通过"}"
-        val degraded = if (report.degraded) " · degraded" else ""
-        "$head$degraded · ${report.details.firstOrNull().orEmpty()}"
-    } ?: engine.degradedReason?.let { "降级：$it" }
-        ?: "驻车时可自检；预设切换行车态也可用"
+    val statusText = buildString {
+        engine.selfTest?.let { report ->
+            append("自检：").append(if (report.passed) "通过" else "未通过")
+            if (report.degraded) append(" · degraded")
+            report.details.firstOrNull()?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+        }
+        if (engine.degraded && !engine.degradedReason.isNullOrBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append("降级：").append(engine.degradedReason)
+        }
+        if (isEmpty()) append("驻车时可自检；预设切换行车态也可用")
+    }
 
     Column(modifier.fillMaxSize()) {
         // ---------- 顶栏：标题 + 状态 + 导入/自检 ----------
@@ -197,7 +207,7 @@ fun TuningWorkbenchScreen(
                                 color = if (selected) AuroraColors.Accent.copy(alpha = 0.50f) else AuroraColors.Hairline,
                                 shape = RoundedCornerShape(AuroraRadius.input),
                             )
-                            .clickable(enabled = engine.ready) { onSelectPreset(preset.id) },
+                            .clickable(enabled = engine.ready && !driving) { onSelectPreset(preset.id) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -258,11 +268,21 @@ fun TuningWorkbenchScreen(
                     channel = channel,
                     editsLocked = editsLocked,
                     lockText = lockText,
+                    draftApplied = draftApplied,
+                    guardInfo = guardInfo,
+                    onApplyDraft = onApplyDraft,
+                    onResetDraft = onResetDraft,
                     onDraftChange = onDraftChange,
                     draft = draft,
                     modifier = Modifier.width(298.dp).fillMaxHeight(),
                 )
             }
+        }
+
+        // ---------- 守卫回缩结果条（真实引擎 PresetGuard 同口径） ----------
+        guardInfo?.let { info ->
+            Spacer(Modifier.height(4.dp))
+            GuardStrip(info = info, driving = driving)
         }
 
         // ---------- 测量文件导入预览条 ----------
@@ -361,9 +381,9 @@ private fun ChannelDraftPanel(
                                         Text(text = "Ø", style = AuroraType.caption, color = AuroraColors.Warning)
                                         Spacer(Modifier.width(3.dp))
                                     }
-                                    if (ch.peq.isNotEmpty()) {
+                                    if (ch.eq10ActiveCount > 0) {
                                         Text(
-                                            text = "EQ${ch.peq.size}",
+                                            text = "EQ${ch.eq10ActiveCount}",
                                             style = AuroraType.caption,
                                             color = AuroraColors.TextTertiary,
                                         )
@@ -511,6 +531,10 @@ private fun TuningEditPanel(
     channel: ChannelDraft,
     editsLocked: Boolean,
     lockText: String?,
+    draftApplied: Boolean,
+    guardInfo: GuardUiInfo?,
+    onApplyDraft: () -> Unit,
+    onResetDraft: () -> Unit,
     draft: TuningDraft,
     onDraftChange: (TuningDraft) -> Unit,
     modifier: Modifier = Modifier,
@@ -530,7 +554,11 @@ private fun TuningEditPanel(
                 color = AuroraColors.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
-            StatusCapsule(text = "草稿 · 未下发", showDot = false)
+            StatusCapsule(
+                text = if (draftApplied) "已下发" else "草稿 · 未下发",
+                tone = if (draftApplied) StatusTone.Active else StatusTone.Neutral,
+                showDot = false,
+            )
         }
         if (lockText != null) {
             Text(
@@ -540,6 +568,42 @@ private fun TuningEditPanel(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Button(
+                onClick = onApplyDraft,
+                enabled = !editsLocked && !draftApplied,
+                modifier = Modifier.weight(1f).height(32.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = if (draftApplied) "已应用到引擎" else "应用到引擎",
+                    style = AuroraType.caption,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(AuroraRadius.input))
+                    .background(AuroraColors.Panel.copy(alpha = 0.85f))
+                    .border(1.dp, AuroraColors.Hairline, RoundedCornerShape(AuroraRadius.input))
+                    .clickable(enabled = !editsLocked) { onResetDraft() }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "重置",
+                    style = AuroraType.caption,
+                    color = if (editsLocked) AuroraColors.TextDecoration else AuroraColors.TextSecondary,
+                    maxLines = 1,
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         Column(
@@ -654,127 +718,171 @@ private fun TuningEditPanel(
                 )
             }
 
-            // PEQ
+            // 10 段 cabin10 主 EQ（与引擎 CurveResponse.cabin10Bands / PresetGuard 同口径）
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "PEQ · 峰值/架式",
+                    text = "10 段 EQ · cabin10（${channel.eq10ActiveCount}/10 非零）",
                     style = AuroraType.caption,
                     color = AuroraColors.TextTertiary,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${channel.peq.size}/$MAX_PEQ_BANDS",
+                    text = "±0.5 dB",
                     style = AuroraType.caption,
                     color = AuroraColors.TextDecoration,
                 )
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AuroraColors.Panel.copy(alpha = 0.85f))
-                        .border(1.dp, AuroraColors.Hairline, RoundedCornerShape(8.dp))
-                        .clickable(enabled = !editsLocked && channel.peq.size < MAX_PEQ_BANDS) {
-                            onDraftChange(draft.updateChannel(channel.index) { it.addPeqBand() })
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AuroraIcons.Plus,
-                        contentDescription = "添加 PEQ 段",
-                        tint = if (!editsLocked && channel.peq.size < MAX_PEQ_BANDS) AuroraColors.Accent
-                        else AuroraColors.TextDecoration,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
             }
-            if (channel.peq.isEmpty()) {
-                Text(
-                    text = "无 PEQ 段；点 + 添加（占位草稿，未下发给引擎）",
-                    style = AuroraType.caption,
-                    color = AuroraColors.TextDecoration,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                )
-            }
-            channel.peq.forEach { band ->
-                PeqBandRow(
-                    band = band,
+            Cabin10.HZ.indices.forEach { bandIndex ->
+                val gains = Cabin10.normalized(channel.eq10)
+                val requested = gains[bandIndex]
+                val applied = guardInfo?.appliedGain(channel.index, bandIndex)
+                Eq10BandRow(
+                    bandIndex = bandIndex,
+                    hz = Cabin10.HZ[bandIndex],
+                    type = Cabin10.typeLabel(bandIndex),
+                    gainDb = requested,
+                    appliedDb = applied?.takeIf { draftApplied && abs(it - requested) > 1e-6 },
                     enabled = !editsLocked,
-                    onChangeGain = { delta ->
+                    onChange = { delta ->
                         onDraftChange(
-                            draft.updateChannel(channel.index) { it.withPeqGain(band.id, band.gainDb + delta) },
+                            draft.updateChannel(channel.index) { it.withEq10Delta(bandIndex, delta) },
                         )
                     },
-                    onRemove = {
-                        onDraftChange(draft.updateChannel(channel.index) { it.removePeqBand(band.id) })
-                    },
                 )
             }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "引擎当前仅 FL/FR 进入 DSP；其余通道参数随预设下发保留",
+                style = AuroraType.caption,
+                color = AuroraColors.TextDecoration,
+                maxLines = 2,
+            )
         }
     }
 }
 
 @Composable
-private fun PeqBandRow(
-    band: PeqBandDraft,
+private fun Eq10BandRow(
+    bandIndex: Int,
+    hz: Double,
+    type: String,
+    gainDb: Double,
+    appliedDb: Double?,
     enabled: Boolean,
-    onChangeGain: (Double) -> Unit,
-    onRemove: () -> Unit,
+    onChange: (Double) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(28.dp),
+        modifier = Modifier.fillMaxWidth().height(26.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = band.type.label,
+            text = type,
             style = AuroraType.caption,
             color = AuroraColors.Accent,
-            modifier = Modifier.width(22.dp),
+            modifier = Modifier.width(20.dp),
         )
         Text(
-            text = "%.0f Hz".format(band.fcHz),
+            text = Cabin10.freqLabel(hz),
             style = AuroraType.caption,
             color = AuroraColors.TextSecondary,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.width(40.dp),
         )
         StepButton(
             label = "−",
-            enabled = enabled,
-            onClick = { onChangeGain(-0.5) },
-            modifier = Modifier.size(26.dp),
+            enabled = enabled && gainDb > Cabin10.MIN_GAIN_DB,
+            onClick = { onChange(-0.5) },
+            modifier = Modifier.size(24.dp),
         )
-        Text(
-            text = "%+.1f".format(band.gainDb),
-            style = AuroraType.caption,
-            color = AuroraColors.TextPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(36.dp),
-        )
-        StepButton(
-            label = "+",
-            enabled = enabled,
-            onClick = { onChangeGain(0.5) },
-            modifier = Modifier.size(26.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled, onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = AuroraIcons.Remove,
-                contentDescription = "删除 PEQ 段",
-                tint = if (enabled) AuroraColors.TextTertiary else AuroraColors.TextDecoration,
-                modifier = Modifier.size(12.dp),
+        if (appliedDb != null) {
+            Text(
+                text = "%+.1f→%+.1f".format(gainDb, appliedDb),
+                style = AuroraType.caption,
+                color = AuroraColors.Warning,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Text(
+                text = "%+.1f".format(gainDb),
+                style = AuroraType.caption,
+                color = if (abs(gainDb) < 0.05) AuroraColors.TextTertiary else AuroraColors.TextPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
         }
+        StepButton(
+            label = "+",
+            enabled = enabled && gainDb < Cabin10.MAX_GAIN_DB,
+            onClick = { onChange(0.5) },
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** 守卫回缩结果条：通过时显示峰值/模态/侧段；回缩时列出原始命中与第一段回缩前后增益。 */
+@Composable
+private fun GuardStrip(
+    info: GuardUiInfo,
+    driving: Boolean,
+) {
+    val shape = RoundedCornerShape(AuroraRadius.input)
+    val okTone = info.rawOk && !driving
+    val firstShrink = info.shrink.firstOrNull()
+    val detail = buildString {
+        append("峰值 %+.1f · 模态 %+.1f · 侧段 %+.1f dB".format(
+            info.appliedReport.maxPeakDb,
+            info.appliedReport.modalMaxDb,
+            info.appliedReport.sideWorstDb,
+        ))
+        if (!info.rawOk) {
+            append(" · 原始命中：").append(info.rawReport.hits.take(2).joinToString("；").ifBlank { "超限" })
+            if (firstShrink != null) {
+                append(" · 回缩示例：ch%02d %s %+.1f→%+.1f".format(
+                    firstShrink.channelIndex,
+                    Cabin10.freqLabel(firstShrink.freqHz),
+                    firstShrink.requestedDb,
+                    firstShrink.appliedDb,
+                ))
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(shape)
+            .background(
+                if (okTone) AuroraColors.Panel.copy(alpha = 0.55f)
+                else AuroraColors.Warning.copy(alpha = 0.10f)
+            )
+            .border(
+                1.dp,
+                if (okTone) AuroraColors.Hairline else AuroraColors.Warning.copy(alpha = 0.35f),
+                shape,
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusCapsule(
+            text = info.label,
+            tone = if (okTone) StatusTone.Active else StatusTone.Warning,
+            showDot = false,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "${info.presetName} · $detail",
+            style = AuroraType.caption,
+            color = if (okTone) AuroraColors.TextSecondary else AuroraColors.Warning,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

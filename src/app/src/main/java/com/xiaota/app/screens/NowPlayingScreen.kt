@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurora06.source.AudioQuality
 import com.aurora06.source.Track
-import com.xiaota.app.PlaceholderData
 import com.xiaota.core.player.PlaybackState
 import com.xiaota.core.player.QualityPolicy
 import com.xiaota.feature.engine.EngineUiState
@@ -59,7 +58,7 @@ import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
 
-/** 右栏面板：歌词（行级占位）/ 队列。点按切换，不做横滑（行车态禁横滑，驻车也不引入）。 */
+/** 右栏面板：歌词（真实 LRC 行级高亮）/ 队列。点按切换，不做横滑（行车态禁横滑，驻车也不引入）。 */
 private enum class NowPlayingPanel {
     Lyrics,
     Queue,
@@ -67,7 +66,7 @@ private enum class NowPlayingPanel {
 
 /**
  * Now Playing 横屏双栏：左 40% 封面 + 曲目信息 + 音效/预设入口 + 播放控制；
- * 右 60% 歌词（行级占位）/ 队列，顶部切换。数据来自 [PlaybackState]（ExoPlayer + 三源取流）。
+ * 右 60% 歌词（真实 LRC 行级高亮）/ 队列，顶部切换。数据来自 [PlaybackState]（ExoPlayer + 三源取流）。
  */
 @Composable
 fun NowPlayingScreen(
@@ -352,7 +351,7 @@ fun NowPlayingScreen(
             Spacer(Modifier.height(AuroraSpacing.xs))
             when (panel) {
                 NowPlayingPanel.Lyrics -> LyricsStage(
-                    lines = PlaceholderData.lyrics,
+                    lines = state.lyrics,
                     positionMs = state.positionMs,
                     driving = driving,
                     modifier = Modifier.weight(1f),
