@@ -19,3 +19,10 @@ owner: 引擎线 / AURORA-06 引擎线
 - 目标：读原厂 9 段现值留底，做原厂快照 / 恢复验证。
 - 2026-12-20 更新：探针侧 p22 已读取快照并在 full2 后恢复（surround=2, eq=[1,-1,-1,1,1,1,0,0,0], loudness=1, smartVol=1, volAdaptive=0, headrest=0，媒体音量 6），见 `MEA-20261220-02`。
 - 仍未做：完整「启动 pin / 退出恢复」进 App 引擎与读回校验（HYBRID 口径）仍待落代码；App 内 SDK 其余 getter 可用性见 `CON-AUDIO-003`/`CON-AUDIO-020`。
+
+## 2026-12-20 12:21 实车快照（R3258H241597，`com.probe.audiosdk` op=snapshot）
+
+- eqMode=CUSTOMIZE
+- eqPara（BAND order）= [bass0=1, superbass=-1, bass=-1, bassmid=1, mid=1, midtre=1, treble=0, supertreble=0, treble0=0] → `[1,-1,-1,1,1,1,0,0,0]`
+- surround=2；loudness=1；volAdaptive=0；headrest=0；spatialEffect=1；soundSim=10；soundField balance=0 fader=0；specField=3；sweetSpot=0；ssAdaptive=1；smartVol=1；mediaFeature=1
+- `STREAM_MUSIC` 音量 = 12（与 full2 恢复基线 6 不同，动前/恢复时按当次读回的 12 记录/恢复）
