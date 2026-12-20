@@ -2,28 +2,41 @@
 
 阿维塔 06 车机音乐项目。仓库是唯一事实源：方案、代码、验收记录都落这里。
 
-> 状态：骨架已搭（2026-12-20），代码与方案待填。
+> 状态（2026-12-20）：方案评审通过，两线并行——**声学引擎线**（`:engine`，M1a 首批已落地）/ **UI · 播放核心线**（待接入）。
 
 ## 目录
 
 | 路径 | 用途 |
 |---|---|
 | `docs/` | 方案、调研、接口契约、验收记录；阶段清单见 `docs/roadmap.md` |
-| `src/` | 工程源码（技术栈确定后在 `src/README.md` 写明） |
+| `src/` | Gradle 工程根（Kotlin 2.0.21 / AGP 8.7.3 / JDK 17）；`:engine` 已建，`:app/:core/:ui/:feature` 待 UI 线加 |
 | `assets/` | 设计素材、图标、字体、示意图（大文件不入库，放链接） |
-| `tools/` | 构建、打包、截帧、测量类脚本 |
+| `tools/` | 构建、打包、截帧、测量类脚本（`tools/tuning-solver/` 为离线调音求解器） |
 
 构建产物（`build/`、`dist/`、APK）仅本地留存，已 gitignore。
+
+## 必读文档
+
+- 方案原文：`docs/AURORA-06_总体方案_v1.0.md`
+- 评审与两线分工：`docs/裁决_20261220.md`
+- 引擎契约（公开 API / Preset JSON / 播放器接入）：`docs/引擎契约_v1.md`
+- 引擎真车验收清单：`docs/引擎_真车验收清单_v1.md`
+- 路线图：`docs/roadmap.md`
 
 ## 协作约定
 
 - 一个文件同一时间只有一个写者；要改别人正在改的文件，先在对端对话里说一声。
+- 分工：**引擎线**写 `src/engine/**`、`tools/tuning-solver/**`、`docs/引擎*.md`；**UI 线**写 `src/app|core|ui|feature/**`。依赖方向单向：`app/core/feature/ui → engine`。
 - 提交信息用 `type(scope): 说明`，例如 `feat(player): 三段式播放切换`。
-- 不提交 APK / 构建产物 / 签名文件 / 密钥（见 `.gitignore`）。
+- 不提交 APK / 构建产物 / 签名文件 / 密钥（见 `.gitignore`；`local.properties` 自己本地建）。
 - 契约类文档（字段定义、接口、常量表）改动后同步给所有对接方。
 
 ## 现状
 
 - [x] 仓库骨架（README / docs / src / assets / tools / .gitignore）
-- [ ] 技术栈与目录划分 → 补 `docs/roadmap.md`
-- [ ] 其他阶段待填
+- [x] 方案评定 + 两线分工（`docs/裁决_20261220.md`）
+- [x] 技术栈与目录划分（`docs/roadmap.md`、`docs/引擎契约_v1.md`）
+- [x] 引擎 M1a：`src/engine` 核心第一批（31 单测全过）
+- [ ] 引擎 M1b：Android 桥接（AudioTrack / Media3 sink / 路由回退 / 原厂反射）
+- [ ] UI 壳与播放核心（`src/app`、`src/core`、`src/ui`、`src/feature`）
+- [ ] 真车验收（`docs/引擎_真车验收清单_v1.md`）
