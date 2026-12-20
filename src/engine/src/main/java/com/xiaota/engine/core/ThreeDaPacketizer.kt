@@ -1,0 +1,148 @@
+package com.xiaota.engine.core
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * 12ch double → 3DA16 44,472 B 包（移植自云屿 484 的 ThreeDaPacketizer，行为逐位一致）。
+ *
+ * 两个 direct buffer 轮换：
+ *  - fill    ：正在拼的包（先 copy 19,896 B 包头，再写 1024 帧 × 12ch PCM16）
+ *  - pending ：已拼好、尚未被 AudioTrack 吃完的包，由 sink 原样重投
+ * 写完一个包立刻换到另一个 buffer 并先填好包头；pending 未吃完前不得再 pushFrame，
+ * 避免覆写 AudioTrack 仍可能持有的数据（#50 反压规则）。
+ *
+ * 输出前做 TPDF 抖动（±1 LSB 三角分布）到 16 bit；可关（dither=false 时用于金标准向量比对）。
+ */
+class ThreeDaPacketizer(
+    private val dither: Boolean = true,
+    seed: Int = 0x5EED1234,
+) {
+    private val header = ThreeDaProtocol.buildHeaderTemplate()
+    private val bufA = newPacketBuffer()
+    private val bufB = newPacketBuffer()
+    private var fill: ByteBuffer = bufA
+    private var spare: ByteBuffer? = bufB
+    private var pending: ByteBuffer? = null
+    private var payloadFrames = 0
+    private var rng = seed
+
+    var packetsBuilt = 0L
+        private set
+    var packetsDrained = 0L
+        private set
+
+    init {
+        beginFill()
+    }
+
+    private fun newPacketBuffer(): ByteBuffer =
+        ByteBuffer.allocateDirect(ThreeDaProtocol.PACKET_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+
+    private fun beginFill() {
+        fill.clear()
+        fill.put(header, 0, ThreeDaProtocol.HEADER_BYTES)
+        payloadFrames = 0
+    }
+
+    fun reset() {
+        pending?.let { p ->
+            p.clear()
+            if (spare == null) spare = p
+        }
+        pending = null
+        fill = bufA
+        spare = bufB
+        bufA.clear()
+        bufB.clear()
+        payloadFrames = 0
+        beginFill()
+    }
+
+    fun hasPending(): Boolean = pending != null
+    fun hasPartial(): Boolean = payloadFrames > 0
+
+    /** 当前待写出的整包（position=已写偏移，limit=44,472）；无 pending 时为 null。 */
+    fun pendingBuffer(): ByteBuffer? = pending
+
+    fun pendingRemaining(): Int = pending?.remaining() ?: 0
+
+    /** 写完 pending 的全部字节后调用：清空 pending 并把 buffer 还回 spare。 */
+    fun markPendingConsumed() {
+        val p = pending ?: return
+        pending = null
+        p.clear()
+        if (spare == null) spare = p
+        packetsDrained++
+    }
+
+    /**
+     * 喂入一帧 12ch 样本（已乘前级、限幅后的 double，范围约 ±1）。
+     * 返回 true 表示此帧填满了 1024 帧 payload，可以 drain 了。
+     * 调用前必须保证 pending == null；否则说明上一包还没写完，调用方逻辑有误。
+     */
+    fun pushFrame(src: DoubleArray, offset: Int = 0): Boolean {
+        check(pending == null) { "pushFrame while packet pending" }
+        for (c in 0 until ThreeDaProtocol.CHANNELS) {
+            val v = src[offset + c]
+            val x: Double = (if (v.isFinite()) v else 0.0) * 32768.0 + (if (dither) nextUnit() - nextUnit() else 0.0)
+            val clamped = if (x > 32767.0) 32767.0 else if (x < -32768.0) -32768.0 else x
+            val q = Math.round(clamped).toInt().coerceIn(-32768, 32767)
+            fill.putShort(q.toShort())
+        }
+        payloadFrames++
+        if (payloadFrames >= ThreeDaProtocol.PAYLOAD_FRAMES) {
+            finishPacket()
+            return true
+        }
+        return false
+    }
+
+    private fun finishPacket() {
+        fill.flip()
+        pending = fill
+        payloadFrames = 0
+        val next = spare
+        check(next != null) { "no spare packet buffer" }
+        spare = null
+        fill = next
+        beginFill()
+        packetsBuilt++
+    }
+
+    /** 把不足 1024 帧的尾包用静音补满并封包；返回是否有 pending。 */
+    fun padTailToPacket(): Boolean {
+        if (pending != null) return true
+        if (payloadFrames > 0) {
+            while (payloadFrames < ThreeDaProtocol.PAYLOAD_FRAMES) {
+                for (c in 0 until ThreeDaProtocol.CHANNELS) {
+                    val d = if (dither) nextUnit() - nextUnit() else 0.0
+                    val q = Math.round(d).toInt().coerceIn(-32768, 32767)
+                    fill.putShort(q.toShort())
+                }
+                payloadFrames++
+            }
+            finishPacket()
+        }
+        return pending != null
+    }
+
+    /** 离线/测试便利：把 pending 的全部字节复制到 dst 并消费。返回复制的字节数（无 pending 返回 0）。 */
+    fun drainTo(dst: ByteArray): Int {
+        val p = pending ?: return 0
+        val n = p.remaining()
+        require(dst.size >= n) { "dst too small: ${dst.size} < $n" }
+        p.get(dst, 0, n)
+        markPendingConsumed()
+        return n
+    }
+
+    private fun nextUnit(): Double {
+        var x = rng
+        x = x xor (x shl 13)
+        x = x xor (x ushr 17)
+        x = x xor (x shl 5)
+        rng = x
+        return (x ushr 8).toDouble() / 16777216.0
+    }
+}
