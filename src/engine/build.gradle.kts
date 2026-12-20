@@ -29,9 +29,9 @@ dependencies {
     // 仅数据结构 JSON（TuningPreset / 诊断导出）；实时链不依赖任何第三方库。
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
-    // M1b（Android 桥接）再加入 Media3 1.7.0（与云屿 484 同版本）：
-    //   implementation("androidx.media3:media3-exoplayer:1.7.0")
-    //   implementation("androidx.media3:media3-common:1.7.0")
+    // M1b（Android 桥接）Media3 1.7.0（与云屿 484 同版本）：
+    implementation("androidx.media3:media3-exoplayer:1.7.0")
+    implementation("androidx.media3:media3-common:1.7.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

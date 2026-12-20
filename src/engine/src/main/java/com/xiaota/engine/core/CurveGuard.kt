@@ -1,6 +1,7 @@
 package com.xiaota.engine.core
 
 import com.xiaota.engine.api.EngineSpec
+import com.xiaota.engine.api.GuardCfg
 import com.xiaota.engine.api.GuardReport
 import com.xiaota.engine.api.PeqBand
 import kotlin.math.abs
@@ -80,6 +81,7 @@ object CurveGuard {
         mainGains: DoubleArray,
         extra: List<PeqBand> = emptyList(),
         comp: DoubleArray? = null,
+        caps: GuardCfg = GuardCfg(),
     ): GuardReport {
         var peak = -1e9
         var modalMax = -1e9
@@ -94,11 +96,11 @@ object CurveGuard {
         for (hz in sideHz) {
             val g = combinedGain(mainGains, extra, comp, hz)
             if (g < sideWorst) sideWorst = g
-            if (g < -MAX_SIDE_NEG_DB) hits.add("side_neg@${hz.toInt()}Hz=${"%.1f".format(g)}")
-            else if (g < -SOFT_SIDE_NEG_DB) soft.add("side_soft@${hz.toInt()}Hz=${"%.1f".format(g)}")
+            if (g < -caps.capSideHardDb) hits.add("side_neg@${hz.toInt()}Hz=${"%.1f".format(g)}")
+            else if (g < -caps.capSideSoftDb) soft.add("side_soft@${hz.toInt()}Hz=${"%.1f".format(g)}")
         }
-        if (peak > MAX_PEAK_DB + 1e-6) hits.add("peak=${"%.2f".format(peak)}dB>${MAX_PEAK_DB}")
-        if (modalMax > MAX_MODAL_DB + 1e-6) hits.add("modal=${"%.2f".format(modalMax)}dB>${MAX_MODAL_DB}")
+        if (peak > caps.capCurveDb + 1e-6) hits.add("peak=${"%.2f".format(peak)}dB>${caps.capCurveDb}")
+        if (modalMax > caps.capModalDb + 1e-6) hits.add("modal=${"%.2f".format(modalMax)}dB>${caps.capModalDb}")
         return GuardReport(hits.isEmpty(), peak, modalMax, sideWorst, hits, soft)
     }
 
@@ -106,24 +108,28 @@ object CurveGuard {
      * 对 10 段主增益做守卫：超限时按比例收正增益（抬谷不动），迭代到全部 ≤ 上限。
      * 全 0 时原样返回（逐位直通）。
      */
-    fun enforce(gains: DoubleArray, q: Double = EngineSpec.DEFAULT_PEAK_Q): DoubleArray {
+    fun enforce(
+        gains: DoubleArray,
+        q: Double = EngineSpec.DEFAULT_PEAK_Q,
+        caps: GuardCfg = GuardCfg(),
+    ): DoubleArray {
         val out = gains.copyOf()
         if (out.all { abs(it) < 1e-12 }) return out
         var guard = 0
         while (guard++ < 8) {
-            val rep = report(out)
+            val rep = report(out, caps = caps)
             if (rep.ok) break
-            if (rep.maxPeakDb > MAX_PEAK_DB) {
-                val scale = (MAX_PEAK_DB / rep.maxPeakDb).coerceIn(0.3, 0.98)
+            if (rep.maxPeakDb > caps.capCurveDb) {
+                val scale = (caps.capCurveDb / rep.maxPeakDb).coerceIn(0.3, 0.98)
                 for (i in out.indices) if (out[i] > 0) out[i] *= scale
             }
-            if (rep.modalMaxDb > MAX_MODAL_DB) {
-                val excess = rep.modalMaxDb - MAX_MODAL_DB
+            if (rep.modalMaxDb > caps.capModalDb) {
+                val excess = rep.modalMaxDb - caps.capModalDb
                 for (i in 1..3) if (out[i] > 0) out[i] = (out[i] - excess).coerceAtLeast(0.0)
                 if (out[0] > 0) out[0] = (out[0] - excess * 0.5).coerceAtLeast(0.0)
             }
             for (idx in 4..9) {
-                if (out[idx] < -MAX_SIDE_NEG_DB) out[idx] = -MAX_SIDE_NEG_DB
+                if (out[idx] < -caps.capSideHardDb) out[idx] = -caps.capSideHardDb
             }
         }
         return out
