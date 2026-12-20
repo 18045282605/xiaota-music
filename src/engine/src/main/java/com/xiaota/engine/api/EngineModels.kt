@@ -1,6 +1,12 @@
 package com.xiaota.engine.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
  * 小塔音乐 · 声学引擎（AURORA Audio Engine）对外常量。
@@ -198,6 +204,44 @@ data class LimiterCfg(
     val thresholdDb: Double = -1.0,
 )
 
+/** AutoEQ 策略枚举；JSON 线格式保持旧字符串 `exact` / `natural` / `grid`。 */
+@Serializable(with = AutoEqStrategySerializer::class)
+enum class AutoEqStrategy {
+    EXACT,
+    NATURAL,
+    GRID;
+
+    companion object {
+        val DEFAULT: AutoEqStrategy = NATURAL
+
+        /** 兼容旧字符串解析：大小写/首尾空白不敏感；未知或空串回退默认 `natural`。 */
+        fun parse(raw: String?): AutoEqStrategy = when (raw?.trim()?.lowercase()) {
+            "exact" -> EXACT
+            "natural" -> NATURAL
+            "grid" -> GRID
+            else -> DEFAULT
+        }
+    }
+}
+
+/** `AutoEqStrategy` 的向后兼容序列化器：旧 JSON 字符串可直接解析，新输出保持小写字符串。 */
+object AutoEqStrategySerializer : KSerializer<AutoEqStrategy> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("com.xiaota.engine.api.AutoEqStrategy", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: AutoEqStrategy) {
+        encoder.encodeString(
+            when (value) {
+                AutoEqStrategy.EXACT -> "exact"
+                AutoEqStrategy.NATURAL -> "natural"
+                AutoEqStrategy.GRID -> "grid"
+            },
+        )
+    }
+
+    override fun deserialize(decoder: Decoder): AutoEqStrategy = AutoEqStrategy.parse(decoder.decodeString())
+}
+
 /**
  * AutoEQ 独立层（v1.2 新增；与 `channels[].peq` 主 EQ 分离，默认关闭）。
  * 字段对齐 496 AutoEq：enabled / strategy / name / bands / preamp / amount；`amount = 0` 必须逐位等价于旁路。
@@ -210,7 +254,7 @@ data class AutoEqCfg(
      * 策略枚举：`exact` / `natural` / `grid`。
      * 默认 `natural`（496 默认档；若 496 源码确认不同仅调整默认值，不改字段结构）。
      */
-    val strategy: String = "natural",
+    val strategy: AutoEqStrategy = AutoEqStrategy.DEFAULT,
     /** 资产或显示标识（如 496 `eq_auto_name`）；不用于编码策略档位。 */
     val name: String = "",
     val bands: List<PeqBand> = emptyList(),
