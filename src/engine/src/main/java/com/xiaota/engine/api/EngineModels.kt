@@ -1,0 +1,194 @@
+package com.xiaota.engine.api
+
+import kotlinx.serialization.Serializable
+
+/**
+ * 小塔音乐 · 声学引擎（AURORA Audio Engine）对外常量。
+ *
+ * 契约版本：docs/引擎契约_v1.md。这里的数值是 v1 冻结口径，改动需同步升 API_VERSION。
+ */
+object EngineSpec {
+    /** 引擎 API 契约版本（与 TuningPreset.schemaVersion 独立）。 */
+    const val API_VERSION: Int = 1
+    const val PRESET_SCHEMA_VERSION: Int = 1
+
+    /** 内部处理固定 48 kHz。 */
+    const val SAMPLE_RATE: Int = 48000
+
+    /** 阿维塔 06 3DA 直出固定 12 通道，顺序与 mask bit 升序一致。 */
+    const val OUT_CHANNELS: Int = 12
+    val CHANNEL_NAMES: List<String> = listOf(
+        "FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR", "TFL", "TFR", "TBL", "TBR",
+    )
+
+    /** Media3/ExoPlayer 实测可稳定解码的上限：12ch Vorbis 为 1ch 静音、12ch WAV 报 Invalid audio buffer size。 */
+    const val MAX_INPUT_CHANNELS: Int = 8
+
+    /** 座舱 10 段调音网格（Hz）。0=低架 60、9=高架 14k、其余 peak Q=1.414。 */
+    val CABIN10_HZ: DoubleArray = doubleArrayOf(
+        60.0, 90.3, 118.3, 149.1, 230.0, 480.0, 910.0, 2000.0, 3600.0, 14000.0,
+    )
+    const val DEFAULT_PEAK_Q: Double = 1.4142135623730951
+    const val BUTTERWORTH_Q: Double = 0.7071067811865476
+
+    /** 一阶车舱模态（Hz）。 */
+    val MODAL_HZ: DoubleArray = doubleArrayOf(90.3, 118.3, 149.1)
+    /** Schroeder 分界（Hz）。 */
+    const val SCHROEDER_HZ: Double = 480.0
+    /** 分频点夹紧范围与默认值（Hz）。 */
+    const val MIN_CROSSOVER_HZ: Double = 60.0
+    const val MAX_CROSSOVER_HZ: Double = 200.0
+    const val DEFAULT_CROSSOVER_HZ: Double = 120.0
+}
+
+/** 输出路由：12ch 3DA 直出 / 2ch 立体声回退。 */
+enum class OutputRoute { THREE_DA_12CH, STEREO_2CH }
+
+/** 路由偏好。AUTO：优先 3DA，失败自动回退 2ch，本进程生命周期内不再重试 3DA。 */
+enum class RoutingMode { AUTO, THREE_DA, STEREO_2CH }
+
+/** 与原厂 DSP 的关系（方案 §4.5）：首版默认 ENGINE_ONLY，未验证前不承诺。 */
+enum class EngineMode { ENGINE_ONLY, FACTORY_BASE, FACTORY_COARSE }
+
+/** 路由 / 引擎实时状态快照。UI 顶栏胶囊（`12CH · 48K · 7.1.4` / `STEREO FALLBACK`）读这里。 */
+data class EngineStatus(
+    val opened: Boolean = false,
+    val route: OutputRoute? = null,
+    val routingMode: RoutingMode = RoutingMode.AUTO,
+    val engineMode: EngineMode = EngineMode.ENGINE_ONLY,
+    val sampleRate: Int = EngineSpec.SAMPLE_RATE,
+    val outChannels: Int = EngineSpec.OUT_CHANNELS,
+    val activePresetId: String? = null,
+    val packetsWritten: Long = 0,
+    val packetsDrained: Long = 0,
+    val underruns: Long = 0,
+    val shortWrites: Long = 0,
+    val fallbackReason: String? = null,
+    val lastError: String? = null,
+    /** 原厂 `com.huawei.hmsauto.audiocontrol` 在当前设备是否可反射到；平板为 false，真车为 true。 */
+    val factorySdkAvailable: Boolean? = null,
+)
+
+/** 计量快照（12 路 RMS/Peak + BS.1770-4 + 输出计数）。dB 值无信号时为 -120。 */
+data class MeterSnapshot(
+    val rmsDb: DoubleArray = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 },
+    val peakDb: DoubleArray = DoubleArray(EngineSpec.OUT_CHANNELS) { -120.0 },
+    val lufsM: Double = -120.0,
+    val lufsS: Double = -120.0,
+    val lufsI: Double = -120.0,
+    val truePeakDb: Double = -120.0,
+    val packetsWritten: Long = 0,
+    val underruns: Long = 0,
+    val shortWrites: Long = 0,
+    val cpuLoadEstimate: Double = 0.0,
+)
+
+/** 三道曲线守卫报告（cap_curve / cap_side / cap_modal）。 */
+data class GuardReport(
+    val ok: Boolean,
+    val maxPeakDb: Double,
+    val modalMaxDb: Double,
+    val sideWorstDb: Double,
+    val hits: List<String> = emptyList(),
+    val softHits: List<String> = emptyList(),
+)
+
+/** 启动自检（驻车）：150 包连续写 + 回采校验。平板无 3DA 设备时返回 passed=false 并写明原因。 */
+data class SelfTestReport(
+    val passed: Boolean,
+    val route: OutputRoute?,
+    val packetsWritten: Int,
+    val underrunCount: Long,
+    val durationMs: Long,
+    val details: List<String> = emptyList(),
+)
+
+// ---------------------------------------------------------------------------
+// TuningPreset（schemaVersion = 1）
+// JSON 字段名与 docs/引擎契约_v1.md §4 一致；未知字段忽略，缺省字段用默认值。
+// ---------------------------------------------------------------------------
+
+@Serializable
+data class PeqBand(
+    /** PK（峰值）/ LS（低架）/ HS（高架）/ HP / LP。 */
+    val type: String = "PK",
+    val fcHz: Double,
+    val gainDb: Double = 0.0,
+    val q: Double = EngineSpec.DEFAULT_PEAK_Q,
+)
+
+@Serializable
+data class ChannelParams(
+    /** 0..11，顺序见 EngineSpec.CHANNEL_NAMES。 */
+    val index: Int,
+    val gainDb: Double = 0.0,
+    val delayMs: Double = 0.0,
+    /** +1 同相 / -1 反相。 */
+    val polarity: Int = 1,
+    val mute: Boolean = false,
+    val peq: List<PeqBand> = emptyList(),
+)
+
+@Serializable
+data class CrossoverCfg(
+    val type: String = "LR24",
+    val hpHz: Double = EngineSpec.MIN_CROSSOVER_HZ,
+    val lpHz: Double = EngineSpec.DEFAULT_CROSSOVER_HZ,
+    val lfeLpHz: Double = EngineSpec.DEFAULT_CROSSOVER_HZ,
+    val satellitesLpHz: Double? = null,
+)
+
+@Serializable
+data class UpmixCfg(
+    /** off / safe。默认关闭。 */
+    val mode: String = "off",
+    /** 0..+3 dB（mid/side 宽度上限 +3 dB）。 */
+    val widthDb: Double = 0.0,
+    /** off / decorrelated。默认关闭，先测再定系数。 */
+    val heightMode: String = "off",
+)
+
+@Serializable
+data class CompensationCfg(
+    val enable: Boolean = false,
+    /** 0 / 3 / 6 dB 三档，禁止插值。 */
+    val speedLevel: Int = 0,
+    val volumeCompEnabled: Boolean = true,
+)
+
+@Serializable
+data class GuardCfg(
+    val capCurveDb: Double = 8.0,
+    val capSideHardDb: Double = 2.5,
+    val capSideSoftDb: Double = 1.2,
+    val capModalDb: Double = 7.0,
+)
+
+@Serializable
+data class PresetMeta(
+    val name: String = "",
+    val source: String = "",
+    val seat: String = "driver",
+    val createdAt: String = "",
+    val factoryBaselineHash: String = "",
+)
+
+@Serializable
+data class TuningPreset(
+    val schemaVersion: Int = EngineSpec.PRESET_SCHEMA_VERSION,
+    val id: String = "default",
+    val channels: List<ChannelParams> = defaultChannels(),
+    val crossover: CrossoverCfg = CrossoverCfg(),
+    val upmix: UpmixCfg = UpmixCfg(),
+    val compensation: CompensationCfg = CompensationCfg(),
+    val guards: GuardCfg = GuardCfg(),
+    val meta: PresetMeta = PresetMeta(),
+) {
+    /** 按 index 取通道；越界回退为默认通道。 */
+    fun channel(index: Int): ChannelParams = channels.firstOrNull { it.index == index } ?: ChannelParams(index)
+
+    companion object {
+        fun defaultChannels(): List<ChannelParams> = (0 until EngineSpec.OUT_CHANNELS).map { ChannelParams(index = it) }
+        fun default(): TuningPreset = TuningPreset()
+    }
+}
