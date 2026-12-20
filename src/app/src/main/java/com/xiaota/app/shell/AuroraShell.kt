@@ -1,7 +1,6 @@
 package com.xiaota.app.shell
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,6 +39,7 @@ import com.xiaota.app.screens.LibraryScreen
 import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
 import com.xiaota.app.screens.TuningScreen
+import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.MiniPlayerBar
 import com.xiaota.ui.components.MiniPlayerUiState
 import com.xiaota.ui.components.StatusCapsule
@@ -63,12 +62,16 @@ enum class AuroraDestination(val label: String, val icon: ImageVector) {
 
 /**
  * 车机壳：左侧窄导航栏 + 内容区 + 底部迷你播放条，全部落在 WindowInsets 安全区内。
- * 布局用 weight 自适应，目标屏 2560×1440 上内容净高正好是 128–983 px 换算来的 321 dp。
+ * 布局用 weight 自适应，目标屏 2560×1440 上常规内容净高正好是 128–983 px 换算来的 321 dp。
+ * [initialDestination] / [initialGlassLevel] 仅用于预览与截图，正式运行用默认值。
  */
 @Composable
-fun AuroraShell() {
-    var destinationKey by rememberSaveable { mutableStateOf(AuroraDestination.NowPlaying.name) }
-    var glassKey by rememberSaveable { mutableStateOf(GlassLevel.Parking.name) }
+fun AuroraShell(
+    initialDestination: AuroraDestination = AuroraDestination.NowPlaying,
+    initialGlassLevel: GlassLevel = GlassLevel.Parking,
+) {
+    var destinationKey by rememberSaveable { mutableStateOf(initialDestination.name) }
+    var glassKey by rememberSaveable { mutableStateOf(initialGlassLevel.name) }
     var isPlaying by rememberSaveable { mutableStateOf(true) }
 
     val destination = AuroraDestination.valueOf(destinationKey)
@@ -101,12 +104,22 @@ fun AuroraShell() {
                 onSelect = { destinationKey = it.name },
             )
 
+            // 导航栏与内容之间的细分隔线，避免深底粘连
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(AuroraColors.Hairline.copy(alpha = 0.6f))
+            )
+
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                AuroraTopBar(
-                    destination = destination,
-                    glassLevel = glassLevel,
-                    onGlassLevelChange = { glassKey = it.name },
-                )
+                if (destination != AuroraDestination.NowPlaying) {
+                    AuroraTopBar(
+                        destination = destination,
+                        glassLevel = glassLevel,
+                        onGlassLevelChange = { glassKey = it.name },
+                    )
+                }
 
                 Box(
                     Modifier
@@ -118,6 +131,8 @@ fun AuroraShell() {
                         AuroraDestination.NowPlaying -> NowPlayingScreen(
                             track = track,
                             isPlaying = isPlaying,
+                            glassLevel = glassLevel,
+                            onGlassLevelChange = { glassKey = it.name },
                             onPlayPause = { isPlaying = !isPlaying },
                             onNext = { isPlaying = true },
                             onPrevious = {},
@@ -234,7 +249,7 @@ private fun NavRailItem(
             imageVector = destination.icon,
             contentDescription = destination.label,
             tint = tint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.height(AuroraSpacing.xxs))
         Text(
@@ -268,49 +283,9 @@ private fun AuroraTopBar(
         // 占位：真正路由状态由引擎侧诊断提供（M1b 后接入）
         StatusCapsule(text = "12CH · 48K · 7.1.4", tone = StatusTone.Active)
         Spacer(Modifier.width(AuroraSpacing.sm))
-        GlassLevelSwitch(current = glassLevel, onChange = onGlassLevelChange)
+        GlassLevelSelector(
+            current = glassLevel,
+            onSelect = onGlassLevelChange,
+        )
     }
-}
-
-/** 三档玻璃开关：同时代表驻车/行车观感，行车档触发降级（关模糊）。 */
-@Composable
-private fun GlassLevelSwitch(
-    current: GlassLevel,
-    onChange: (GlassLevel) -> Unit,
-) {
-    Row(
-        Modifier
-            .clip(CircleShape)
-            .background(AuroraColors.Overlay.copy(alpha = 0.55f))
-            .border(1.dp, AuroraColors.Hairline, CircleShape)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassLevel.entries.forEach { level ->
-            val selected = level == current
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) AuroraColors.Accent.copy(alpha = 0.18f) else Color.Transparent
-                    )
-                    .clickable { onChange(level) }
-                    .padding(horizontal = AuroraSpacing.sm, vertical = 5.dp),
-            ) {
-                Text(
-                    text = glassLabel(level),
-                    style = AuroraType.caption,
-                    color = if (selected) AuroraColors.Accent else AuroraColors.TextSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-private fun glassLabel(level: GlassLevel): String = when (level) {
-    GlassLevel.Parking -> "驻车"
-    GlassLevel.Driving -> "行车"
-    GlassLevel.Off -> "关"
 }

@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xiaota.ui.design.AuroraColors
@@ -24,7 +23,6 @@ import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.GlassLevel
-import com.xiaota.ui.design.GlassSurface
 
 /** 设置占位页：外观 / 音源 / 路由诊断 / 许可证，全部为静态文案。 */
 @Composable
@@ -41,55 +39,51 @@ fun SettingsScreen(
 
     Column(modifier.fillMaxSize()) {
         Text(
-            text = "设置",
-            style = AuroraType.headline,
-            color = AuroraColors.TextPrimary,
-        )
-        Text(
             text = "外观 / 音源 / 诊断 / 许可证 · 占位",
             style = AuroraType.body,
             color = AuroraColors.TextSecondary,
         )
         Spacer(Modifier.height(AuroraSpacing.sm))
 
-        GlassSurface(
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            level = glassLevel,
+            verticalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
-            ) {
-                rows.forEach { (title, description) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(AuroraRadius.input))
-                            .background(Color.White.copy(alpha = 0.03f))
-                            .padding(horizontal = AuroraSpacing.md),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = title,
-                            style = AuroraType.title,
-                            color = AuroraColors.TextPrimary,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(AuroraSpacing.sm))
-                        Text(
-                            text = description,
-                            style = AuroraType.caption,
-                            color = AuroraColors.TextTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+            rows.forEach { (title, description) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(AuroraRadius.input))
+                        .background(AuroraColors.Panel.copy(alpha = if (glassLevel == GlassLevel.Off) 1f else 0.72f))
+                        .padding(horizontal = AuroraSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = AuroraType.title,
+                        color = AuroraColors.TextPrimary,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(AuroraSpacing.md))
+                    Text(
+                        text = description,
+                        style = AuroraType.label,
+                        color = AuroraColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
+
+        Text(
+            text = "v0 · 未接播放核心与引擎，所有状态为占位",
+            style = AuroraType.caption,
+            color = AuroraColors.TextDecoration,
+        )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +29,7 @@ import com.xiaota.ui.design.GlassLevel
 import com.xiaota.ui.design.GlassSurface
 
 /**
- * 调音工作台占位页：只展示 12 通道名与安全锁文案，
+ * 调音工作台占位页：12 通道名 + 三个入口卡片，
  * 通道条 / EQ 曲线 / 自动调音 / 测量向导由后续迭代（或可视化人力）承接。
  */
 @Composable
@@ -39,55 +40,78 @@ fun TuningScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "调音工作台",
-                    style = AuroraType.headline,
-                    color = AuroraColors.TextPrimary,
-                )
-                Text(
-                    text = "12 通道 · 预设 / 测量 / A-B · 占位",
-                    style = AuroraType.body,
-                    color = AuroraColors.TextSecondary,
-                )
-            }
+            Text(
+                text = "12 通道 · 预设 / 测量 / A-B · 占位",
+                style = AuroraType.body,
+                color = AuroraColors.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
             StatusCapsule(
                 text = if (driving) "行车锁定" else "驻车可编辑",
                 tone = if (driving) StatusTone.Warning else StatusTone.Active,
             )
         }
 
-        Spacer(Modifier.height(AuroraSpacing.md))
+        Spacer(Modifier.height(AuroraSpacing.sm))
         ChannelMatrix(Modifier.fillMaxWidth())
-        Spacer(Modifier.height(AuroraSpacing.md))
+        Spacer(Modifier.height(AuroraSpacing.sm))
 
-        GlassSurface(
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            level = glassLevel,
-            contentPadding = PaddingValues(horizontal = AuroraSpacing.lg, vertical = AuroraSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.md),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = if (driving) {
-                        "行车态仅允许切换已保存预设与总音量"
-                    } else {
-                        "深度编辑需驻车（P 挡 / 车速 = 0）"
-                    },
-                    style = AuroraType.title,
-                    color = AuroraColors.TextPrimary,
-                )
-                Spacer(Modifier.height(AuroraSpacing.xxs))
-                Text(
-                    text = "本页为静态壳：通道条、EQ 曲线、自动调音与测量向导尚未接入。",
-                    style = AuroraType.body,
-                    color = AuroraColors.TextSecondary,
-                )
-            }
+            TuningEntry(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                level = glassLevel,
+                title = "预设",
+                caption = if (driving) "行车可切换已保存预设" else "预设切换 · 占位",
+                warning = false,
+            )
+            TuningEntry(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                level = glassLevel,
+                title = "测量",
+                caption = if (driving) "深度编辑需驻车" else "逐通道测试音 · 占位",
+                warning = driving,
+            )
+            TuningEntry(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                level = glassLevel,
+                title = "A-B",
+                caption = if (driving) "深度编辑需驻车" else "等响对比 · 占位",
+                warning = driving,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TuningEntry(
+    modifier: Modifier,
+    level: GlassLevel,
+    title: String,
+    caption: String,
+    warning: Boolean,
+) {
+    GlassSurface(
+        modifier = modifier,
+        level = level,
+        contentPadding = PaddingValues(AuroraSpacing.md),
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            Text(
+                text = title,
+                style = AuroraType.title,
+                color = AuroraColors.TextPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = caption,
+                style = AuroraType.caption,
+                color = if (warning) AuroraColors.Warning else AuroraColors.TextTertiary,
+            )
         }
     }
 }

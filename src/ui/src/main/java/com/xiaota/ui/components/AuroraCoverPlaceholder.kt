@@ -2,6 +2,7 @@ package com.xiaota.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaota.ui.design.AuroraColors
 import com.xiaota.ui.design.AuroraRadius
@@ -39,7 +41,8 @@ fun AuroraCoverPlaceholder(
                         AuroraColors.MainCard,
                     ),
                 )
-            ),
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.06f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {

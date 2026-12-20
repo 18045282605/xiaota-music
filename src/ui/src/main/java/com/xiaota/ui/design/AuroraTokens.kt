@@ -89,8 +89,8 @@ object AuroraType {
         fontWeight = FontWeight.SemiBold,
     )
     val title = TextStyle(
-        fontSize = 19.sp,
-        lineHeight = 26.sp,
+        fontSize = 20.sp,
+        lineHeight = 27.sp,
         fontWeight = FontWeight.Medium,
     )
     val body = TextStyle(
@@ -99,15 +99,15 @@ object AuroraType {
         fontWeight = FontWeight.Normal,
     )
     val label = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Medium,
     )
     val caption = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.3.sp,
     )
 }
 
@@ -152,7 +152,7 @@ object CarMetrics {
     val topBarHeight: Dp = 56.dp
 
     /** 迷你播放条高度（封面 56 dp + 上下留白）。 */
-    val miniPlayerHeight: Dp = 72.dp
+    val miniPlayerHeight: Dp = 76.dp
 
     /** 播放页主控制热区（方案要求 ≥96 px ≈ 36 dp）。 */
     val primaryControlSize: Dp = 64.dp

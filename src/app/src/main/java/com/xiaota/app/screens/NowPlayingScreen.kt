@@ -24,11 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xiaota.app.PlaceholderData
 import com.xiaota.app.PlaceholderTrack
 import com.xiaota.ui.components.AuroraCoverPlaceholder
+import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.StatusCapsule
 import com.xiaota.ui.components.StatusTone
 import com.xiaota.ui.design.AuroraColors
@@ -37,16 +39,19 @@ import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.CarMetrics
+import com.xiaota.ui.design.GlassLevel
 
 /**
- * Now Playing 静态壳：左侧 42% 封面 + 曲目信息，右侧 58% 歌词舞台，底部通栏传输条。
- * 布局全部按可用高度自适应（42/58 权重 + BoxWithConstraints 取方形封面），
- * 在 2560×1440 安全带内不溢出。
+ * Now Playing 静态壳：左侧 36% 封面 + 曲目信息，右侧 64% 歌词舞台，底部通栏传输条。
+ * 本页不显示全局标题条，封面可用到全部安全高度；玻璃档位放在歌词舞台右上角。
+ * 封面按可用高宽取方形，避免在 128–983 px 安全带内溢出。
  */
 @Composable
 fun NowPlayingScreen(
     track: PlaceholderTrack,
     isPlaying: Boolean,
+    glassLevel: GlassLevel,
+    onGlassLevelChange: (GlassLevel) -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -59,7 +64,7 @@ fun NowPlayingScreen(
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xl),
         ) {
-            Column(Modifier.weight(42f).fillMaxHeight()) {
+            Column(Modifier.weight(36f).fillMaxHeight()) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -83,26 +88,40 @@ fun NowPlayingScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = track.artist,
-                        style = AuroraType.body,
-                        color = AuroraColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(AuroraSpacing.xs))
-                    StatusCapsule(text = track.source, showDot = false)
-                }
-                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = track.artist,
+                    style = AuroraType.body,
+                    color = AuroraColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(AuroraSpacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
+                    StatusCapsule(text = track.source, showDot = false)
                     StatusCapsule(text = track.quality, showDot = false)
-                    StatusCapsule(text = track.album, showDot = false)
                 }
             }
 
-            LyricsPlaceholder(Modifier.weight(58f).fillMaxHeight())
+            Column(Modifier.weight(64f).fillMaxHeight()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "歌词 · 占位",
+                        style = AuroraType.caption,
+                        color = AuroraColors.TextDecoration,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    GlassLevelSelector(
+                        current = glassLevel,
+                        onSelect = onGlassLevelChange,
+                    )
+                }
+
+                Spacer(Modifier.height(AuroraSpacing.xs))
+                LyricsStage(Modifier.weight(1f))
+            }
         }
 
         Spacer(Modifier.height(AuroraSpacing.xs))
@@ -116,12 +135,23 @@ fun NowPlayingScreen(
 }
 
 @Composable
-private fun LyricsPlaceholder(modifier: Modifier = Modifier) {
+private fun LyricsStage(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         Spacer(Modifier.weight(1f))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlaceholderData.lyrics.forEachIndexed { index, line ->
-                val active = index == PlaceholderData.activeLyricIndex
+        PlaceholderData.lyrics.forEachIndexed { index, line ->
+            val active = index == PlaceholderData.activeLyricIndex
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(22.dp)
+                        .clip(CircleShape)
+                        .background(if (active) AuroraColors.Accent else Color.Transparent)
+                )
+                Spacer(Modifier.width(AuroraSpacing.sm))
                 Text(
                     text = line,
                     style = if (active) AuroraType.title else AuroraType.body,
@@ -134,9 +164,11 @@ private fun LyricsPlaceholder(modifier: Modifier = Modifier) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (index != PlaceholderData.lyrics.lastIndex) {
+                Spacer(Modifier.height(14.dp))
+            }
         }
         Spacer(Modifier.weight(1f))
-        StatusCapsule(text = "歌词占位 · LRC/TTML 待接入", showDot = false)
     }
 }
 
@@ -228,7 +260,7 @@ private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun TransportIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     description: String,
     onClick: () -> Unit,
 ) {

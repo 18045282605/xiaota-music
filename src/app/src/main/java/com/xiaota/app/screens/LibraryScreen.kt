@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.xiaota.ui.components.AuroraCoverPlaceholder
 import com.xiaota.ui.design.AuroraColors
@@ -31,16 +32,29 @@ fun LibraryScreen(
 
     Column(modifier.fillMaxSize()) {
         Text(
-            text = "资料库",
-            style = AuroraType.headline,
-            color = AuroraColors.TextPrimary,
-        )
-        Text(
             text = "统一搜索 · 来源筛选 · 占位数据（未接曲库）",
             style = AuroraType.body,
             color = AuroraColors.TextSecondary,
         )
         Spacer(Modifier.height(AuroraSpacing.md))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "浏览",
+                style = AuroraType.label,
+                color = AuroraColors.TextTertiary,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "4 个入口 · 待接入",
+                style = AuroraType.caption,
+                color = AuroraColors.TextDecoration,
+            )
+        }
+        Spacer(Modifier.height(AuroraSpacing.xs))
 
         Row(
             modifier = Modifier

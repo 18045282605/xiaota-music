@@ -44,10 +44,10 @@ data class GlassSpec(
  */
 fun glassSpec(level: GlassLevel): GlassSpec = when (level) {
     GlassLevel.Parking -> GlassSpec(
-        fill = AuroraColors.Panel.copy(alpha = 0.62f),
-        topHighlight = Color.White.copy(alpha = 0.12f),
-        border = Color.White.copy(alpha = 0.12f),
-        ambientGlow = AuroraColors.Accent.copy(alpha = 0.10f),
+        fill = AuroraColors.Panel.copy(alpha = 0.58f),
+        topHighlight = Color.White.copy(alpha = 0.10f),
+        border = Color.White.copy(alpha = 0.10f),
+        ambientGlow = AuroraColors.Accent.copy(alpha = 0.04f),
         blurRadius = 12.dp,
     )
 
