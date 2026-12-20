@@ -1,5 +1,5 @@
 ---
-id: CON-AUDIO-029
+id: CON-AUDIO-031
 title: M1c 3DA 12ch 输出链路落地（EngineImpl/RoutingAudioSink/Avtr3daAudioSink，仅 JVM 验证未实机）
 type: conclusion
 status: verified

@@ -1,5 +1,5 @@
 ---
-id: PND-AUDIO-042
+id: PND-AUDIO-052
 title: M1c 3DA 12ch 实车待验：选路/150 包/12ch 回采/通话态/dirty journal 恢复
 type: pending
 status: todo
@@ -10,7 +10,7 @@ vehicle: none
 tags: [audio, 3da, 12ch, real-car, pending]
 source: 分支 feat/m1c-12ch-sink；docs/引擎契约_v1.md §8
 evidence: []
-related: [CON-AUDIO-029, PND-AUDIO-008, PND-AUDIO-014]
+related: [CON-AUDIO-031, PND-AUDIO-008, PND-AUDIO-014]
 owner: 引擎线 / 原厂集成线
 ---
 
