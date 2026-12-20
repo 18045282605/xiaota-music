@@ -1,6 +1,7 @@
 package com.xiaota.app.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +14,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,12 +37,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurora06.source.Track
 import com.xiaota.app.PlaceholderData
 import com.xiaota.core.player.PlaybackState
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.feature.engine.PresetEntry
 import com.xiaota.feature.engine.SoundEffectEntry
 import com.xiaota.ui.components.AuroraCoverPlaceholder
+import com.xiaota.ui.components.DriveModeToggle
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.StatusCapsule
 import com.xiaota.ui.components.StatusTone
@@ -44,201 +54,307 @@ import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.CarMetrics
+import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
 
+/** 右栏面板：歌词（行级占位）/ 队列。点按切换，不做横滑（行车态禁横滑，驻车也不引入）。 */
+private enum class NowPlayingPanel {
+    Lyrics,
+    Queue,
+}
+
 /**
- * Now Playing：左侧 36% 封面 + 曲目/音源/音质，右侧 64% 歌词舞台（仍为占位），
- * 底部通栏传输条。曲目与进度来自 [PlaybackState]（ExoPlayer + 三源取流）。
+ * Now Playing 横屏双栏：左 40% 封面 + 曲目信息 + 音效/预设入口 + 播放控制；
+ * 右 60% 歌词（行级占位）/ 队列，顶部切换。数据来自 [PlaybackState]（ExoPlayer + 三源取流）。
  */
 @Composable
 fun NowPlayingScreen(
     state: PlaybackState,
     glassLevel: GlassLevel,
     onGlassLevelChange: (GlassLevel) -> Unit,
+    driveMode: DriveMode,
+    onDriveModeChange: (DriveMode) -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    onPickQueue: (Int) -> Unit,
     engine: EngineUiState,
     onToggleSoundEffect: () -> Unit,
     onNextPreset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val driving = driveMode == DriveMode.Driving
     val track = state.track ?: state.requested
     val subtitle = when {
         track == null -> "在资料库搜索后点歌"
         track.artistText.isNotEmpty() -> track.artistText
         else -> track.source.label
     }
+    var panelKey by rememberSaveable { mutableStateOf(NowPlayingPanel.Lyrics.name) }
+    val panel = NowPlayingPanel.valueOf(panelKey)
 
-    Column(modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xl),
-        ) {
-            Column(Modifier.weight(36f).fillMaxHeight()) {
-                BoxWithConstraints(
+    Row(
+        modifier = modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xl),
+    ) {
+        // ---------- 左栏：封面 + 曲目 + 引擎入口 + 播放控制 ----------
+        Column(Modifier.weight(40f).fillMaxHeight()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val side = minOf(maxWidth, maxHeight)
+                AuroraCoverPlaceholder(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    val side = minOf(maxWidth, maxHeight)
-                    AuroraCoverPlaceholder(
-                        modifier = Modifier
-                            .size(side)
-                            .align(Alignment.CenterStart),
-                        shape = RoundedCornerShape(AuroraRadius.card),
-                    )
+                        .size(side)
+                        .align(Alignment.CenterStart),
+                    shape = RoundedCornerShape(AuroraRadius.card),
+                )
+            }
+
+            Spacer(Modifier.height(AuroraSpacing.sm))
+            Text(
+                text = track?.title ?: "未选择曲目",
+                style = AuroraType.headline,
+                color = AuroraColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = AuroraType.body,
+                color = AuroraColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(AuroraSpacing.xs))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
+                track?.let {
+                    StatusCapsule(text = it.source.label, showDot = false)
                 }
+                if (state.quality.isNotEmpty()) {
+                    StatusCapsule(text = state.quality, showDot = false)
+                }
+            }
 
-                Spacer(Modifier.height(AuroraSpacing.sm))
-                Text(
-                    text = track?.title ?: "未选择曲目",
-                    style = AuroraType.headline,
-                    color = AuroraColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = AuroraType.body,
-                    color = AuroraColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(AuroraSpacing.xs))
-
+            // 换源/试听/解析中单独一行，最多三枚，左栏宽度内不会溢出
+            if (state.usedFallback || state.trialSeconds > 0 || state.resolving) {
+                Spacer(Modifier.height(AuroraSpacing.xxs))
                 Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
-                    track?.let {
-                        StatusCapsule(text = it.source.label, showDot = false)
+                    if (state.usedFallback) {
+                        StatusCapsule(text = "已换源", tone = StatusTone.Warning, showDot = false)
                     }
-                    if (state.quality.isNotEmpty()) {
-                        StatusCapsule(text = state.quality, showDot = false)
+                    if (state.trialSeconds > 0) {
+                        StatusCapsule(
+                            text = "试听 ${state.trialSeconds}s",
+                            tone = StatusTone.Warning,
+                            showDot = false,
+                        )
                     }
-                }
-
-                // 换源/试听/解析中单独一行，最多三枚，左栏宽度内不会溢出
-                if (state.usedFallback || state.trialSeconds > 0 || state.resolving) {
-                    Spacer(Modifier.height(AuroraSpacing.xxs))
-                    Row(horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs)) {
-                        if (state.usedFallback) {
-                            StatusCapsule(text = "已换源", tone = StatusTone.Warning, showDot = false)
-                        }
-                        if (state.trialSeconds > 0) {
-                            StatusCapsule(
-                                text = "试听 ${state.trialSeconds}s",
-                                tone = StatusTone.Warning,
-                                showDot = false,
-                            )
-                        }
-                        if (state.resolving) {
-                            StatusCapsule(text = "解析中…", tone = StatusTone.Active, showDot = false)
-                        }
+                    if (state.resolving) {
+                        StatusCapsule(text = "解析中…", tone = StatusTone.Active, showDot = false)
                     }
-                }
-
-                state.error?.let { message ->
-                    Spacer(Modifier.height(AuroraSpacing.xs))
-                    Text(
-                        text = message,
-                        style = AuroraType.caption,
-                        color = AuroraColors.Warning,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(Modifier.height(AuroraSpacing.sm))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
-                ) {
-                    SoundEffectEntry(
-                        enabled = engine.soundEffectEnabled,
-                        active = engine.ready,
-                        onToggle = onToggleSoundEffect,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PresetEntry(
-                        presetName = engine.activePresetName,
-                        active = engine.ready,
-                        onNext = onNextPreset,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
 
-            Column(Modifier.weight(64f).fillMaxHeight()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "歌词 · 占位",
-                        style = AuroraType.caption,
-                        color = AuroraColors.TextDecoration,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    GlassLevelSelector(
-                        current = glassLevel,
-                        onSelect = onGlassLevelChange,
-                    )
-                }
-
+            state.error?.let { message ->
                 Spacer(Modifier.height(AuroraSpacing.xs))
-                LyricsStage(Modifier.weight(1f))
+                Text(
+                    text = message,
+                    style = AuroraType.caption,
+                    color = AuroraColors.Warning,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+
+            Spacer(Modifier.height(AuroraSpacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+            ) {
+                SoundEffectEntry(
+                    enabled = engine.soundEffectEnabled,
+                    active = engine.ready,
+                    onToggle = onToggleSoundEffect,
+                    modifier = Modifier.weight(1f),
+                )
+                PresetEntry(
+                    presetName = engine.activePresetName,
+                    active = engine.ready,
+                    onNext = onNextPreset,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(AuroraSpacing.xs))
+            NowPlayingTransport(
+                state = state,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onSeek = onSeek,
+            )
         }
 
-        Spacer(Modifier.height(AuroraSpacing.xs))
-        NowPlayingTransport(
-            state = state,
-            onPlayPause = onPlayPause,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onSeek = onSeek,
-        )
+        // ---------- 右栏：歌词 / 队列 ----------
+        Column(Modifier.weight(60f).fillMaxHeight()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(AuroraColors.Overlay.copy(alpha = 0.55f))
+                        .border(1.dp, AuroraColors.Hairline, CircleShape)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PanelTab(
+                        label = "歌词",
+                        selected = panel == NowPlayingPanel.Lyrics,
+                        onClick = { panelKey = NowPlayingPanel.Lyrics.name },
+                    )
+                    PanelTab(
+                        label = if (state.queue.isEmpty()) "队列" else "队列 ${state.queue.size}",
+                        selected = panel == NowPlayingPanel.Queue,
+                        onClick = { panelKey = NowPlayingPanel.Queue.name },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                DriveModeToggle(
+                    current = driveMode,
+                    onSelect = onDriveModeChange,
+                )
+                GlassLevelSelector(
+                    current = glassLevel,
+                    onSelect = onGlassLevelChange,
+                )
+            }
+
+            Spacer(Modifier.height(AuroraSpacing.xs))
+            when (panel) {
+                NowPlayingPanel.Lyrics -> LyricsStage(
+                    lines = PlaceholderData.lyrics,
+                    positionMs = state.positionMs,
+                    driving = driving,
+                    modifier = Modifier.weight(1f),
+                )
+
+                NowPlayingPanel.Queue -> QueueStage(
+                    queue = state.queue,
+                    currentIndex = state.index,
+                    isPlaying = state.isPlaying,
+                    onPick = onPickQueue,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun LyricsStage(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize()) {
-        Spacer(Modifier.weight(1f))
-        PlaceholderData.lyrics.forEachIndexed { index, line ->
-            val active = index == PlaceholderData.activeLyricIndex
+private fun PanelTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) AuroraColors.Accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = AuroraSpacing.sm, vertical = 9.dp),
+    ) {
+        Text(
+            text = label,
+            style = AuroraType.caption,
+            color = if (selected) AuroraColors.Accent else AuroraColors.TextSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 队列列表：当前曲目高亮，点按切歌（复用播放器整队列起播）。 */
+@Composable
+private fun QueueStage(
+    queue: List<Track>,
+    currentIndex: Int,
+    isPlaying: Boolean,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (queue.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "队列为空 · 在资料库搜索后点歌",
+                style = AuroraType.body,
+                color = AuroraColors.TextTertiary,
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(queue) { index, item ->
+            val current = index == currentIndex
+            val shape = RoundedCornerShape(AuroraRadius.input)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(shape)
+                    .background(AuroraColors.Panel.copy(alpha = if (current) 0.92f else 0.55f))
+                    .border(
+                        width = 1.dp,
+                        color = if (current) AuroraColors.Accent.copy(alpha = 0.50f) else AuroraColors.Hairline,
+                        shape = shape,
+                    )
+                    .clickable { onPick(index) }
+                    .padding(horizontal = AuroraSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .width(3.dp)
-                        .height(22.dp)
-                        .clip(CircleShape)
-                        .background(if (active) AuroraColors.Accent else Color.Transparent)
+                Text(
+                    text = "%02d".format(index + 1),
+                    style = AuroraType.caption,
+                    color = if (current) AuroraColors.Accent else AuroraColors.TextDecoration,
                 )
                 Spacer(Modifier.width(AuroraSpacing.sm))
-                Text(
-                    text = line,
-                    style = if (active) AuroraType.title else AuroraType.body,
-                    color = if (active) {
-                        AuroraColors.TextPrimary
-                    } else {
-                        AuroraColors.TextPrimary.copy(alpha = 0.45f)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (index != PlaceholderData.lyrics.lastIndex) {
-                Spacer(Modifier.height(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = item.title,
+                        style = AuroraType.label,
+                        color = if (current) AuroraColors.TextPrimary else AuroraColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = item.artistText.ifEmpty { item.source.label },
+                        style = AuroraType.caption,
+                        color = AuroraColors.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (current) {
+                    StatusCapsule(
+                        text = if (isPlaying) "播放中" else "已选",
+                        tone = StatusTone.Active,
+                        showDot = false,
+                    )
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -264,7 +380,7 @@ private fun NowPlayingTransport(
                 style = AuroraType.caption,
                 color = AuroraColors.TextTertiary,
             )
-            Spacer(Modifier.width(AuroraSpacing.sm))
+            Spacer(Modifier.width(AuroraSpacing.xs))
             ProgressTrack(
                 modifier = Modifier.weight(1f),
                 progress = fraction,
@@ -272,7 +388,7 @@ private fun NowPlayingTransport(
                     if (duration > 0L) onSeek((duration * tapped).toLong())
                 },
             )
-            Spacer(Modifier.width(AuroraSpacing.sm))
+            Spacer(Modifier.width(AuroraSpacing.xs))
             Text(
                 text = if (duration > 0L) formatMs(duration) else "--:--",
                 style = AuroraType.caption,
@@ -280,18 +396,15 @@ private fun NowPlayingTransport(
             )
         }
 
-        Spacer(Modifier.height(AuroraSpacing.xs))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TransportIconButton(AuroraIcons.SkipPrevious, "上一首", onPrevious)
-            Spacer(Modifier.width(AuroraSpacing.md))
-            PlayPauseButton(isPlaying = state.isPlaying, onClick = onPlayPause)
-            Spacer(Modifier.width(AuroraSpacing.md))
-            TransportIconButton(AuroraIcons.SkipNext, "下一首", onNext)
             Spacer(Modifier.weight(1f))
-            state.track?.let {
-                StatusCapsule(text = "${it.source.label} · 直链", tone = StatusTone.Active)
-            }
+            PlayPauseButton(isPlaying = state.isPlaying, onClick = onPlayPause)
+            Spacer(Modifier.weight(1f))
+            TransportIconButton(AuroraIcons.SkipNext, "下一首", onNext)
         }
     }
 }

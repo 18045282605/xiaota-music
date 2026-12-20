@@ -10,17 +10,18 @@ import androidx.compose.ui.unit.sp
 
 /**
  * 颜色 token，取值来源 docs/AURORA-06_总体方案_v1.0.md §6.3。
- * 纪律：禁用纯黑；不刷大面积主色；语义色只给数字/图标。
+ * M2.2 起默认 OLED 暗色：最底层（页面底 / 导航栏底）用真黑 #000000 省电，
+ * 面板与浮层只靠极低明度抬亮做层级，不刷大面积主色；语义色只给数字/图标。
  */
 object AuroraColors {
-    // 明度层级：最底 → 浮层
-    val Deepest = Color(0xFF06090D)
-    val Page = Color(0xFF0D131B)
-    val Panel = Color(0xFF141C26)
-    val Overlay = Color(0xFF1B2531)
-    val CardSolid = Color(0xFF1A1C22)
-    val MainCard = Color(0xFF22242C)
-    val TranslucentCard = Color(0xE614161C)
+    // 明度层级：最底 → 浮层（OLED 默认：底真黑，面板逐级抬亮）
+    val Deepest = Color(0xFF000000)
+    val Page = Color(0xFF05080C)
+    val Panel = Color(0xFF0E141C)
+    val Overlay = Color(0xFF161F2B)
+    val CardSolid = Color(0xFF0B0E13)
+    val MainCard = Color(0xFF151820)
+    val TranslucentCard = Color(0xE60C0F14)
 
     // 文字：白 100% / ≥72% / 辅助 60% / 单位刻度 40%
     val TextPrimary = Color(0xFFFFFFFF)

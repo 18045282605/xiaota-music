@@ -45,6 +45,13 @@ object MotionSpec {
     fun <T> decelerateTween(durationMillis: Int = screen): TweenSpec<T> =
         tween(durationMillis = durationMillis, easing = decelerate)
 
+    /**
+     * 行车态重动效归零：滚动定位、面板切换等在行车时瞬时完成；
+     * 驻车保持原节奏。横滑切换（HorizontalPager / 横滑手势）行车态直接不启用，不靠时长兜。
+     */
+    fun effectiveDuration(baseMillis: Int, driving: Boolean): Int =
+        if (driving) 0 else baseMillis
+
     /** 行车态约束：动画幅度 ≤5°、角速度 ≤60°/s，关呼吸/模糊/3D。 */
     object Driving {
         const val maxAngleDeg: Float = 5f
@@ -52,5 +59,6 @@ object MotionSpec {
         const val reduceMotion: Boolean = true
         const val disableBreathing: Boolean = true
         const val disableBlur: Boolean = true
+        const val disableHorizontalSwipe: Boolean = true
     }
 }

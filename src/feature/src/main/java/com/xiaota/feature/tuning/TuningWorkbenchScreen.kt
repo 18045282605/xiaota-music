@@ -30,7 +30,6 @@ import com.xiaota.ui.design.AuroraColors
 import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
-import com.xiaota.ui.design.GlassLevel
 
 /**
  * 调音工作台骨架：预设选择 + 12ch 输出（只读）+ 16ch 内部母线（置灰、不暴露输入）+ 引擎自检。
@@ -39,12 +38,11 @@ import com.xiaota.ui.design.GlassLevel
 @Composable
 fun TuningWorkbenchScreen(
     engine: EngineUiState,
-    glassLevel: GlassLevel,
     onSelectPreset: (String) -> Unit,
     onRunSelfTest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val driving = engine.driving || glassLevel == GlassLevel.Driving
+    val driving = engine.driving
 
     Column(modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -41,6 +41,7 @@ import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.feature.tuning.TuningWorkbenchScreen
+import com.xiaota.ui.components.DriveModeToggle
 import com.xiaota.ui.components.GlassLevelSelector
 import com.xiaota.ui.components.MiniPlayerBar
 import com.xiaota.ui.components.MiniPlayerUiState
@@ -52,6 +53,7 @@ import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.CarMetrics
+import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
 
 /** 一级导航：播放 / 资料库（搜索）/ 调音 / 设置（音源状态与诊断）。 */
@@ -69,12 +71,23 @@ enum class AuroraDestination(val label: String, val icon: ImageVector) {
 @Composable
 fun AuroraShell() {
     var destinationKey by rememberSaveable { mutableStateOf(AuroraDestination.Library.name) }
-    var glassKey by rememberSaveable { mutableStateOf(GlassLevel.Parking.name) }
+    // 玻璃档位为空 = 自动：驻车默认驻车玻璃，行车默认关玻璃（M2.2 降级规则）
+    var glassKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var driveKey by rememberSaveable { mutableStateOf(DriveMode.Parking.name) }
 
     val destination = AuroraDestination.valueOf(destinationKey)
-    val glassLevel = GlassLevel.valueOf(glassKey)
+    val driveMode = DriveMode.valueOf(driveKey)
+    val driving = driveMode == DriveMode.Driving
+    val glassLevel = glassKey?.let(GlassLevel::valueOf) ?: if (driving) GlassLevel.Off else GlassLevel.Parking
+    val onGlassLevelChange: (GlassLevel) -> Unit = { glassKey = it.name }
+    val onDriveModeChange: (DriveMode) -> Unit = { mode ->
+        driveKey = mode.name
+        // 切到行车时清掉手动档位，确保「行车默认关玻璃」；切回驻车也回到自动口径
+        if (mode != driveMode) glassKey = null
+    }
 
     val playback by AppGraph.player.state.collectAsState()
+    val onPickQueue: (Int) -> Unit = { index -> AppGraph.player.play(playback.queue, index) }
     val search by AppGraph.search.collectAsState()
     val health by AppGraph.health.collectAsState()
     val diagnostics by AppGraph.diagnostics.collectAsState()
@@ -92,7 +105,7 @@ fun AuroraShell() {
         presets = AppGraph.engine.presets,
         lastGuard = lastGuard,
         selfTest = selfTest,
-        driving = glassLevel == GlassLevel.Driving,
+        driving = driving,
     )
 
     LaunchedEffect(destination) {
@@ -146,7 +159,10 @@ fun AuroraShell() {
                     AuroraTopBar(
                         destination = destination,
                         glassLevel = glassLevel,
-                        onGlassLevelChange = { glassKey = it.name },
+                        onGlassLevelChange = onGlassLevelChange,
+                        driveMode = driveMode,
+                        onDriveModeChange = onDriveModeChange,
+                        engine = engineUi,
                     )
                 }
 
@@ -160,11 +176,14 @@ fun AuroraShell() {
                         AuroraDestination.NowPlaying -> NowPlayingScreen(
                             state = playback,
                             glassLevel = glassLevel,
-                            onGlassLevelChange = { glassKey = it.name },
+                            onGlassLevelChange = onGlassLevelChange,
+                            driveMode = driveMode,
+                            onDriveModeChange = onDriveModeChange,
                             onPlayPause = onPlayPause,
                             onNext = { AppGraph.player.next() },
                             onPrevious = { AppGraph.player.previous() },
                             onSeek = { AppGraph.player.seekTo(it) },
+                            onPickQueue = onPickQueue,
                             engine = engineUi,
                             onToggleSoundEffect = {
                                 AppGraph.engine.setSoundEffectEnabled(!engineUi.soundEffectEnabled)
@@ -184,7 +203,6 @@ fun AuroraShell() {
 
                         AuroraDestination.Tuning -> TuningWorkbenchScreen(
                             engine = engineUi,
-                            glassLevel = glassLevel,
                             onSelectPreset = { AppGraph.engine.selectPreset(it) },
                             onRunSelfTest = { AppGraph.engine.runSelfTest() },
                         )
@@ -214,6 +232,7 @@ fun AuroraShell() {
                             onNext = { AppGraph.player.next() },
                             onExpand = { destinationKey = AuroraDestination.NowPlaying.name },
                             glassLevel = glassLevel,
+                            driving = driving,
                         )
                     }
                 }
@@ -317,6 +336,9 @@ private fun AuroraTopBar(
     destination: AuroraDestination,
     glassLevel: GlassLevel,
     onGlassLevelChange: (GlassLevel) -> Unit,
+    driveMode: DriveMode,
+    onDriveModeChange: (DriveMode) -> Unit,
+    engine: EngineUiState,
 ) {
     Row(
         Modifier
@@ -331,9 +353,17 @@ private fun AuroraTopBar(
             color = AuroraColors.TextPrimary,
         )
         Spacer(Modifier.weight(1f))
-        // 占位：真正路由状态由引擎侧诊断提供（M1b 后接入）
-        StatusCapsule(text = "12CH · 48K · 7.1.4", tone = StatusTone.Active)
+        // 路由胶囊跟随引擎状态：FakeEngine 恒回退 STEREO_2CH，这里会显示 STEREO FALLBACK
+        StatusCapsule(
+            text = engine.routeLabel,
+            tone = if (engine.ready) StatusTone.Active else StatusTone.Warning,
+        )
         Spacer(Modifier.width(AuroraSpacing.sm))
+        DriveModeToggle(
+            current = driveMode,
+            onSelect = onDriveModeChange,
+        )
+        Spacer(Modifier.width(AuroraSpacing.xs))
         GlassLevelSelector(
             current = glassLevel,
             onSelect = onGlassLevelChange,

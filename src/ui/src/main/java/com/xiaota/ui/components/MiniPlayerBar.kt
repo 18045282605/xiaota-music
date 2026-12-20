@@ -53,6 +53,7 @@ fun MiniPlayerBar(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
     glassLevel: GlassLevel = GlassLevel.Parking,
+    driving: Boolean = false,
 ) {
     GlassSurface(
         modifier = modifier
@@ -61,6 +62,7 @@ fun MiniPlayerBar(
         level = glassLevel,
         shape = RoundedCornerShape(AuroraRadius.card),
         contentPadding = PaddingValues(horizontal = AuroraSpacing.sm),
+        driving = driving,
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
