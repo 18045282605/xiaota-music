@@ -41,7 +41,8 @@ class Bus16PerformanceTest {
     private fun makeActiveBlock(phaseOffset: Double = 0.0): AudioBlock16 {
         val block = AudioBlock16(blockFrames)
         for (c in 0 until 16) {
-            val freq = 220.0 + c * 97.0
+            // 256 帧整周期（187.5 Hz 整数倍），块循环无相位跳变，便于检测引擎自身爆音
+            val freq = 187.5 * (c + 1)
             val amp = 0.12
             for (i in 0 until blockFrames) {
                 block.planes[c][i] = (amp * sin(2.0 * PI * freq * i / fs + phaseOffset + c * 0.3)).toFloat()
@@ -65,6 +66,7 @@ class Bus16PerformanceTest {
         }
         val audioSeconds = 10.0
         val blocks = (fs * audioSeconds / blockFrames).toInt() // 1875 blocks
+        val framesBefore = pipeline.framesProcessed
         val t0 = System.nanoTime()
         repeat(blocks) {
             pipeline.processBus16Block(block)
@@ -81,7 +83,7 @@ class Bus16PerformanceTest {
                 "audio=${audioSeconds}s elapsed=${"%.4f".format(elapsedSec)}s xRT=${"%.2f".format(xrt)}x " +
                 "CPU(single-core)=${"%.2f".format(cpuPercent)}%",
         )
-        assertEquals(blocks * blockFrames, pipeline.framesProcessed)
+        assertEquals(blocks * blockFrames, (pipeline.framesProcessed - framesBefore).toInt())
         assertTrue("xRT must be > 1x realtime, got $xrt", xrt > 1.0)
         assertTrue("single-core CPU should be well under 100%, got $cpuPercent%", cpuPercent < 100.0)
         assertTrue("output finite and under ceiling", pipeline.outputPeak <= 1.0f)
@@ -102,13 +104,21 @@ class Bus16PerformanceTest {
             }
         }
         run(500) // warmup + JIT
+        val a0 = Bus16TestSupport.allocatedBytes()
+        val a1 = Bus16TestSupport.allocatedBytes()
         val before = Bus16TestSupport.allocatedBytes()
         run(2000)
         val after = Bus16TestSupport.allocatedBytes()
-        if (before != null && after != null) {
-            val delta = after - before
-            println("ALLOC: steady-state 2000 blocks (512k frames) allocated=$delta bytes")
-            assertTrue("audio path must not allocate, delta=$delta bytes", delta < 16 * 1024)
+        if (a0 != null && a1 != null && before != null && after != null) {
+            // 反射调用本身会分配少量对象；先标定一次调用开销，再扣掉
+            val callOverhead = a1 - a0
+            val rawDelta = after - before
+            val audioDelta = rawDelta - callOverhead
+            println(
+                "ALLOC: steady-state 2000 blocks (512k frames) raw=$rawDelta bytes, " +
+                    "measurementOverhead=$callOverhead bytes, audioPathDelta=$audioDelta bytes",
+            )
+            assertTrue("audio path must not allocate, audioDelta=$audioDelta bytes", audioDelta < 4 * 1024)
         } else {
             println("ALLOC: ThreadMXBean allocation counter unavailable on this runtime")
         }
@@ -137,6 +147,7 @@ class Bus16PerformanceTest {
         val ceilingInt = ceil(0.8912509381337456 * 32768.0).toInt()
         var maxAbs = 0
         var maxDelta = 0
+        var maxDeltaInfo = ""
         var prevLast = IntArray(12)
         var configIndex = 0
         var packets = 0
@@ -160,7 +171,10 @@ class Bus16PerformanceTest {
                         val av = abs(v)
                         if (av > maxAbs) maxAbs = av
                         val d = abs(v - prevLast[c])
-                        if (d > maxDelta) maxDelta = d
+                        if (d > maxDelta) {
+                            maxDelta = d
+                            maxDeltaInfo = "block=$b pkt=$packets frame=$f ch=$c cfg=$configIndex prev=${prevLast[c]} v=$v"
+                        }
                         prevLast[c] = v
                     }
                 }
@@ -170,7 +184,7 @@ class Bus16PerformanceTest {
         println(
             "10MIN: blocks=$totalBlocks frames=${pipeline.framesProcessed} packets=${pipeline.packetsBuilt} " +
                 "drained=$packets elapsed=${"%.2f".format(elapsedSec)}s maxAbs=$maxAbs maxDelta=$maxDelta " +
-                "limited=${pipeline.limitedSamples} peak=${pipeline.outputPeak}",
+                "limited=${pipeline.limitedSamples} peak=${pipeline.outputPeak} maxDeltaAt=[$maxDeltaInfo]",
         )
         assertEquals(10L * 60 * fs, pipeline.framesProcessed)
         assertEquals((10L * 60 * fs / 1024L).toInt(), pipeline.packetsBuilt.toInt())

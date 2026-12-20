@@ -487,6 +487,78 @@ class EngineLifecycleTest {
     }
 
     @Test
+    fun callStateTransientFallbackDoesNotLockFailedThisBootAndHangupTriggersRouteReallowed() {
+        val sinks = ArrayList<FakeSink>()
+        val controller = EngineController(
+            sinkFactory = { route ->
+                val s = FakeSink()
+                // 模拟 486：通话态 3DA 被 AudioPolicy 拒绝 status -38
+                if (route == OutputRoute.THREE_DA_12CH) s.openResult = false
+                sinks.add(s)
+                s
+            },
+            pinController = null,
+            focusPort = FakeFocusPort(),
+            watchdog = PlaybackWatchdog(),
+            engineMode = EngineMode.HYBRID,
+            enableShutdownHook = false,
+        )
+        var reallowed = 0
+        val reconfigured = ArrayList<String>()
+        controller.setCallbacks(object : EngineControllerCallbacks {
+            override fun onRouteReallowed() {
+                reallowed++
+            }
+
+            override fun onReconfigureCurrentTrack(reason: String) {
+                reconfigured.add(reason)
+            }
+        })
+        // 通话中冷启：3DA 被拒 → 瞬态回退 2ch，不锁 failedThisBoot
+        controller.onCallStateChanged(true)
+        assertTrue(controller.start(OutputRoute.THREE_DA_12CH))
+        assertEquals(EngineState.RUNNING, controller.state)
+        assertEquals(OutputRoute.STEREO_2CH, controller.route)
+        assertTrue(controller.transientCallFallback)
+        assertFalse(controller.failedThisBoot)
+        assertEquals(PlaybackState.STOPPED, controller.playbackState) // 不自动续播/起播
+        assertTrue(reconfigured.any { it.contains("in-call") })
+        // 挂断：onRouteReallowed 让上层重载当前曲；不自动续播
+        controller.onCallStateChanged(false)
+        assertEquals(1, reallowed)
+        assertFalse(controller.transientCallFallback)
+        assertFalse(controller.failedThisBoot)
+        assertEquals(PlaybackState.STOPPED, controller.playbackState)
+        // 挂断后显式切回 3DA 仍可重试（没有失败锁）；这里让新 sink 打开成功
+        val oldFactory = controller
+        // 用新的 controller 验证非通话失败锁与显式清锁
+        val sinks2 = ArrayList<FakeSink>()
+        var failThreeDa = true
+        val c2 = EngineController(
+            sinkFactory = { route ->
+                val s = FakeSink()
+                if (route == OutputRoute.THREE_DA_12CH && failThreeDa) s.openResult = false
+                sinks2.add(s)
+                s
+            },
+            pinController = null,
+            focusPort = FakeFocusPort(),
+            watchdog = PlaybackWatchdog(),
+            engineMode = EngineMode.HYBRID,
+            enableShutdownHook = false,
+        )
+        assertFalse(c2.start(OutputRoute.THREE_DA_12CH)) // 非通话失败：锁 failedThisBoot
+        assertTrue(c2.failedThisBoot)
+        assertEquals(EngineState.IDLE, c2.state)
+        failThreeDa = false
+        assertTrue(c2.start(OutputRoute.THREE_DA_12CH))
+        assertEquals(OutputRoute.THREE_DA_12CH, c2.route)
+        assertFalse(c2.failedThisBoot) // 新会话/新 controller 不继承失败锁
+        c2.stop()
+        oldFactory.stop()
+    }
+
+    @Test
     fun adaptiveHooksDefaultOffAndRequirePrivacyForMicFeatures() {
         val cfg = AdaptiveHooksConfig()
         val ctl = AdaptiveHookController(cfg)

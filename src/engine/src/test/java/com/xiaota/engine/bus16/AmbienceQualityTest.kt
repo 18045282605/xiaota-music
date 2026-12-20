@@ -76,7 +76,7 @@ class AmbienceQualityTest {
         val dryShorts = Bus16TestSupport.packetsToShorts(dryPackets)
         val dryMonoRms = monoRms(dryShorts, 4800, 46000)
 
-        val ceiling = kotlin.math.pow(10.0, -1.0 / 20.0)
+        val ceiling = 10.0.pow(-1.0 / 20.0)
         val ceilingInt = ceil(ceiling * 32768.0).toInt()
         for (k in 0 until 4) {
             val amb = AmbienceConfig(
@@ -241,7 +241,7 @@ class AmbienceQualityTest {
     @Test
     fun limiterKeepsOutputBelowCeilingUnderPlus6dBOverload() {
         val ceilingDb = -1.0
-        val ceiling = kotlin.math.pow(10.0, ceilingDb / 20.0)
+        val ceiling = 10.0.pow(ceilingDb / 20.0)
         val ceilingInt = ceil(ceiling * 32768.0).toInt()
         val input = Bus16TestSupport.sinePcm16(48000, 12, 1000.0, 0.9)
         val cfg = Bus16Config.default().copy(

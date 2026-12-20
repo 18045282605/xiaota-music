@@ -88,6 +88,8 @@ class EngineImpl @JvmOverloads constructor(
     private var lastError: String? = null
     private var masterVolume: Float = 1.0f
     private var threeDaLockedToStereo: Boolean = false
+    private var inCall: Boolean = false
+    private var transientCallFallback: Boolean = false
     private var callbacks: EngineCallbacks? = null
 
     /** 原厂 SDK 反射不在本次范围（由原厂系统集成工程师负责），保持平板口径 false。M1b 接原厂反射后替换。 */
@@ -118,7 +120,7 @@ class EngineImpl @JvmOverloads constructor(
                 OutputRoute.STEREO_2CH -> {
                     // 3DA 打开失败或运行期回退后，调用方按契约回退 open(STEREO_2CH)：
                     // 保留降级原因供 status/回调/selfTest 标注，但 2ch 已就绪本身是合法结果。
-                    val priorDegradedReason = if (threeDaLockedToStereo) fallbackReason else null
+                    val priorDegradedReason = if (threeDaLockedToStereo || transientCallFallback) fallbackReason else null
                     val created = try {
                         outputFactory.open(effectiveRate, null, 0)
                     } catch (t: Throwable) {
@@ -163,16 +165,26 @@ class EngineImpl @JvmOverloads constructor(
                             fallbackReason = null
                             lastError = null
                             threeDaLockedToStereo = false
+                            transientCallFallback = false
                             ok = true
                         } else {
                             created?.release()
-                            val reason = "3DA output unavailable: no output device with address containing " +
+                            val baseReason = "3DA output unavailable: no output device with address containing " +
                                 "${ThreeDaProtocol.DEVICE_ADDRESS_HINT} or AudioTrack(" +
                                 "ENC=${ThreeDaProtocol.ENCODING_3DA_16BIT}, ${ThreeDaProtocol.SAMPLE_RATE}, " +
                                 "${ThreeDaProtocol.CHANNELS}ch) open failed"
-                            fallbackReason = reason
-                            lastError = reason
-                            threeDaLockedToStereo = true
+                            if (inCall) {
+                                // 486：蓝牙通话态 AudioPolicy 拒绝 direct output（status -38）；487：瞬态回退不锁
+                                transientCallFallback = true
+                                threeDaLockedToStereo = false
+                                val reason = "$baseReason (in call, transient fallback; no failedThisBoot lock)"
+                                fallbackReason = reason
+                                lastError = reason
+                            } else {
+                                fallbackReason = baseReason
+                                lastError = baseReason
+                                threeDaLockedToStereo = true
+                            }
                             ok = false
                         }
                     }
@@ -226,10 +238,29 @@ class EngineImpl @JvmOverloads constructor(
             // 显式切路由清本次进程的 3DA 失败锁（PND-AUDIO-014 三规则之一）；AUTO 不主动清锁。
             if (mode == RoutingMode.THREE_DA || mode == RoutingMode.STEREO_2CH) {
                 threeDaLockedToStereo = false
+                transientCallFallback = false
             }
             after = statusLocked()
         }
         if (after != before) dispatchRouteChanged(after)
+    }
+
+    /**
+     * 通话态钩子：通话中 3DA 被拒按瞬态回退（不锁 failedThisBoot）；挂断后触发
+     * [EngineCallbacks.onRouteReallowed] 让上层重新加载当前曲并重新选择路由，不自动续播。
+     */
+    override fun onCallStateChanged(inCall: Boolean) {
+        val was = this.inCall
+        this.inCall = inCall
+        if (was && !inCall && transientCallFallback) {
+            transientCallFallback = false
+            val cb = synchronized(lock) { callbacks }
+            try {
+                cb?.onRouteReallowed()
+            } catch (_: Throwable) {
+                // 回调异常不得影响引擎状态
+            }
+        }
     }
 
     override fun applyPreset(preset: TuningPreset): GuardReport {
@@ -657,7 +688,13 @@ class EngineImpl @JvmOverloads constructor(
             route = OutputRoute.STEREO_2CH
             fallbackReason = reason
             lastError = reason
-            threeDaLockedToStereo = true
+            if (inCall) {
+                // 通话态瞬态回退：不锁 failedThisBoot，挂断后 onRouteReallowed 重载当前曲
+                transientCallFallback = true
+                threeDaLockedToStereo = false
+            } else {
+                threeDaLockedToStereo = true
+            }
             after = statusLocked()
             cb = callbacks
         }

@@ -28,6 +28,8 @@ interface EngineControllerCallbacks {
     fun onFocusLostTransientPaused() {}
     fun onFallbackRequired(reason: String) {}
     fun onError(message: String) {}
+    /** 通话态结束（挂断）：上层重新加载/配置当前曲并重新选路，不自动续播、不锁 failedThisBoot。 */
+    fun onRouteReallowed() {}
 }
 
 /**
@@ -61,6 +63,13 @@ class EngineController(
         private set
     var lastError: String? = null
         private set
+    /** 非通话态的 3DA 失败锁；显式切路由清锁；通话态瞬态回退不锁。 */
+    var failedThisBoot: Boolean = false
+        private set
+    /** 通话态（486 蓝牙通话冷启 3DA 被 AudioPolicy 拒绝 status -38）瞬态回退标记。 */
+    var transientCallFallback: Boolean = false
+        private set
+    private var inCall: Boolean = false
 
     val focus: FocusController = FocusController(focusPort)
     private var sink: EngineOutputPort? = null
@@ -113,11 +122,33 @@ class EngineController(
             val opened = sinkFactory(route)
             if (opened == null || !opened.open(route)) {
                 opened?.release()
+                if (route == OutputRoute.THREE_DA_12CH && inCall) {
+                    // 486/487：通话态 3DA 被 AudioPolicy 拒绝（status -38）→ 瞬态回退 2ch，不锁 failedThisBoot
+                    val stereo = sinkFactory(OutputRoute.STEREO_2CH)
+                    if (stereo != null && stereo.open(OutputRoute.STEREO_2CH)) {
+                        sink = stereo
+                        this.route = OutputRoute.STEREO_2CH
+                        transientCallFallback = true
+                        failedThisBoot = false
+                        setState(EngineState.RUNNING)
+                        updateWatchdog()
+                        callbacks?.onRouteChanged(OutputRoute.STEREO_2CH)
+                        callbacks?.onReconfigureCurrentTrack("in-call transient fallback -> STEREO_2CH")
+                        if (autoPlay && !testSilentMode) play()
+                        return true
+                    }
+                    stereo?.release()
+                }
+                if (route == OutputRoute.THREE_DA_12CH) failedThisBoot = true
                 fail("open sink failed: $route")
                 cleanupStartFailure()
                 return false
             }
             sink = opened
+            if (route == OutputRoute.THREE_DA_12CH) {
+                failedThisBoot = false
+                transientCallFallback = false
+            }
             setState(EngineState.RUNNING)
             updateWatchdog()
             if (autoPlay && !testSilentMode) {
@@ -180,17 +211,36 @@ class EngineController(
         updateWatchdog()
     }
 
-    /** 通话态钩子：真车数据未验证，先暂停且不自动恢复，不承诺自动恢复可靠。 */
+    /**
+     * 通话态钩子（真车数据未验证，只做接口与测试钩子）：
+     *  - 通话中：立即暂停（不自动恢复），若当前为 3DA 则瞬态回退 2ch，不锁 failedThisBoot；
+     *  - 挂断：若发生过通话态瞬态回退，触发 onRouteReallowed 让上层重载当前曲并重新选路。
+     */
     fun onCallStateChanged(inCall: Boolean) {
+        val was = this.inCall
+        this.inCall = inCall
         callStateHook?.onCallStateChanged(inCall)
-        if (inCall && state == EngineState.RUNNING && playbackState == PlaybackState.PLAYING) {
-            sink?.pause()
-            playbackState = PlaybackState.PAUSED
-            buffering = false
-            focus.releaseFocus()
-            callbacks?.onFocusLostTransientPaused()
+        if (inCall) {
+            if (state == EngineState.RUNNING && playbackState == PlaybackState.PLAYING) {
+                sink?.pause()
+                playbackState = PlaybackState.PAUSED
+                buffering = false
+                focus.releaseFocus()
+                callbacks?.onFocusLostTransientPaused()
+            }
+            if (state == EngineState.RUNNING && route == OutputRoute.THREE_DA_12CH) {
+                transientCallFallback = true
+                // 瞬态回退：不锁 failedThisBoot、不清看门狗锁（通话本身不是失败）
+                switchRoute(OutputRoute.STEREO_2CH, "in-call transient fallback", clearWatchdogLatch = false)
+            }
+            updateWatchdog()
+        } else {
+            if (was && transientCallFallback) {
+                transientCallFallback = false
+                callbacks?.onRouteReallowed()
+            }
+            updateWatchdog()
         }
-        updateWatchdog()
     }
 
     /**
@@ -207,7 +257,10 @@ class EngineController(
             return false
         }
         val wasPlaying = playbackState == PlaybackState.PLAYING
-        if (clearWatchdogLatch) watchdog.clearLatchOnRouteSwitch()
+        if (clearWatchdogLatch) {
+            watchdog.clearLatchOnRouteSwitch()
+            failedThisBoot = false
+        }
         val old = sink
         sink = null
         try {
@@ -257,7 +310,8 @@ class EngineController(
         val reason = "watchdog timeout (${watchdog.timeoutMs})"
         callbacks?.onFallbackRequired(reason)
         if (route == OutputRoute.THREE_DA_12CH && state == EngineState.RUNNING) {
-            // 看门狗回退不清锁：锁存保留到显式切路由（clearLatchOnRouteSwitch）才解除
+            // 看门狗超时属于失败：锁 failedThisBoot；锁存保留到显式切路由才解除
+            failedThisBoot = true
             switchRoute(OutputRoute.STEREO_2CH, "watchdog fallback", clearWatchdogLatch = false)
         }
         return true
@@ -316,6 +370,7 @@ class EngineController(
         }
         playbackState = PlaybackState.STOPPED
         buffering = false
+        transientCallFallback = false
         focus.releaseFocus()
         route = null
         setState(EngineState.IDLE)

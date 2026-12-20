@@ -147,7 +147,7 @@ data class AdaptiveHooksConfig(
 
 @Serializable
 data class AuxBusConfig(
-    /** 0..3 → 内部母线 ch12..ch15。 */
+    /** 0..3 → 内部扩展母线 O0..O3（ch12..ch15）。 */
     val index: Int,
     val name: String = defaultName(index),
     val enabled: Boolean = false,
@@ -172,11 +172,11 @@ data class AuxBusConfig(
 ) {
     companion object {
         fun defaultName(index: Int): String = when (index) {
-            0 -> "AUX1_FRONT"
-            1 -> "AUX2_REAR"
-            2 -> "AUX3_CEILING"
-            3 -> "AUX4_LOW_FILL"
-            else -> "AUX${index + 1}"
+            0 -> "O0_AUX1_FRONT"
+            1 -> "O1_AUX2_REAR"
+            2 -> "O2_AUX3_CEILING"
+            3 -> "O3_AUX4_LOW_FILL"
+            else -> "O${index}_AUX${index + 1}"
         }
 
         fun defaultSources(index: Int): List<Int> = when (index) {

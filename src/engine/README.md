@@ -76,3 +76,23 @@ gradle :engine:testDebugUnitTest --no-daemon
 - 通话态（`MODE_IN_CALL`）无真车数据：本增量未做通话瞬态回退/日志采集，不下可靠性结论。
 - 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。
 - 无真机/模拟器：切歌/seek/长稳、ExoPlayer 真实解码本地文件走 3DA 路由未实机验证（JVM 单测用 Fake 输出验证组包/反压/看门狗/回退）。
+
+## 已完成（M1d / 16ch 内部母线离线内核，2026-12-20，基线 `feat/m1c-12ch-sink-v2` `bdbed49`）
+
+详见 `docs/引擎_16ch内部母线_v1.md`。仅离线内核 + JVM 单测 + 合成 PCM 回归，未接实车。
+
+| 能力 | 文件 | 单测 |
+|---|---|---|
+| 16ch 内部母线 `B0–B11 + O0–O3`：多声道 PCM 解码/重采样 48k → InputRouter → 16 路 `ChannelStripDsp`（gain/polarity/整数+分数延时/PEQ/旁路）→ 16→12 矩阵（默认单位阵，O 列为 0）→ 等响 → 主增益/软限幅(-1 dBFS) → 现有 12ch `ThreeDaPacketizer` | `bus16/Bus16Pipeline.kt`、`AudioBlock16.kt`、`InputRouter.kt`、`MultiChannelPcmInput.kt`、`ChannelStripDsp.kt`、`DownmixMatrix16to12.kt`、`Packetizer12.kt` | `Bus16PacketRegressionTest`、`Bus16IsolationTest`、`Bus16MatrixTest`、`ChannelStripDspTest`、`Bus16BypassConsistencyTest`、`Bus16ConfigJsonTest` |
+| 统一 JSON 配置 + 预设：矩阵/增益/延时/PEQ/氛围/等响/限幅/上混/钩子；`natural/live/surround/night/private` | `bus16/Bus16Config.kt` | `Bus16ConfigJsonTest`、`AmbienceQualityTest` |
+| 7.1 氛围 O0–O3：稀疏 10–40 ms 早期反射 + 一阶全通去相关；默认关逐字节直通；湿声默认 -18 dB；200 ms 平滑 | `bus16/AmbienceProcessor.kt` | `AmbienceQualityTest` |
+| 7.3 等响补偿（音量相关、1500 ms 慢插值、volume=1 直通）、软限幅 +6 dB 过载不超 ceiling、预设 LUFS 差 0.52 LU | `bus16/EqualLoudnessCompensator.kt`、`SoftLimiter.kt` | `AmbienceQualityTest` |
+| 7.2 可选立体声上混（默认关，120 Hz 以下保持单声道，顶棚只给 2 kHz 以上空气感） | `bus16/StereoUpmixer.kt` | `AmbienceQualityTest.stereoUpmixKeepsBassMonoAndCeilingOnlyAir` |
+| 7.5 自适应钩子默认全关 | `bus16/AdaptiveHooks.kt` | `EngineLifecycleTest` |
+| 生命周期：`EngineController` 状态机、`FactoryPinController`（实时读快照 + dirty journal 持久化 + 读回校验 + shutdown hook）、`FocusController`（失焦立即暂停且恢复不自动续播）、`PlaybackWatchdog`（仅 playing&&routeReady 计时、切路由清锁） | `bus16/EngineController.kt`、`FactoryPinController.kt`、`FocusController.kt`、`Watchdog.kt` | `EngineLifecycleTest` |
+| 复用 M1c 12ch 输出：`M1cThreeDaOutputPort` 薄适配 `AudioOutputFactory.openThreeDa`，只收 44,472 B 12ch 包，拒绝 52,704 B 16ch 包 | `android/M1cThreeDaOutputPort.kt` | `M1cThreeDaOutputPortTest` |
+| 486/487 通话态：3DA 被 AudioPolicy 拒绝时瞬态回退 2ch、不锁 `failedThisBoot`；挂断 `onRouteReallowed` 重载当前曲 | `android/RoutingAudioSink.kt`、`EngineImpl.kt`、`api/AudioEngine.kt`、`bus16/EngineController.kt` | `CallStateTransientFallbackTest`、`EngineLifecycleTest` |
+
+性能（JVM 离线）：48 kHz / block 256 / 16 路 DSP 全开 + 等响 + 限幅 **xRT ≈ 50.7×、单核 CPU ≈ 1.97%**；
+稳态音频线程净分配 ≈ 0；10 分钟连续渲染 + 切预设/开关氛围 5 s 跑完、无爆音/无越限。
+**未验证**：实车 150 包 / 12ch 回采 / 30 min / 车机重启读回 / 通话态真车行为均未做；包格式只对齐仓库现有 12ch 参考路径，不声称与实车逐字节对齐。

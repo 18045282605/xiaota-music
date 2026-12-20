@@ -97,6 +97,15 @@ class Bus16ConfigJsonTest {
     }
 
     @Test
+    fun internalBusNamingMatchesB0toB11PlusO0toO3() {
+        for (i in 0 until 12) assertEquals("B$i", AudioBlock16.busName(i))
+        for (i in 0 until 4) assertEquals("O$i", AudioBlock16.busName(12 + i))
+        assertEquals(16, AudioBlock16.MAIN_BUS_NAMES.size + AudioBlock16.AUX_BUS_NAMES.size)
+        assertEquals("O0_AUX1_FRONT", AuxBusConfig(index = 0).name)
+        assertEquals("O3_AUX4_LOW_FILL", AuxBusConfig(index = 3).name)
+    }
+
+    @Test
     fun presetsAllSerializeAndDecode() {
         val names = Bus16Presets.all().map { it.first }
         assertEquals(listOf("natural", "live", "surround", "night", "private"), names)
