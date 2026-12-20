@@ -405,7 +405,10 @@ class EngineImpl @JvmOverloads constructor(
                 "durationMs=$durationMs underruns=$underrunsAfter shortWrites=$short",
         )
         details.add("opened=true route=THREE_DA_12CH sampleRate=${s.sampleRate} outChannels=${s.outChannels}")
-        details.add("12ch capture / legal packet sha not verified on real car (JVM/offline only)")
+        details.add(
+            "12ch capture / legal packet sha not verified on real car; " +
+                "true-car output pending probe18 (JVM/offline only)",
+        )
         if (error != null) details.add("reason=$error")
         return SelfTestReport(
             passed = passed,

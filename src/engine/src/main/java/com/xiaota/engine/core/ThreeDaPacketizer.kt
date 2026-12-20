@@ -4,7 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 12ch double → 3DA16 44,472 B 包（移植自云屿 484 的 ThreeDaPacketizer，行为逐位一致）。
+ * 12ch double → 3DA16 44,472 B 包（口径对齐云屿 496 基线 ThreeDaPacketizer，与 484 真车结论一致，
+ * 行为逐位一致；协议层已验证到 MCR metadata 层，真车出声仍待 probe18）。
  *
  * 两个 direct buffer 轮换：
  *  - fill    ：正在拼的包（先 copy 19,896 B 包头，再写 1024 帧 × 12ch PCM16）

@@ -66,13 +66,13 @@ gradle :engine:testDebugUnitTest --no-daemon
 
 ## 迁移来源
 
-云屿 484（已验证真车）只读参考：`/home/user/Doubao/chats/38458940871997186/cloudisle/app/src/main/java/com/cloudisle/music/audio/`
-（M1b 迁入 `CockpitDspEngine` / `Avtr3daAudioSink` / `AudioRouteController` / `AvtrDspSink` / `OriginalSound`）。
+以 **云屿 496** 为当前迁移基线（`docs/云屿496_移交说明_v1.md`；484 真车结论与验收不撤销，但不再把 484 当作最终基线）。云屿工程只读参考：`/home/user/Doubao/chats/38458940871997186/cloudisle/app/src/main/java/com/cloudisle/music/audio/`
+（M1b/M1c 迁入 `CockpitDspEngine` / `Avtr3daAudioSink` / `ThreeDaPacketizer` / `AudioRouteController` / `AvtrDspSink` / `OriginalSound`）。
 
 ## 尚未覆盖（M1c-12ch-sink 边界）
 
 - 12 路 DSP 完整链 / 上混 / 分频 / 主 limiter / 随速补偿未接入 12ch 路径：当前仅 FL/FR 有声，其余 10 通道置 0。
-- 真车未验证：150 包/12ch 回采未做过（仅有云屿 484 的 66 包/122,298 帧/2.55 s、underruns=0、-101 旁证）；无合法包样本与 sha；12ch 采集通路未验证；`bus10_3da_out` 实车选路与 AudioTrack 建轨/出声未实机验证。
+- 真车未验证：**真车出声仍待 probe18**（各通道单音/扫频外采确认 12ch→25 喇叭映射、metadata 最小集、buffer 节奏；N 是否固定 826、尾部 195 帧处理未确认）；150 包/12ch 回采未做过（仅有云屿 484/496 基线的 66 包/122,298 帧/2.55 s、underruns=0、-101 旁证）；无合法包样本与 sha；12ch 采集通路未验证；`bus10_3da_out` 实车选路与 AudioTrack 建轨未实机验证。
 - 通话态（`MODE_IN_CALL`）无真车数据：本增量未做通话瞬态回退/日志采集，不下可靠性结论。
 - 原厂 `pin/restore` 不在本线：原厂不会自动恢复，需原厂集成线做 dirty journal 启动恢复；`factory/` 未建。
 - 无真机/模拟器：切歌/seek/长稳、ExoPlayer 真实解码本地文件走 3DA 路由未实机验证（JVM 单测用 Fake 输出验证组包/反压/看门狗/回退）。

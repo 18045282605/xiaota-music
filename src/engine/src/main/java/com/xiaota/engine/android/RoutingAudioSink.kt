@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
  * Media3 路由 sink（契约 §3.3 / §3.1）：按 [RoutingMode] 在
  * [Avtr3daAudioSink]（12ch 3DA）与 [EngineAudioSink]（2ch 立体声）之间选择与回退。
  *
- * 行为（复刻云屿 484 已验证口径，CON-AUDIO-002 / 006 / 007）：
+ * 行为（对齐云屿 496 基线 / 484 真车已验证口径，CON-AUDIO-002 / 006 / 007；真车出声仍待 probe18）：
  *  - `AUTO`：优先 3DA；设备不存在/建轨失败则回退 2ch，并锁本次进程为 2ch（[failedThisBoot]）。
  *  - `STEREO_2CH`：直接 2ch，不尝试 3DA。
  *  - 显式切路由（[setRoutingMode] 传 THREE_DA 或 STEREO_2CH）清 [failedThisBoot]，允许下次
