@@ -57,3 +57,30 @@ owner: QA / 测试与发布线
 ## 复验范围
 
 见 `docs/平板复测卡_0.2.6.md`，必测四项（P0-6 / TAB-10 diagnosticsJson fallbackReason / 播放页路由胶囊 / TAB-09 扫码）+ 必要回归（安装/2ch 降级、七源抽测）。
+
+## 0.2.6 复验（80c8d6b）— 追加 2026-12-21
+
+> 原文 NO-GO 结论不动，此处追加 0.2.6 复验结果。完整记录见 `docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md`（sha256 7970163771dfc3d4770719a25b99a1c76529c25ca02b14932771a9c22d0e358f · 23831 B）。
+
+| 复测卡项 | 0.2.6 复验结果 | 备注 |
+|---|---|---|
+| P0-6 ENDED 自动切下一首 | 主项 **PASS**；子判据 FAIL → owner 裁定作废 | 三场景自动切歌全过；「ENDED 按播放=重播」与自动切歌互斥（源码 advancing → resolving 守卫吞播放键），owner 裁定「自动切歌取代 ENDED 静止态」是有意设计变更 |
+| TAB-10 diagnosticsJson 含 fallbackReason | **PASS** | 14 字段齐全，fallbackReason 127 字符 |
+| RC-106 五页顶栏路由胶囊 | **PASS** | 播放/资料库/音源/调音/设置 五页顶栏均 STEREO FALLBACK |
+| TAB-09 QQ 扫码登录 | **BLOCKED** | 原生扫码链路正常（HTTP 200 / errcode=66）；无 QQ 凭据，登录后行为无法验证 |
+| 回归 1 安装/2ch 降级 | **PASS** | logcat 36334 行 FATAL/ANR 0 |
+| 回归 2 七源抽测 | **PASS（附观察）** | 七源都出声；哔哩哔哩一条长标题 NO_STREAM 显式报错（非静默、非卡死） |
+
+### 0.2.6 平板波结论（追加）
+
+**主项 PASS、TAB-09 BLOCKED**，不放行上车；车机波待 3DA 路由验证、原厂 SDK 与签名通路。
+
+- 阻塞 P0-6 / TAB-10 已确认修复；P0-6 遗留子判据 owner 裁定作废，**不作为阻塞**。
+- TAB-09 BLOCKED 未闭环（无 QQ 凭据），不计入 0.2.6 NO-GO 闸门但需 QA 下次人工扫码验证。
+- 新发现 OBS-B（切源后 seek 用旧时长）、OBS-C（咪咕无时长）、OBS-D（首次启动弹 QQ 扫码 + EOFException）、OBS-F（一次 18.6s ENDED 窗口待观测）→ 见 PND-AUDIO-073/074/072/075。
+
+### 时间线（追加）
+
+- 0.2.6（80c8d6b）：平板复验完成，主项 PASS，TAB-09 BLOCKED；P0-6 子判据 owner 裁定作废。
+- 0.2.7（fix/0.2.7-qq-authorize 已合入 origin/main 2bce758）：修复 OBS-D authorize 302 空体 + gzip EOFException（见 PND-AUDIO-072）。
+- 车机波：待 3DA/原厂/签名通路就绪后启动。

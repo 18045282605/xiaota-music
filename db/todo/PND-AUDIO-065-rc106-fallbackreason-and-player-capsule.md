@@ -63,3 +63,32 @@ owner: UI 线 / 诊断契约
 
 - JSON 字段：在设置页点诊断 → 复制原文 → 搜索 `fallbackReason` key 或解析 JSON 校验 schema。
 - 播放页胶囊：打开播放页 → 顶栏截图 → OCR / 文本提取核对。
+
+## 0.2.6 复验（80c8d6b）— 追加 2026-12-21
+
+> 原文不动。完整记录见 `docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md` §阻塞 2·3（sha256 79701637 · 23831 B）。
+
+### TAB-10 diagnosticsJson 含 fallbackReason — **PASS**
+
+```json
+{"apiVersion":3,"route":"STEREO_2CH","routingMode":"AUTO","engineMode":"HYBRID","sampleRate":48000,"packetsWritten":0,"underruns":0,"shortWrites":0,"lufs":-120.0,"truePeakDb":-120.0,"factorySdkAvailable":false,"activePresetId":"flat","lastError":null,"fallbackReason":"3DA output unavailable: no output device with address containing bus10_3da_out or AudioTrack(ENC=1001, 48000, 12ch) open failed"}
+```
+
+- 14 字段齐全；`fallbackReason` 非空（127 字符），指向正确降级原因；无敏感信息。
+- 证据：`TAB-RC106_diagnostics.json` · `rc106_p5.xml`
+
+### RC-106 五页顶栏路由胶囊 — **PASS**
+
+| 页 | 顶栏胶囊 | 证据 |
+|---|---|---|
+| 播放页 | `STEREO FALLBACK` [2124,205][2440,250]（**0.2.4 缺失，已补**） | TAB-RC106_page1-player.png |
+| 资料库 | `STEREO FALLBACK` | TAB-RC106_page2-library.png |
+| 音源 | `STEREO FALLBACK` | TAB-RC106_page3-sources.png |
+| 调音 | `STEREO FALLBACK` | TAB-RC106_page4-tuning.png |
+| 设置 | `STEREO FALLBACK` | TAB-RC106_page5-settings.png |
+
+五页均无 `12CH · 48K · 3DA`。
+
+### 时间线（追加）
+
+- 0.2.6（80c8d6b）：TAB-10 / RC-106 复验 PASS，0.2.4 两处阻塞均确认修复。

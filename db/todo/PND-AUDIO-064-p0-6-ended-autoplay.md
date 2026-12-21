@@ -60,3 +60,26 @@ seek/暂停/恢复/进度实时刷新全部正常。问题仅集中在 ENDED 自
 ## 复验方法
 
 可脚本化：seek 到末尾-3s → 等 8s → 读 UI 标题变化 / dumpsys audio `started` 条目 / Media3 `isPlaying` 状态。
+
+## 0.2.6 复验（80c8d6b）— 追加 2026-12-21
+
+> 原文不动。完整记录见 `docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md` §阻塞 1（sha256 79701637 · 23831 B）。
+
+### 主项：自动切下一首 — **PASS（三场景全过）**
+
+1. 在线 酷狗 03:48 → 自动切搜索队列 #25 → 换源网易云 06:09（窗口 3.28 s / 复跑 2.23 s）。
+2. 本地 3 首（晨光 00:10 → 晚霞 → 夜色 → 晨光…）循环不 stuck。
+3. 队列尾 咪咕 03:59 → 自动回队首 酷狗 03:48（窗口 **0.51 s**）。
+
+### 子判据：ENDED 态按播放键=重播当前曲 0 起 — **FAIL，但 owner 裁定作废**
+
+- 源码互斥：`STATE_ENDED → advanceAfterEnded() → resolveAndPlay()` 置 `resolving=true, track=null`，`togglePlayPause()` 首行 `if (current.resolving || current.track == null) return` 直接吞掉播放键。
+- 实测两次：14:13 手动 + 14:33 脚本干净复测（ENDED 后 68 ms 按播放 → 3.71 s 后下一首起播，**没有重播**）。
+- `playPauseAction()` 里的 `STATE_ENDED → REPLAY` 是**死分支**（到 STATE_ENDED 时 track 已清空）。
+
+**Owner 裁定（2026-12-21）**：「自动切歌取代 ENDED 静止态」是 0.2.6 的有意设计变更；原复测卡子句「ENDED 按播放=重播」属遗留口径，**不作为阻塞**，0.2.6 主项 PASS。
+
+### 时间线（追加）
+
+- 0.2.6（80c8d6b）：主项 PASS，子判据 FAIL → owner 裁定作废。
+- 建议后续：复测卡更新子句（或 0.2.7 再顺手让 `togglePlayPause` 在 resolving 窗口内按播放 = 取消自动切歌并重播）。
