@@ -235,15 +235,23 @@ fun NowPlayingScreen(
                     }
                 }
             }
-            state.qualityHint?.let { hint ->
-                Spacer(Modifier.height(AuroraSpacing.xxs))
-                Text(
-                    text = hint,
-                    style = AuroraType.caption,
-                    color = AuroraColors.Warning,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // 音质回落提示行固定占位：提示出现/消失不改变左栏高度，避免整排档位按钮上下跳动
+            Spacer(Modifier.height(AuroraSpacing.xxs))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                state.qualityHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = AuroraType.caption,
+                        color = AuroraColors.Warning,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.height(AuroraSpacing.xxs))
             Row(

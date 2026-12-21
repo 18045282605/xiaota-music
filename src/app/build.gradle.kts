@@ -4,6 +4,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+/** 构建时从 git HEAD 读取短 commit，写入 BuildConfig.GIT_COMMIT 供包内版本页复核。 */
+fun gitCommitHash(): String = try {
+    val process = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+        .directory(rootProject.projectDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    process.waitFor()
+    output.ifBlank { "unknown" }
+} catch (_: Exception) {
+    "unknown"
+}
+
 android {
     namespace = "com.xiaota.app"
     compileSdk = 35
@@ -12,12 +25,14 @@ android {
         applicationId = "com.xiaota.aurora06"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 8
+        versionName = "0.2.6"
+        buildConfigField("String", "GIT_COMMIT", "\"${gitCommitHash()}\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     buildTypes {

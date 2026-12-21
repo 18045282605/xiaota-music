@@ -39,6 +39,29 @@ internal fun playPauseAction(isPlaying: Boolean, playbackState: Int): PlayPauseA
 }
 
 /**
+ * 单曲自然播完（STATE_ENDED）后的队列去向：返回下一首下标，空队列或无有效下标返回 null。
+ * 与手动 next() 的 mod 语义一致：队列中段 → 下一首；队列尾 → 回到队首循环，不停在末尾 paused。
+ */
+internal fun endedNextIndex(queueSize: Int, currentIndex: Int): Int? = when {
+    queueSize <= 0 || currentIndex !in 0 until queueSize -> null
+    else -> (currentIndex + 1) % queueSize
+}
+
+/** 入队结果：added 实际追加到队列尾部的曲目数；skipped 因去重跳过的曲目数。 */
+data class EnqueueResult(val added: Int, val skipped: Int) {
+    val alreadyQueued: Boolean get() = added == 0 && skipped > 0
+}
+
+internal data class EnqueuePlan(val append: List<Track>, val result: EnqueueResult)
+
+/** 队列去重追加计划（纯逻辑，便于单测）：只保留不在现有队列里的曲目。 */
+internal fun planEnqueue(queue: List<Track>, incoming: List<Track>): EnqueuePlan {
+    val existing = queue.map { it.key }.toSet()
+    val append = incoming.filterNot { it.key in existing }
+    return EnqueuePlan(append, EnqueueResult(added = append.size, skipped = incoming.size - append.size))
+}
+
+/**
  * 「已换源」胶囊判定：只有实际生效音源与本次请求音源不同（或用户主动切源）才显示。
  * 同源音质回落（请求无损→实际极高/320k/128k）只显示音质回落提示，不误标已换源。
  */
@@ -128,17 +151,17 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     }
 
     /** 追加到队列末尾（去重，不打断正在播放的曲目）；队列为空时从第一首开始播。 */
-    fun enqueue(tracks: List<Track>) {
-        if (tracks.isEmpty()) return
+    fun enqueue(tracks: List<Track>): EnqueueResult {
+        if (tracks.isEmpty()) return EnqueueResult(0, 0)
         val current = _state.value
         if (current.queue.isEmpty()) {
             play(tracks, 0)
-            return
+            return EnqueueResult(added = tracks.size, skipped = 0)
         }
-        val existing = current.queue.map { it.key }.toSet()
-        val append = tracks.filterNot { it.key in existing }
-        if (append.isEmpty()) return
-        _state.update { it.copy(queue = it.queue + append) }
+        val plan = planEnqueue(current.queue, tracks)
+        if (plan.append.isEmpty()) return plan.result
+        _state.update { it.copy(queue = it.queue + plan.append) }
+        return plan.result
     }
 
     fun togglePlayPause() {
@@ -283,6 +306,24 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         val current = _state.value
         if (current.queue.isEmpty()) return
         val nextIndex = (current.index + delta).mod(current.queue.size)
+        _state.update { it.copy(index = nextIndex) }
+        resolveAndPlay(current.queue[nextIndex])
+    }
+
+    /**
+     * 自然播完（STATE_ENDED）自动走队列：与 togglePlayPause 的「ENDED 按播放=重播当前曲 0 起」分开。
+     * 队列有下一首 → 自动切下一首并从 0 起播；队列尾 → 回到队首循环（与 next() 的 mod 语义一致）。
+     * 注意：ExoPlayer 每次只挂当前曲目的单个 MediaSource（换源/切档需整源替换），
+     * 因此队列推进按 [_state] 的 queue/index 判断，而不是依赖 ExoPlayer 自身的播放列表。
+     */
+    private fun advanceAfterEnded() {
+        val current = _state.value
+        if (current.resolving) return
+        val nextIndex = endedNextIndex(current.queue.size, current.index) ?: run {
+            // 空队列/无有效下标：兜底把播放态收口为停止，避免停在末尾 paused 的假播放态
+            _state.update { it.copy(isPlaying = false, isBuffering = false) }
+            return
+        }
         _state.update { it.copy(index = nextIndex) }
         resolveAndPlay(current.queue[nextIndex])
     }
@@ -453,6 +494,9 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!current()) return
                 _state.update { it.copy(isBuffering = playbackState == Player.STATE_BUFFERING) }
+                if (playbackState == Player.STATE_ENDED) {
+                    advanceAfterEnded()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {

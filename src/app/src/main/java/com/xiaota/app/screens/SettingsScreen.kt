@@ -54,6 +54,7 @@ import com.aurora06.source.QrLoginKey
 import com.aurora06.source.QrLoginState
 import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
+import com.xiaota.app.BuildConfig
 import com.xiaota.app.DiagnosticsUiState
 import com.xiaota.app.EngineDiagnosticsUiState
 import com.xiaota.app.QrCodeEncoder
@@ -137,6 +138,13 @@ fun SettingsScreen(
                 tone = if (engine.ready) StatusTone.Active else StatusTone.Warning,
             )
         }
+        // 包内版本与构建 commit：验收时可从设置页直接复核安装包对应仓库提交
+        Text(
+            text = "小塔音乐 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）· commit ${BuildConfig.GIT_COMMIT}",
+            style = AuroraType.caption,
+            color = AuroraColors.TextTertiary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
 
         if (engine.degraded) {
             Spacer(Modifier.height(AuroraSpacing.xs))
@@ -232,6 +240,8 @@ fun SettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 val selfTestReport = engine.selfTest
                 val engineText = buildString {
+                    append("版本：").append(BuildConfig.VERSION_NAME).append("（").append(BuildConfig.VERSION_CODE).append("）")
+                    append(" · commit ").append(BuildConfig.GIT_COMMIT).append('\n')
                     append("当前路由：").append(engine.routeLabel)
                     append("（").append(engine.status.route?.name ?: "未打开").append("）")
                     append(" · 模式 ").append(engine.status.routingMode.name).append('\n')
