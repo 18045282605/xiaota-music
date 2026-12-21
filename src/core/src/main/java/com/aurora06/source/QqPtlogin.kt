@@ -16,8 +16,16 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.EOFException
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.PortUnreachableException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -226,6 +234,10 @@ class OkHttpPtloginTransport(
     override fun execute(request: PtloginRequest): PtloginResponse {
         val builder = Request.Builder().url(request.url)
         request.headers.forEach { (k, v) -> builder.header(k, v) }
+        // ptlogin 报文都是小体积 PNG/文本：显式 identity，避免 OkHttp 透明 gzip 解包在空体 302 上抛 EOFException
+        if (request.headers.keys.none { it.equals("Accept-Encoding", ignoreCase = true) }) {
+            builder.header("Accept-Encoding", "identity")
+        }
         if (request.method.equals("POST", ignoreCase = true)) {
             val media = (request.contentType ?: "application/x-www-form-urlencoded").toMediaType()
             builder.post((request.body ?: "").toRequestBody(media))
@@ -238,7 +250,24 @@ class OkHttpPtloginTransport(
                 headers.getOrPut(res.headers.name(i).lowercase(Locale.ROOT)) { ArrayList() }
                     .add(res.headers.value(i))
             }
-            val bytes = res.body?.bytes() ?: ByteArray(0)
+            val noBody = res.code in 300..399 ||
+                res.code == 204 || res.code == 205 ||
+                res.header("Content-Length")?.trim() == "0"
+            val responseBody = res.body
+            val bytes: ByteArray = if (noBody || responseBody == null) {
+                ByteArray(0)
+            } else {
+                try {
+                    responseBody.bytes()
+                } catch (e: EOFException) {
+                    // 服务端空体却标了 Content-Encoding: gzip 时，GzipSource 读头会抛 EOFException：按空体处理
+                    if (res.header("Content-Encoding")?.contains("gzip", ignoreCase = true) == true) {
+                        ByteArray(0)
+                    } else {
+                        throw e
+                    }
+                }
+            }
             return PtloginResponse(res.code, headers, bytes)
         }
     }
@@ -305,6 +334,8 @@ class QqPtloginException(
     override val message: String,
     val httpStatus: Int? = null,
     val upstreamCode: Int? = null,
+    /** 显式失败归类（如传输层非业务异常归 INVALID_RESPONSE）；为空时按 httpStatus/消息推断。 */
+    val reason: FailureReason? = null,
 ) : Exception(message) {
     val userMessage: String
         get() = when {
@@ -317,7 +348,7 @@ class QqPtloginException(
             else -> message
         }
 
-    fun failureReason(): FailureReason = when {
+    fun failureReason(): FailureReason = reason ?: when {
         httpStatus == 403 || httpStatus == 429 -> FailureReason.REGION_BLOCKED
         httpStatus != null && httpStatus >= 500 -> FailureReason.NETWORK
         httpStatus != null -> FailureReason.INVALID_RESPONSE
@@ -368,14 +399,33 @@ class QqPtloginClient(
             return CallResult(response, startedAt, elapsed)
         } catch (e: IOException) {
             val elapsed = now() - startedAt
+            val network = isNetworkException(e)
+            val className = e.javaClass.name
+            val rawMessage = e.message?.trim()?.take(120)
+            // 诊断保留完整异常类名 + 消息；不再只把类名当「网络失败」
+            val detail = if (rawMessage.isNullOrEmpty()) "$className（无消息）" else "$className: $rawMessage"
             log(
                 QqDiagEvent(
                     timeMs = startedAt, step = step, method = request.method, host = host, path = path,
-                    httpStatus = null, elapsedMs = elapsed, note = "网络失败: ${e.javaClass.simpleName}",
+                    httpStatus = null, elapsedMs = elapsed, note = "异常 $detail",
                 ),
             )
-            throw QqPtloginException(step, "网络失败（$step）：${e.message?.take(80) ?: e.javaClass.simpleName}")
+            val reason = if (network) FailureReason.NETWORK else FailureReason.INVALID_RESPONSE
+            val prefix = if (network) "网络失败" else "响应异常"
+            throw QqPtloginException(step, "$prefix（$step）：$detail", reason = reason)
         }
+    }
+
+    /** 明确的网络可达性/连接类异常归 NETWORK；EOFException/SSLException/ProtocolException 等非业务异常归 INVALID_RESPONSE。 */
+    private fun isNetworkException(e: IOException): Boolean = when (e) {
+        is ConnectException,
+        is SocketTimeoutException,
+        is UnknownHostException,
+        is NoRouteToHostException,
+        is PortUnreachableException,
+        is SocketException,
+        is InterruptedIOException -> true
+        else -> false
     }
 
     private fun logResponse(
@@ -664,7 +714,7 @@ class QqPtloginClient(
                 "Accept" to "application/json, text/plain, */*",
             ),
             body = payload,
-            contentType = "application/json",
+            contentType = "application/x-www-form-urlencoded",
         )
         val loginCall = send("qq-login", loginReq)
         if (loginCall.response.status != 200) {

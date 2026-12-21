@@ -6,7 +6,13 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ServerSocket
 import java.net.URLDecoder
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -261,7 +267,7 @@ class QqPtloginTest {
         // 4) QQLogin
         assertEquals("POST", loginReq.method)
         assertEquals("https://u.y.qq.com/cgi-bin/musicu.fcg", loginReq.url)
-        assertEquals("application/json", loginReq.contentType)
+        assertEquals("application/x-www-form-urlencoded", loginReq.contentType)
         assertNull(loginReq.headers["Cookie"])
         val json = Json.parseToJsonElement(loginReq.body.orEmpty()).jsonObject
         val comm = json["comm"]!!.jsonObject
@@ -404,6 +410,94 @@ class QqPtloginTest {
         val guard = QqPtloginClient(noRequests)
         assertFailsWith<QqPtloginException> { guard.exchangeBlocking("http://ssl.ptlogin2.graph.qq.com/check_sig") }
         assertTrue(noRequests.requests.isEmpty())
+    }
+
+    @Test
+    fun okHttpTransportTreatsEmptyGzip302AsEmptyBodyAndSendsIdentityEncoding() {
+        // 本地 HTTP 桩：真实返回 302 + Content-Length: 0 + Content-Encoding: gzip（复现 authorize 网关响应）
+        val location = "https://y.qq.com/portal/wx_redirect.html?login_type=1&code=${QQ_FAKE_AUTH_CODE}&state=${"b".repeat(32)}"
+        val capturedEncoding = AtomicReference<String?>()
+        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val worker = Thread {
+            server.accept().use { socket ->
+                socket.soTimeout = 5000
+                val reader = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    if (line.startsWith("Accept-Encoding:", ignoreCase = true)) {
+                        capturedEncoding.set(line.substringAfter(':').trim())
+                    }
+                }
+                val response = buildString {
+                    append("HTTP/1.1 302 Moved Temporarily\r\n")
+                    append("Content-Type: text/html\r\n")
+                    append("Content-Length: 0\r\n")
+                    append("Content-Encoding: gzip\r\n")
+                    append("Location: $location\r\n")
+                    append("Connection: close\r\n")
+                    append("\r\n")
+                }
+                socket.getOutputStream().apply {
+                    write(response.toByteArray(Charsets.ISO_8859_1))
+                    flush()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        try {
+            val transport = OkHttpPtloginTransport(
+                OkHttpClient.Builder()
+                    .proxy(Proxy.NO_PROXY)
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .connectTimeout(5, TimeUnit.SECONDS)
+                    .readTimeout(5, TimeUnit.SECONDS)
+                    .writeTimeout(5, TimeUnit.SECONDS)
+                    .build(),
+            )
+            val request = PtloginRequest(
+                method = "POST",
+                url = "http://127.0.0.1:${server.localPort}/oauth2.0/authorize",
+                headers = mapOf(
+                    "User-Agent" to QqPtlogin.UA,
+                    "Content-Type" to "application/x-www-form-urlencoded",
+                ),
+                body = "response_type=code&client_id=100497308",
+                contentType = "application/x-www-form-urlencoded",
+            )
+            val response = transport.execute(request)
+
+            // 不抛 EOFException，状态码/响应头保留，body 为空
+            assertEquals(302, response.status)
+            assertEquals(location, response.header("location"))
+            assertEquals("text/html", response.header("content-type"))
+            assertEquals(0, response.body.size)
+            // ptlogin 请求统一带 Accept-Encoding: identity，避免 OkHttp 自动 gzip 解包
+            assertEquals("identity", capturedEncoding.get())
+        } finally {
+            server.close()
+            worker.join(2000)
+        }
+    }
+
+    @Test
+    fun transportEofIsInvalidResponseWithFullExceptionClassInMessageAndDiagnostics() {
+        val client = QqPtloginClient(QqQueueTransport { _, _ -> throw java.io.EOFException() })
+        val error = assertFailsWith<QqPtloginException> { client.createQrBlocking() }
+
+        assertEquals("qr-show", error.step)
+        assertEquals(FailureReason.INVALID_RESPONSE, error.failureReason())
+        assertNull(error.httpStatus)
+        assertTrue(error.message.contains("响应异常"), "非业务异常不应标成网络失败：${error.message}")
+        assertTrue(error.message.contains("java.io.EOFException"), "错误文案应保留完整异常类名：${error.message}")
+        assertFalse(error.failureReason() == FailureReason.NETWORK)
+
+        val diag = client.diagnostics().single()
+        assertNull(diag.httpStatus)
+        assertTrue(diag.note.contains("java.io.EOFException"), "诊断应保留完整异常类名：${diag.note}")
     }
 
     @Test
