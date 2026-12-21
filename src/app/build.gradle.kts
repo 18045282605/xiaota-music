@@ -45,6 +45,8 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric + Compose UI 测试/截图需要 Android 资源与 debug 清单
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -65,10 +67,16 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Compose UI 测试（Robolectric 在 JVM 渲染；ui-test-manifest 仅 debug 清单提供 ComponentActivity）
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     // 登录二维码渲染：仅 zxing core（约 0.6 MB，Apache-2.0），纯 Java 编码，不引图片加载库
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
+    testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("org.robolectric:robolectric:4.13")
 }
