@@ -1,6 +1,7 @@
 package com.xiaota.core.player
 
 import android.content.Context
+import android.util.Log
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -36,6 +37,113 @@ internal fun playPauseAction(isPlaying: Boolean, playbackState: Int): PlayPauseA
     playbackState == Player.STATE_ENDED -> PlayPauseAction.REPLAY
     isPlaying -> PlayPauseAction.PAUSE
     else -> PlayPauseAction.PLAY
+}
+
+internal enum class ToggleAction { IGNORE, REVERT_AFTER_ENDED, PAUSE, REPLAY, PLAY }
+
+/**
+ * 播放键完整语义：切换曲目/resolving 期间不再一律吞掉按键；
+ * 若刚自然播完（存在 ENDED 回退目标），按播放 = 取消自动切歌、回到上一首从 0 播。
+ */
+internal fun toggleAction(
+    resolving: Boolean,
+    hasTrack: Boolean,
+    isPlaying: Boolean,
+    playbackState: Int,
+    hasPendingEndedRevert: Boolean,
+): ToggleAction = when {
+    resolving || !hasTrack ->
+        if (hasPendingEndedRevert) ToggleAction.REVERT_AFTER_ENDED else ToggleAction.IGNORE
+    else -> when (playPauseAction(isPlaying, playbackState)) {
+        PlayPauseAction.PAUSE -> ToggleAction.PAUSE
+        PlayPauseAction.REPLAY -> ToggleAction.REPLAY
+        PlayPauseAction.PLAY -> ToggleAction.PLAY
+    }
+}
+
+/** 自然播完后的待定回退目标：记录刚播完曲目所在队列与 ENDED 时间（用于「68ms 内按播放」回退）。 */
+internal data class EndedRevert(
+    val queue: List<Track>,
+    val previousIndex: Int,
+    val endedAtMs: Long,
+) {
+    val previousTrack: Track get() = queue[previousIndex]
+}
+
+/**
+ * ENDED 自动切歌期间的「按播放回退」闸门：
+ * - [onEnded] 记录刚播完的队列位置；
+ * - 自动切歌解析中（resolving 且 track==null）按播放 → [takeRevert] 取出目标并消费；
+ * - 解析完成/失败、用户主动切歌或其它操作 → [clear]。
+ */
+internal class EndedRevertGate(
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    private var pending: EndedRevert? = null
+    val isPending: Boolean get() = pending != null
+
+    fun onEnded(queue: List<Track>, previousIndex: Int) {
+        pending = if (previousIndex in queue.indices) {
+            EndedRevert(queue.toList(), previousIndex, clock())
+        } else {
+            null
+        }
+    }
+
+    fun takeRevert(): EndedRevert? = pending.also { pending = null }
+
+    fun clear() {
+        pending = null
+    }
+
+    fun elapsedMs(nowMs: Long): Long = pending?.let { (nowMs - it.endedAtMs).coerceAtLeast(0L) } ?: 0L
+}
+
+/** ENDED→下一首耗时诊断阈值：超过 5s 记一条（先观测，不硬改播放行为）。 */
+internal const val ENDED_ADVANCE_SLOW_MS = 5_000L
+
+internal fun endedAdvanceSlowDiagnostic(
+    previousTitle: String,
+    nextTitle: String,
+    elapsedMs: Long,
+    thresholdMs: Long = ENDED_ADVANCE_SLOW_MS,
+): String? = if (elapsedMs > thresholdMs) {
+    "ENDED→下一首耗时 ${elapsedMs}ms（>${thresholdMs}ms）：$previousTitle → $nextTitle"
+} else {
+    null
+}
+
+/**
+ * 一次 ENDED 自动切歌的耗时观测：从 ENDED 起，到下一首真正开始播放（isPlaying=true）结算一次；
+ * 取消自动切歌 / 解析失败 / 用户主动切歌时 [clear]；超过阈值只记一条。
+ */
+internal class EndedAdvanceTracker(
+    private val thresholdMs: Long = ENDED_ADVANCE_SLOW_MS,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    private var pendingPreviousTitle: String? = null
+    private var pendingNextTitle: String? = null
+    private var endedAtMs: Long = 0L
+
+    fun onEnded(previousTitle: String, nextTitle: String) {
+        pendingPreviousTitle = previousTitle
+        pendingNextTitle = nextTitle
+        endedAtMs = clock()
+    }
+
+    fun onNextStarted(): String? {
+        val previous = pendingPreviousTitle ?: return null
+        val next = pendingNextTitle.orEmpty()
+        pendingPreviousTitle = null
+        pendingNextTitle = null
+        val elapsed = (clock() - endedAtMs).coerceAtLeast(0L)
+        return endedAdvanceSlowDiagnostic(previous, next, elapsed, thresholdMs)
+    }
+
+    fun clear() {
+        pendingPreviousTitle = null
+        pendingNextTitle = null
+    }
 }
 
 /**
@@ -132,6 +240,13 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
+    private val _diagnostics = MutableStateFlow<List<String>>(emptyList())
+    /** 播放诊断（当前记录 ENDED→下一首 >5s 的慢切歌事件，最多保留 20 条），供设置页观测。 */
+    val diagnostics: StateFlow<List<String>> = _diagnostics.asStateFlow()
+
+    private val endedRevertGate = EndedRevertGate()
+    private val endedAdvanceTracker = EndedAdvanceTracker()
+
     private var resolveJob: Job? = null
     private var lyricsJob: Job? = null
     private var ticker: Job? = null
@@ -166,15 +281,41 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     fun togglePlayPause() {
         val current = _state.value
-        if (current.resolving || current.track == null) return
-        when (playPauseAction(exo.isPlaying, exo.playbackState)) {
-            PlayPauseAction.REPLAY -> {
+        val action = toggleAction(
+            resolving = current.resolving,
+            hasTrack = current.track != null,
+            isPlaying = exo.isPlaying,
+            playbackState = exo.playbackState,
+            hasPendingEndedRevert = endedRevertGate.isPending,
+        )
+        when (action) {
+            ToggleAction.IGNORE -> return
+            ToggleAction.REVERT_AFTER_ENDED -> {
+                // 刚自然播完的自动切歌仍在解析中：取消自动切歌，回到上一首从 0 起播
+                val revert = endedRevertGate.takeRevert() ?: return
+                resolveJob?.cancel()
+                _state.update { it.copy(index = revert.previousIndex) }
+                resolveAndPlay(
+                    track = revert.previousTrack,
+                    startPositionMs = 0L,
+                    autoPlay = true,
+                    headerNote = "已取消自动切歌，回到上一首：${revert.previousTrack.title}（从 0 播放）",
+                )
+            }
+            ToggleAction.REPLAY -> {
+                endedAdvanceTracker.clear()
                 exo.seekTo(0L)
                 _state.update { it.copy(positionMs = 0L) }
                 exo.play()
             }
-            PlayPauseAction.PAUSE -> exo.pause()
-            PlayPauseAction.PLAY -> exo.play()
+            ToggleAction.PAUSE -> {
+                endedAdvanceTracker.clear()
+                exo.pause()
+            }
+            ToggleAction.PLAY -> {
+                endedAdvanceTracker.clear()
+                exo.play()
+            }
         }
     }
 
@@ -188,6 +329,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     }
 
     fun seekTo(positionMs: Long) {
+        endedAdvanceTracker.clear()
         exo.seekTo(positionMs.coerceAtLeast(0L))
         _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
     }
@@ -305,6 +447,8 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     private fun step(delta: Int) {
         val current = _state.value
         if (current.queue.isEmpty()) return
+        endedRevertGate.clear()
+        endedAdvanceTracker.clear()
         val nextIndex = (current.index + delta).mod(current.queue.size)
         _state.update { it.copy(index = nextIndex) }
         resolveAndPlay(current.queue[nextIndex])
@@ -321,11 +465,24 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         if (current.resolving) return
         val nextIndex = endedNextIndex(current.queue.size, current.index) ?: run {
             // 空队列/无有效下标：兜底把播放态收口为停止，避免停在末尾 paused 的假播放态
+            endedRevertGate.clear()
+            endedAdvanceTracker.clear()
             _state.update { it.copy(isPlaying = false, isBuffering = false) }
             return
         }
+        if (current.index in current.queue.indices) {
+            // 记录刚播完曲目：供解析窗口内按播放回退，以及 ENDED→下一首耗时观测
+            endedRevertGate.onEnded(current.queue, current.index)
+            endedAdvanceTracker.onEnded(
+                previousTitle = current.queue[current.index].title,
+                nextTitle = current.queue[nextIndex].title,
+            )
+        } else {
+            endedRevertGate.clear()
+            endedAdvanceTracker.clear()
+        }
         _state.update { it.copy(index = nextIndex) }
-        resolveAndPlay(current.queue[nextIndex])
+        resolveAndPlay(current.queue[nextIndex], preserveEndedRevert = true)
     }
 
     private fun resolveAndPlay(
@@ -334,7 +491,12 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         autoPlay: Boolean = true,
         explicitSwitch: Boolean = false,
         headerNote: String? = null,
+        preserveEndedRevert: Boolean = false,
     ) {
+        if (!preserveEndedRevert) {
+            endedRevertGate.clear()
+            endedAdvanceTracker.clear()
+        }
         resolveJob?.cancel()
         lyricsJob?.cancel()
         stopTicker()
@@ -369,6 +531,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             }
             result.onSuccess { resolution ->
                 lastResolution = resolution
+                endedRevertGate.clear()
                 prepareMedia(resolution, start, autoPlay)
                 val actualLabel = QualityPolicy.displayLabel(resolution.stream.quality)
                 val hint = QualityPolicy.downgradeHint(
@@ -406,6 +569,8 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 loadLyrics(resolution.track)
             }.onFailure { t ->
                 if (t is CancellationException) return@onFailure
+                endedRevertGate.clear()
+                endedAdvanceTracker.clear()
                 val reason = (t as? SourceException)?.reason
                 val authFailed = reason?.isSessionExpiredLike() == true
                 _state.update {
@@ -488,7 +653,15 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!current()) return
                 _state.update { it.copy(isPlaying = isPlaying) }
-                if (isPlaying) startTicker() else stopTicker()
+                if (isPlaying) {
+                    endedAdvanceTracker.onNextStarted()?.let { message ->
+                        _diagnostics.update { (it + message).takeLast(20) }
+                        Log.w("AuroraPlayer", message)
+                    }
+                    startTicker()
+                } else {
+                    stopTicker()
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -507,6 +680,8 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                     name.contains("PARSING") || name.contains("UNSUPPORTED") || name.contains("DECOD") -> "音频格式/解码受限"
                     else -> "播放器异常"
                 }
+                endedRevertGate.clear()
+                endedAdvanceTracker.clear()
                 _state.update {
                     it.copy(isPlaying = false, error = "播放失败：$label（$name），可重试或切源")
                 }

@@ -1,12 +1,18 @@
 package com.aurora06.source
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * 咪咕音源（咪咕音乐 App 公开接口，无第三方库）：
@@ -15,11 +21,29 @@ import java.io.IOException
  *  - 标签按实际返回的 formatType 标注（LQ=64k / PQ=128k / HQ=320k / SQ=无损），不照抄请求档位；
  *  - 歌词：搜索项自带 `lyricUrl`，直接拉 LRC 文本。
  */
+/** 解析咪咕 `length` 字段（"00:03:02" / "03:02"）为毫秒；缺失/非法返回 0。 */
+internal fun parseMiguDurationMs(raw: String?): Long {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return 0L
+    val parts = text.split(':').map { it.trim().toLongOrNull() ?: return 0L }
+    val seconds = when (parts.size) {
+        2 -> parts[0] * 60L + parts[1]
+        3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
+        else -> return 0L
+    }
+    return if (seconds > 0L) seconds * 1000L else 0L
+}
+
 class MiguSource(
     private val client: OkHttpClient = defaultSourceHttp(),
 ) {
     val isLoggedIn: Boolean get() = false
     fun logout() = Unit
+
+    /** 时长补查用短超时客户端：搜索接口本身不带时长，逐曲查 resourceinfo.do 有界并发，失败不影响搜索。 */
+    private val metaClient: OkHttpClient by lazy {
+        client.newBuilder().callTimeout(2500L, TimeUnit.MILLISECONDS).build()
+    }
 
     suspend fun search(keyword: String, limit: Int = 20): List<Track> = withContext(Dispatchers.IO) {
         val url = "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/search_all.do".toHttpUrl().newBuilder()
@@ -44,7 +68,35 @@ class MiguSource(
             .mapNotNull { (it as? JsonObject)?.toTrack() }
             .distinctBy { it.key }
         if (tracks.isEmpty()) throw SourceException(FailureReason.NOT_FOUND, "咪咕未搜索到“$keyword”")
-        tracks
+        // search_all.do 不返回时长：能取就补（resourceinfo.do → resource[0].length），取不到保持 0，UI 显示 --:--
+        enrichDurations(tracks)
+    }
+
+    private suspend fun enrichDurations(tracks: List<Track>): List<Track> = coroutineScope {
+        val semaphore = Semaphore(6)
+        tracks.map { track ->
+            if (track.durationMs > 0L) {
+                async { track }
+            } else {
+                async {
+                    val ms = semaphore.withPermit {
+                        runCatching { fetchDurationMs(track.id) }.getOrDefault(0L)
+                    }
+                    if (ms > 0L) track.copy(durationMs = ms) else track
+                }
+            }
+        }.awaitAll()
+    }
+
+    private fun fetchDurationMs(contentId: String): Long {
+        val url = "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/resourceinfo.do".toHttpUrl().newBuilder()
+            .addQueryParameter("needSimple", "00")
+            .addQueryParameter("resourceType", "2")
+            .addQueryParameter("resourceId", contentId)
+            .build()
+        val o = execute(url.toString(), "咪咕时长", metaClient)
+        val resource = o.arr("resource")?.firstOrNull() as? JsonObject
+        return parseMiguDurationMs(resource?.str("length"))
     }
 
     private fun JsonObject.toTrack(): Track? {
@@ -163,7 +215,7 @@ class MiguSource(
         }.getOrNull()
     }
 
-    private fun execute(url: String, tag: String): JsonObject {
+    private fun execute(url: String, tag: String, http: OkHttpClient = client): JsonObject {
         val req = Request.Builder().url(url)
             .header("User-Agent", UA)
             .header("Referer", "https://music.migu.cn/")
@@ -172,7 +224,7 @@ class MiguSource(
             .header("deviceId", "aurora06-pad")
             .get().build()
         try {
-            client.newCall(req).execute().use { res ->
+            http.newCall(req).execute().use { res ->
                 val text = res.body?.string().orEmpty()
                 val obj = runCatching { SourceJson.parseToJsonElement(text).obj() }.getOrNull()
                 if (obj == null) throw SourceException(
