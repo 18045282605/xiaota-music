@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +62,9 @@ import com.xiaota.ui.design.GlassLevel
 
 /** 播放页顶栏路由胶囊的测试标识（与 `engine.routeLabel` / `status().route` 一致）。 */
 const val NOW_PLAYING_ROUTE_CAPSULE_TAG = "nowPlayingRouteCapsule"
+
+/** 播放页进度条测试标识（用于验证切源/换曲后按新时长映射 seek）。 */
+const val NOW_PLAYING_PROGRESS_TAG = "nowPlayingProgressTrack"
 
 /** 右栏面板：歌词（真实 LRC 行级高亮）/ 队列。点按切换，不做横滑（行车态禁横滑，驻车也不引入）。 */
 private enum class NowPlayingPanel {
@@ -548,6 +552,7 @@ private fun NowPlayingTransport(
             ProgressTrack(
                 modifier = Modifier.weight(1f),
                 progress = fraction,
+                durationMs = duration,
                 onSeekFraction = { tapped ->
                     if (duration > 0L) onSeek((duration * tapped).toLong())
                 },
@@ -577,15 +582,19 @@ private fun NowPlayingTransport(
 private fun ProgressTrack(
     modifier: Modifier = Modifier,
     progress: Float,
+    durationMs: Long,
     onSeekFraction: (Float) -> Unit,
 ) {
+    // 切源/换曲后时长变化：pointerInput 以 durationMs 为 key 重建，并用最新回调避免旧时长闭包
+    val currentOnSeekFraction by rememberUpdatedState(onSeekFraction)
     Box(
         modifier = modifier
             .height(24.dp)
-            .pointerInput(Unit) {
+            .testTag(NOW_PLAYING_PROGRESS_TAG)
+            .pointerInput(durationMs) {
                 detectTapGestures { offset ->
                     val width = size.width.toFloat()
-                    if (width > 0f) onSeekFraction((offset.x / width).coerceIn(0f, 1f))
+                    if (width > 0f) currentOnSeekFraction((offset.x / width).coerceIn(0f, 1f))
                 }
             },
         contentAlignment = Alignment.CenterStart,

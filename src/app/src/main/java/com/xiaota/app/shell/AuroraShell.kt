@@ -125,6 +125,7 @@ fun AuroraShell() {
     val library by AppGraph.library.collectAsState()
     val localAudio by AppGraph.localAudio.collectAsState()
     val qqLoginDiagnostics by AppGraph.qqLoginDiagnostics.collectAsState()
+    val playbackDiagnostics by AppGraph.playbackDiagnostics.collectAsState()
 
     // 测量文件选择（SAF）：选中后在 IO 线程读取文本，再交给 :core 的 stub 解析器预览
     val context = LocalContext.current
@@ -367,6 +368,7 @@ fun AuroraShell() {
                             onCreateQrLogin = AppGraph::createQrLogin,
                             onCheckQrLogin = AppGraph::checkQrLogin,
                             qqLoginDiagnostics = qqLoginDiagnostics,
+                            playbackDiagnostics = playbackDiagnostics,
                             onWebCookieLogin = AppGraph::loginWithWebQqCookie,
                             onLogout = AppGraph::logoutSource,
                         )

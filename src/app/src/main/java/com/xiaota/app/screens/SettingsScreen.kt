@@ -104,6 +104,7 @@ fun SettingsScreen(
         QrLoginState.Failed("扫码登录未接入")
     },
     qqLoginDiagnostics: List<String> = emptyList(),
+    playbackDiagnostics: List<String> = emptyList(),
     onWebCookieLogin: suspend (String) -> CookieLoginOutcome = {
         CookieLoginOutcome(false, error = "网页扫码登录未接入")
     },
@@ -301,9 +302,19 @@ fun SettingsScreen(
                         .padding(AuroraSpacing.sm)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    val sourceDiagText = buildString {
+                        if (playbackDiagnostics.isNotEmpty()) {
+                            append("播放诊断（ENDED→下一首 >5s）：\n")
+                            playbackDiagnostics.forEach { append(it).append('\n') }
+                            append('\n')
+                        }
+                        append(
+                            diagnostics.error
+                                ?: diagnostics.text.ifEmpty { "点「诊断」运行逐源搜索 + 取流，结果显示在这里。" },
+                        )
+                    }
                     Text(
-                        text = diagnostics.error
-                            ?: diagnostics.text.ifEmpty { "点「诊断」运行逐源搜索 + 取流，结果显示在这里。" },
+                        text = sourceDiagText,
                         style = AuroraType.caption,
                         color = if (diagnostics.error != null) AuroraColors.Warning else AuroraColors.TextSecondary,
                     )

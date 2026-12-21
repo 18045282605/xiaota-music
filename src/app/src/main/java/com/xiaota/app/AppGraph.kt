@@ -155,6 +155,10 @@ object AppGraph {
     private val _qqLoginDiagnostics = MutableStateFlow<List<String>>(emptyList())
     val qqLoginDiagnostics: StateFlow<List<String>> = _qqLoginDiagnostics.asStateFlow()
 
+    /** 播放诊断（ENDED→下一首 >5s 慢切歌，先观测不硬改），设置页右栏展示。 */
+    private val _playbackDiagnostics = MutableStateFlow<List<String>>(emptyList())
+    val playbackDiagnostics: StateFlow<List<String>> = _playbackDiagnostics.asStateFlow()
+
     private var appContext: Context? = null
     private val localTracks = ArrayList<LocalAudioTrack>()
     private var callMonitor: CallStateMonitor? = null
@@ -191,6 +195,10 @@ object AppGraph {
         }
         monitor.start()
 
+        // 播放诊断（ENDED→下一首 >5s）回灌，供设置页观测
+        scope.launch {
+            player.diagnostics.collect { list -> _playbackDiagnostics.value = list }
+        }
         // 失败 toast / 音质回落提示：统一从播放状态回灌到全局浮层
         scope.launch {
             player.state.map { it.error }.distinctUntilChanged().collect { err ->

@@ -513,9 +513,9 @@ private fun TrackRow(
             )
         }
         Spacer(Modifier.width(AuroraSpacing.sm))
-        if (track.durationMs > 0L) {
+        trackDurationLabel(track.source, track.durationMs)?.let { durationText ->
             Text(
-                text = formatDuration(track.durationMs),
+                text = durationText,
                 style = AuroraType.caption,
                 color = AuroraColors.TextTertiary,
             )
@@ -859,9 +859,9 @@ private fun PlaylistTrackRow(
             )
         }
         Spacer(Modifier.width(6.dp))
-        if (track.durationMs > 0L) {
+        trackDurationLabel(track.source, track.durationMs)?.let { durationText ->
             Text(
-                text = formatDuration(track.durationMs),
+                text = durationText,
                 style = AuroraType.caption,
                 color = AuroraColors.TextTertiary,
             )
@@ -999,6 +999,16 @@ private fun AddToPlaylistDialog(
             TextButton(onClick = onDismiss) { Text(text = "关闭") }
         },
     )
+}
+
+/**
+ * 搜索/收藏列表的时长文案：有时长显示 mm:ss；咪咕暂取不到时长时显示 `--:--`，不留空白。
+ * 其它源缺时长保持原行为（不占位）。
+ */
+internal fun trackDurationLabel(source: Source, durationMs: Long): String? = when {
+    durationMs > 0L -> formatDuration(durationMs)
+    source == Source.MIGU -> "--:--"
+    else -> null
 }
 
 private fun formatDuration(ms: Long): String {
