@@ -25,8 +25,8 @@ android {
         applicationId = "com.xiaota.aurora06"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.2.6"
+        versionCode = 9
+        versionName = "0.2.7"
         buildConfigField("String", "GIT_COMMIT", "\"${gitCommitHash()}\"")
     }
 
