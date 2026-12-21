@@ -24,4 +24,25 @@ class KuwoParseTest {
     fun invalidPayloadThrowsInsteadOfSilentlyEmpty() {
         assertFailsWith<SourceException> { parseSingleQuotedObject("<html>403</html>", "测试") }
     }
+
+    @Test
+    fun unescapesDoublyEscapedUnicodeInKuwoPayload() {
+        // 酷我 r.s 对 & / < 双重转义，JSON 解析后仍残留 \u0026 / \u003c
+        val raw = """{'abslist':[{'MUSICRID':'MUSIC_7','NAME':'Love\\u0026Peace\\u003c3','ARTIST':'A\\u0026B','ALBUM':'X\\u003cY','DURATION':'10'}]}"""
+        val row = parseSingleQuotedObject(raw, "测试").arr("abslist")!!.first().obj()!!
+        assertEquals("Love&Peace<3", row.str("NAME"))
+        assertEquals("A&B", row.str("ARTIST"))
+        assertEquals("X<Y", row.str("ALBUM"))
+        // 走统一 decodeEntities 后同样不应残留转义串
+        assertEquals("Love&Peace<3", decodeEntities(row.str("NAME")!!))
+    }
+
+    @Test
+    fun decodeUnicodeEscapesAndEntitiesWorksTogether() {
+        assertEquals("A&B<C", decodeUnicodeEscapes("A\\u0026B\\u003cC"))
+        assertEquals("A&B<C", decodeUnicodeEscapes("A\\\\u0026B\\\\u003cC"))
+        assertEquals("Love  Peace", decodeEntities("Love&nbsp;\\u0026nbsp;Peace"))
+        assertEquals("A&B", decodeEntities("A&amp;B"))
+        assertEquals("A&B", decodeEntities("A\\u0026B"))
+    }
 }

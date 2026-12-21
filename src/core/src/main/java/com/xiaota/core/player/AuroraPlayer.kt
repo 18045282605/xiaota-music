@@ -1,12 +1,9 @@
 package com.xiaota.core.player
 
 import android.content.Context
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.aurora06.source.AudioQuality
 import com.aurora06.source.PlayResolution
 import com.aurora06.source.Source
@@ -31,6 +28,22 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal enum class PlayPauseAction { PAUSE, REPLAY, PLAY }
+
+/** 播放/暂停键语义：播放到结尾（STATE_ENDED）后再按播放，必须从头重播而不是无效 play()。 */
+internal fun playPauseAction(isPlaying: Boolean, playbackState: Int): PlayPauseAction = when {
+    playbackState == Player.STATE_ENDED -> PlayPauseAction.REPLAY
+    isPlaying -> PlayPauseAction.PAUSE
+    else -> PlayPauseAction.PLAY
+}
+
+/**
+ * 「已换源」胶囊判定：只有实际生效音源与本次请求音源不同（或用户主动切源）才显示。
+ * 同源音质回落（请求无损→实际极高/320k/128k）只显示音质回落提示，不误标已换源。
+ */
+internal fun sourceSwitched(requestedSource: Source, resolvedSource: Source, explicitSwitch: Boolean): Boolean =
+    explicitSwitch || requestedSource != resolvedSource
+
 /** 播放状态：队列 + 当前曲目 + 解析结果提示（换源/音质回落/试听/失败原因）。 */
 data class PlaybackState(
     val queue: List<Track> = emptyList(),
@@ -51,14 +64,25 @@ data class PlaybackState(
     val qualityHint: String? = null,
     val usedFallback: Boolean = false,
     val trialSeconds: Int = 0,
-    val note: String = "",
+    /** 用户主动操作提示（切源保进度 / 切档重载 / 登录后重取等）：最高优先级。 */
+    val headerNote: String = "",
+    /** 路由/回退/通话态提示：只写本字段，不覆盖用户主动操作提示。 */
+    val routeNote: String = "",
     val error: String? = null,
     /** 取流失败且原因属于「登录态失效/被风控拒绝」时，记录对应音源（AppGraph 据此提示重新登录）。 */
     val authFailureSource: Source? = null,
     /** 当前曲目的真实行级歌词（来自音源套件 LRC；取不到为空列表）。 */
     val lyrics: List<TimedLyricLine> = emptyList(),
     val lyricsLoading: Boolean = false,
-)
+) {
+    /** 展示提示：用户主动操作提示在前；路由回退提示作为次级后缀，不覆盖。 */
+    val note: String
+        get() = when {
+            headerNote.isBlank() -> routeNote
+            routeNote.isBlank() -> headerNote
+            else -> "$headerNote · $routeNote"
+        }
+}
 
 /**
  * 最小播放链路：搜索结果 → 选歌 → 解析直链（主源失败/试听时跨源兜底）→ ExoPlayer 播放。
@@ -115,8 +139,17 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     }
 
     fun togglePlayPause() {
-        if (_state.value.resolving || _state.value.track == null) return
-        if (exo.isPlaying) exo.pause() else exo.play()
+        val current = _state.value
+        if (current.resolving || current.track == null) return
+        when (playPauseAction(exo.isPlaying, exo.playbackState)) {
+            PlayPauseAction.REPLAY -> {
+                exo.seekTo(0L)
+                _state.update { it.copy(positionMs = 0L) }
+                exo.play()
+            }
+            PlayPauseAction.PAUSE -> exo.pause()
+            PlayPauseAction.PLAY -> exo.play()
+        }
     }
 
     fun next() = step(1)
@@ -141,15 +174,23 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             return
         }
         if (_state.value.resolving) {
-            _state.update { it.copy(requestedQuality = quality, note = "解析中：将在本次解析后按「${quality.label}」重载") }
+            _state.update {
+                it.copy(
+                    requestedQuality = quality,
+                    headerNote = "解析中：将在本次解析后按「${quality.label}」重载",
+                )
+            }
             return
         }
         val pos = currentPositionMs()
         val autoPlay = _state.value.isPlaying || exo.playWhenReady
-        _state.update {
-            it.copy(requestedQuality = quality, note = "切档重载：${quality.label}（保进度 ${pos / 1000}s）")
-        }
-        resolveAndPlay(current, startPositionMs = pos, autoPlay = autoPlay)
+        _state.update { it.copy(requestedQuality = quality) }
+        resolveAndPlay(
+            track = current,
+            startPositionMs = pos,
+            autoPlay = autoPlay,
+            headerNote = "切档重载：${quality.label}（保进度 ${pos / 1000}s）",
+        )
     }
 
     /**
@@ -183,7 +224,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         val autoPlay = _state.value.isPlaying || exo.playWhenReady
         val from = current.source
         scope.launch {
-            _state.update { it.copy(resolving = true, error = null, note = "正在查找其它音源的同曲…") }
+            _state.update { it.copy(resolving = true, error = null, headerNote = "正在查找其它音源的同曲…") }
             val alt = runCatching {
                 withContext(Dispatchers.IO) { repository.findOnOtherSources(current, sources) }
             }.getOrNull()
@@ -192,7 +233,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                     it.copy(
                         resolving = false,
                         error = "换源失败：其它音源未找到同曲",
-                        note = "保持当前音源 ${from.label}",
+                        headerNote = "保持当前音源 ${from.label}",
                     )
                 }
                 return@launch
@@ -268,7 +309,8 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 qualityHint = null,
                 usedFallback = false,
                 trialSeconds = 0,
-                note = headerNote.orEmpty(),
+                headerNote = headerNote.orEmpty().trim(),
+                routeNote = "",
                 error = null,
                 authFailureSource = null,
                 lyrics = emptyList(),
@@ -290,6 +332,15 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                     resolution.stream.trial,
                     resolution.stream.trialSeconds,
                 )
+                val activeHeader = _state.value.headerNote.ifBlank { headerNote.orEmpty() }.trim()
+                val resolutionNote = resolution.notes.lastOrNull().orEmpty().trim()
+                val combinedHeader = buildString {
+                    if (activeHeader.isNotEmpty()) append(activeHeader)
+                    if (resolutionNote.isNotEmpty()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(resolutionNote)
+                    }
+                }
                 _state.update {
                     it.copy(
                         track = resolution.track,
@@ -297,12 +348,9 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                         positionMs = start,
                         quality = actualLabel,
                         qualityHint = hint,
-                        usedFallback = resolution.usedFallback || explicitSwitch,
+                        usedFallback = sourceSwitched(track.source, resolution.track.source, explicitSwitch),
                         trialSeconds = if (resolution.stream.trial) resolution.stream.trialSeconds else 0,
-                        note = buildString {
-                            headerNote?.let { append(it).append(" · ") }
-                            append(resolution.notes.lastOrNull().orEmpty())
-                        }.trim(' ', '·'),
+                        headerNote = combinedHeader,
                         lyrics = emptyList(),
                         lyricsLoading = true,
                     )
@@ -337,12 +385,11 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     private fun prepareMedia(resolution: PlayResolution, startPositionMs: Long, autoPlay: Boolean) {
         val headers = repository.playbackHeaders(resolution.track.source)
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(headers["User-Agent"] ?: DEFAULT_UA)
-            .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
-            .setAllowCrossProtocolRedirects(true)
-        val mediaSource = DefaultMediaSourceFactory(httpFactory)
-            .createMediaSource(MediaItem.fromUri(resolution.stream.url))
+        val mediaSource = PlaybackMediaSources.createMediaSource(
+            context = appContext,
+            url = resolution.stream.url,
+            headers = headers,
+        )
         exo.setMediaSource(mediaSource)
         exo.prepare()
         if (startPositionMs > 0L) exo.seekTo(startPositionMs)
@@ -357,7 +404,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         val resolution = lastResolution
         if (resolution == null) {
             factory.setRoutingMode(mode)
-            _state.update { it.copy(note = note) }
+            _state.update { it.copy(routeNote = note) }
             return
         }
         val pos = currentPositionMs()
@@ -368,7 +415,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         exo = fresh
         old.release()
         prepareMedia(resolution, pos, wasPlaying)
-        _state.update { it.copy(positionMs = pos, note = note) }
+        _state.update { it.copy(positionMs = pos, routeNote = note) }
     }
 
     private fun currentPositionMs(): Long {
@@ -417,7 +464,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
             _state.update {
                 it.copy(
                     positionMs = targetMs,
-                    note = "3DA 12ch 输出异常，已自动回退 2ch",
+                    routeNote = "3DA 12ch 输出异常，已自动回退 2ch",
                 )
             }
         }
@@ -426,7 +473,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     private fun onSinkRouteChanged(route: OutputRoute, reason: String?) {
         if (route == OutputRoute.STEREO_2CH && reason != null) {
             _state.update {
-                it.copy(note = "3DA 不可用，已回退 2ch：${reason.take(80)}")
+                it.copy(routeNote = "3DA 不可用，已回退 2ch：${reason.take(80)}")
             }
         }
     }
@@ -450,11 +497,5 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
     private fun stopTicker() {
         ticker?.cancel()
         ticker = null
-    }
-
-    private companion object {
-        const val DEFAULT_UA =
-            "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                "Chrome/124.0.0.0 Safari/537.36"
     }
 }

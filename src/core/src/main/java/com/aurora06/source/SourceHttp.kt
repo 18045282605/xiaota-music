@@ -29,18 +29,33 @@ internal fun defaultSourceHttp(timeoutSec: Long = 15L): OkHttpClient = OkHttpCli
     .followRedirects(true)
     .build()
 
+private val UNICODE_ESCAPE = Regex("""\\+[uU]([0-9a-fA-F]{4})""")
+
+/**
+ * 统一反转义源站残留的 Unicode 转义串（如双重转义后仍留在 JSON 字符串里的 `\u0026` / `\u003c`）。
+ * 兼容一个或多个反斜杠前缀；代理对逐码元还原后仍是合法 UTF-16 字符串。
+ */
+internal fun decodeUnicodeEscapes(s: String): String =
+    if (!s.contains("\\u") && !s.contains("\\U")) {
+        s
+    } else {
+        UNICODE_ESCAPE.replace(s) { m -> m.groupValues[1].toInt(16).toChar().toString() }
+    }
+
 internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 internal fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 internal fun JsonObject.arr(key: String): JsonArray? = this[key] as? JsonArray
 internal fun JsonElement?.arr(): JsonArray? = this as? JsonArray
-internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+internal fun JsonObject.str(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.let(::decodeUnicodeEscapes)
+
 internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
 internal fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 internal fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 internal fun JsonObject.numStr(key: String): String? {
     val p = this[key] as? JsonPrimitive ?: return null
     if (p is JsonNull) return null
-    return p.contentOrNull
+    return p.contentOrNull?.let(::decodeUnicodeEscapes)
 }
 
 internal fun String.https(): String =

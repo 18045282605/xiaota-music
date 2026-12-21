@@ -257,7 +257,7 @@ internal fun parseSingleQuotedObject(text: String, context: String): JsonObject 
     return parsed
 }
 
-internal fun decodeEntities(s: String): String = s
+internal fun decodeEntities(s: String): String = decodeUnicodeEscapes(s)
     .replace("&nbsp;", " ")
     .replace("&amp;", "&")
     .replace("&apos;", "'")

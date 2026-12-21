@@ -207,7 +207,7 @@ fun TuningWorkbenchScreen(
                                 color = if (selected) AuroraColors.Accent.copy(alpha = 0.50f) else AuroraColors.Hairline,
                                 shape = RoundedCornerShape(AuroraRadius.input),
                             )
-                            .clickable(enabled = engine.ready && !driving) { onSelectPreset(preset.id) },
+                            .clickable(enabled = engine.ready) { onSelectPreset(preset.id) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
