@@ -36,6 +36,7 @@ class SourceAuthManagerTest {
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.KUWO))
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.MIGU))
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.BILIBILI))
+        assertEquals(LoginMethod.NONE, loginMethodOf(Source.TAIHE))
         assertEquals(listOf(Source.QQ, Source.NETEASE, Source.KUGOU), LOGINABLE_SOURCES)
         assertEquals("游客 / 试听 30s", GUEST_TRIAL_LABEL)
     }

@@ -8,12 +8,13 @@ enum class Source(val label: String) {
     KUWO("酷我"),
     MIGU("咪咕"),
     BILIBILI("哔哩哔哩"),
+    TAIHE("千千音乐"),
     LOCAL("本地"),
     ;
 
     companion object {
         /** 在线音源（统一搜索 / 跨源兜底 / 音源管理都只针对在线源；LOCAL 由本地扫描单独提供）。 */
-        val online: List<Source> = listOf(NETEASE, QQ, KUGOU, KUWO, MIGU, BILIBILI)
+        val online: List<Source> = listOf(NETEASE, QQ, KUGOU, KUWO, MIGU, BILIBILI, TAIHE)
     }
 }
 

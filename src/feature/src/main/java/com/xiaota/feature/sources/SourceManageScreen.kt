@@ -97,12 +97,12 @@ fun SourceManageScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // ---------- 在线音源卡片：按 3 列 × 2 行排（网易 / QQ / 酷狗 / 酷我 / 咪咕 / 哔哩哔哩） ----------
+        // ---------- 在线音源卡片：按 4 列 × 2 行排（网易 / QQ / 酷狗 / 酷我 / 咪咕 / 哔哩哔哩 / 千千音乐） ----------
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
         ) {
-            Source.online.chunked(3).forEach { rowSources ->
+            Source.online.chunked(4).forEach { rowSources ->
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.sm),
@@ -114,7 +114,7 @@ fun SourceManageScreen(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
-                    repeat(3 - rowSources.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(4 - rowSources.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -150,7 +150,7 @@ fun SourceManageScreen(
             title = { Text(text = "风险确认 · 一键清除全部音源登录态", style = AuroraType.title) },
             text = {
                 Text(
-                    text = "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（酷我 / 咪咕 / 哔哩哔哩为游客接口，无本地会话；设备标识保留），" +
+                    text = "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（酷我 / 咪咕 / 哔哩哔哩 / 千千音乐为游客接口，无本地会话；设备标识保留），" +
                         "清除后需要重新扫码登录，未登录时 QQ / 酷狗多数曲目只能试听或受 VIP 限制。确认清除全部？",
                     style = AuroraType.caption,
                     color = AuroraColors.TextSecondary,

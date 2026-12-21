@@ -75,6 +75,7 @@ class SourceKit(
     val kuwo = KuwoSource(client)
     val migu = MiguSource(client)
     val bilibili = BilibiliSource(client)
+    val taihe = TaiheSource(client)
 
     suspend fun search(source: Source, keyword: String, limit: Int = 20): List<Track> = when (source) {
         Source.NETEASE -> netease.search(keyword, limit)
@@ -83,6 +84,7 @@ class SourceKit(
         Source.KUWO -> kuwo.search(keyword, limit)
         Source.MIGU -> migu.search(keyword, limit)
         Source.BILIBILI -> bilibili.search(keyword, limit)
+        Source.TAIHE -> taihe.search(keyword, limit)
         Source.LOCAL -> emptyList()
     }
 
@@ -127,6 +129,7 @@ class SourceKit(
             Source.KUWO -> kuwo.resolve(track, quality)
             Source.MIGU -> migu.resolve(track, quality)
             Source.BILIBILI -> bilibili.resolve(track, quality)
+            Source.TAIHE -> taihe.resolve(track, quality)
             Source.LOCAL -> ResolvedStream(
                 url = track.id,
                 quality = "本地文件",
@@ -145,6 +148,7 @@ class SourceKit(
         Source.KUWO -> kuwo.lyrics(track)
         Source.MIGU -> migu.lyrics(track)
         Source.BILIBILI -> bilibili.lyrics(track)
+        Source.TAIHE -> taihe.lyrics(track)
         Source.LOCAL -> null
     }
 
@@ -310,6 +314,7 @@ class SourceKit(
         SourceHealth(Source.KUWO, kuwo.isLoggedIn, ""),
         SourceHealth(Source.MIGU, migu.isLoggedIn, ""),
         SourceHealth(Source.BILIBILI, bilibili.isLoggedIn, ""),
+        SourceHealth(Source.TAIHE, taihe.isLoggedIn, ""),
     )
 
     suspend fun diagnose(keyword: String, quality: AudioQuality = AudioQuality.EXHIGH): List<DiagnosticItem> = coroutineScope {

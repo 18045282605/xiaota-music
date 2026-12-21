@@ -163,6 +163,7 @@ class SourceAuthManager(private val kit: SourceKit) {
             Source.KUWO -> kit.kuwo.logout()
             Source.MIGU -> kit.migu.logout()
             Source.BILIBILI -> kit.bilibili.logout()
+            Source.TAIHE -> kit.taihe.logout()
             Source.LOCAL -> Unit
         }
     }
