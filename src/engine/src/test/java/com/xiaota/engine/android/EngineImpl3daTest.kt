@@ -235,6 +235,83 @@ class EngineImpl3daTest {
         assertEquals(reason2, report.degradedReason)
     }
 
+    private class SequencedThreeDaFactory(
+        private val stereo: AudioOutput,
+        private val threeDaOutputs: List<AudioOutput?>,
+    ) : AudioOutputFactory {
+        var openCalls = 0
+        var openThreeDaCalls = 0
+
+        override fun open(
+            sampleRate: Int,
+            attributes: android.media.AudioAttributes?,
+            sessionId: Int,
+        ): AudioOutput? {
+            openCalls++
+            return stereo
+        }
+
+        override fun openThreeDa(
+            sampleRate: Int,
+            attributes: android.media.AudioAttributes?,
+            sessionId: Int,
+        ): AudioOutput? {
+            val index = openThreeDaCalls
+            openThreeDaCalls++
+            return if (index < threeDaOutputs.size) threeDaOutputs[index] else threeDaOutputs.lastOrNull()
+        }
+    }
+
+    @Test
+    fun selfTestFailureRebuildsThreeDaTrackAndRetriesOnce() {
+        val dead = threeDaOut()
+        dead.failWriteCode = -6 // 模拟冷启轨道被摘除（dead IAudioTrack）
+        val healthy = threeDaOut()
+        val factory = SequencedThreeDaFactory(stereoOut(), listOf(dead, healthy, healthy))
+        val engine = EngineImpl(null, factory, { ThreeDaPacketizer(dither = false) })
+
+        assertTrue(engine.open(OutputRoute.THREE_DA_12CH))
+        assertEquals(1, factory.openThreeDaCalls)
+
+        val report = engine.selfTest()
+        assertTrue("report=$report", report.passed)
+        assertEquals(OutputRoute.THREE_DA_12CH, report.route)
+        assertEquals(150, report.packetsWritten)
+        assertEquals(2, factory.openThreeDaCalls)
+        assertEquals(1, dead.releaseCalls)
+        assertEquals(150L * ThreeDaProtocol.PACKET_BYTES, healthy.bytes().size.toLong())
+        assertTrue(report.details.any { it.contains("rebuilt 3DA track and retried once: passed") })
+        val s = engine.status()
+        assertTrue(s.opened)
+        assertEquals(OutputRoute.THREE_DA_12CH, s.route)
+        assertNull(s.fallbackReason)
+        assertNull(s.lastError)
+    }
+
+    @Test
+    fun selfTestRebuildFailureDoesNotLockFailedThisBoot() {
+        val dead = threeDaOut()
+        dead.failWriteCode = -6
+        val healthy = threeDaOut()
+        val factory = SequencedThreeDaFactory(stereoOut(), listOf(dead, null, healthy))
+        val engine = EngineImpl(null, factory, { ThreeDaPacketizer(dither = false) })
+
+        assertTrue(engine.open(OutputRoute.THREE_DA_12CH))
+        val report = engine.selfTest()
+        assertFalse(report.passed)
+        assertTrue(report.details.any { it.contains("3DA track rebuild failed") })
+        assertTrue(engine.status().lastError?.contains("rebuild failed") == true)
+        assertEquals(2, factory.openThreeDaCalls)
+
+        // 未锁 failedThisBoot：AUTO 下再次 open(THREE_DA) 仍真正尝试建轨并可恢复，而不是 locked 短路。
+        assertTrue(engine.open(OutputRoute.THREE_DA_12CH))
+        assertEquals(3, factory.openThreeDaCalls)
+        val s = engine.status()
+        assertTrue(s.opened)
+        assertEquals(OutputRoute.THREE_DA_12CH, s.route)
+        assertNull(s.fallbackReason)
+    }
+
     @Test
     fun runtimeThreeDaWriteFailureLocksStereoAndFiresCallbacks() {
         val tOut = threeDaOut()

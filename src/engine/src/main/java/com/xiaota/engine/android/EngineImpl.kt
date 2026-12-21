@@ -355,7 +355,7 @@ class EngineImpl @JvmOverloads constructor(
                 degradedReason = if (degraded) fallback else null,
             )
         } else if (s.opened && s.route == OutputRoute.THREE_DA_12CH) {
-            selfTestThreeDaLocked(s)
+            selfTestThreeDaLocked()
         } else {
             val reason = fallback ?: s.lastError ?: when {
                 !s.opened -> "output not opened"
@@ -377,18 +377,87 @@ class EngineImpl @JvmOverloads constructor(
         }
     }
 
+    private data class ThreeDaSelfTestAttempt(
+        val error: String?,
+        val shortWrites: Long,
+        val underrunsAfter: Long,
+        val durationMs: Long,
+        val packetsWritten: Int,
+    )
+
     /**
      * 3DA 路由启动自检（契约 §5）：连续写 150 个 3DA16 包（≈3.13 s）并统计 underrun / 短写。
      * 使用独立打包器写静音包，不扰动当前播放流与主 packetizer。仅在 [selfTest] 的锁内调用。
+     *
+     * REALCAR-001 ISSUE-02：冷启轨道若已被 AudioFlinger 摘除（-1003），首测必然失败；
+     * 首测失败后重建 3DA 轨并重试一次，重建失败只记 lastError，不锁 failedThisBoot。
      * 注意：12ch 回采与合法包样本 sha 尚未在实车验证（仅 JVM/离线验证）。
      */
-    private fun selfTestThreeDaLocked(s: EngineStatus): SelfTestReport {
-        val out = output
-        val details = ArrayList<String>(5)
+    private fun selfTestThreeDaLocked(): SelfTestReport {
+        val details = ArrayList<String>(8)
+        var attempt = runThreeDaSelfTestAttemptLocked(output)
+        var passed = attempt.error == null && attempt.underrunsAfter == 0L && attempt.shortWrites == 0L
+        var retryNote: String? = null
+        if (!passed) {
+            val firstFailure = attempt.error
+                ?: "underruns=${attempt.underrunsAfter} shortWrites=${attempt.shortWrites}"
+            val rebuilt = rebuildThreeDaOutputLocked()
+            if (rebuilt != null) {
+                attempt = runThreeDaSelfTestAttemptLocked(rebuilt)
+                passed = attempt.error == null && attempt.underrunsAfter == 0L && attempt.shortWrites == 0L
+                retryNote = if (passed) {
+                    "selfTest first attempt failed ($firstFailure); rebuilt 3DA track and retried once: passed"
+                } else {
+                    val secondFailure = attempt.error
+                        ?: "underruns=${attempt.underrunsAfter} shortWrites=${attempt.shortWrites}"
+                    "selfTest first attempt failed ($firstFailure); rebuilt 3DA track and retried once: " +
+                        "still failed ($secondFailure)"
+                }
+            } else {
+                retryNote = "selfTest first attempt failed ($firstFailure); 3DA track rebuild failed " +
+                    "(no failedThisBoot lock; next attempt will retry)"
+            }
+        }
+        underruns = maxOf(underruns, attempt.underrunsAfter)
+        lastError = if (passed) null else (retryNote ?: attempt.error)
+        val current = statusLocked()
+        val durationMs = attempt.durationMs
+        details.add(
+            "route=THREE_DA_12CH: 12ch 3DA16 output ready " +
+                "(ENC=${ThreeDaProtocol.ENCODING_3DA_16BIT}, ${ThreeDaProtocol.SAMPLE_RATE}, " +
+                "${ThreeDaProtocol.CHANNELS}ch, packet=${ThreeDaProtocol.PACKET_BYTES}B)",
+        )
+        details.add(
+            "selfTest wrote ${attempt.packetsWritten} packets " +
+                "(${attempt.packetsWritten * ThreeDaProtocol.PAYLOAD_FRAMES} frames) " +
+                "durationMs=$durationMs underruns=${attempt.underrunsAfter} shortWrites=${attempt.shortWrites}",
+        )
+        if (retryNote != null) details.add(retryNote)
+        details.add(
+            "opened=${current.opened} route=${current.route} " +
+                "sampleRate=${current.sampleRate} outChannels=${current.outChannels}",
+        )
+        details.add(
+            "12ch capture / legal packet sha not verified on real car; " +
+                "true-car output pending probe18 (JVM/offline only)",
+        )
+        if (attempt.error != null) details.add("reason=${attempt.error}")
+        return SelfTestReport(
+            passed = passed,
+            route = OutputRoute.THREE_DA_12CH,
+            packetsWritten = attempt.packetsWritten,
+            underrunCount = attempt.underrunsAfter,
+            durationMs = durationMs,
+            details = details,
+        )
+    }
+
+    private fun runThreeDaSelfTestAttemptLocked(out: AudioOutput?): ThreeDaSelfTestAttempt {
         val t0 = System.nanoTime()
         var short = 0L
         var error: String? = null
-        var underrunsAfter = s.underruns
+        var underrunsAfter = underruns
+        var packets = 0
         if (out == null) {
             error = "3DA output is null"
         } else {
@@ -423,7 +492,10 @@ class EngineImpl @JvmOverloads constructor(
                             }
                             if (w < remaining) short++
                         }
-                        if (error == null) testPacketizer.markPendingConsumed()
+                        if (error == null) {
+                            testPacketizer.markPendingConsumed()
+                            packets++
+                        }
                         p++
                     }
                     underrunsAfter = maxOf(underrunsAfter, out.underrunCount.toLong())
@@ -432,32 +504,44 @@ class EngineImpl @JvmOverloads constructor(
                 }
             }
         }
-        underruns = maxOf(underruns, underrunsAfter)
         val durationMs = (System.nanoTime() - t0) / 1_000_000L
-        val passed = error == null && underrunsAfter == 0L && short == 0L
-        details.add(
-            "route=THREE_DA_12CH: 12ch 3DA16 output ready " +
-                "(ENC=${ThreeDaProtocol.ENCODING_3DA_16BIT}, ${ThreeDaProtocol.SAMPLE_RATE}, " +
-                "${ThreeDaProtocol.CHANNELS}ch, packet=${ThreeDaProtocol.PACKET_BYTES}B)",
-        )
-        details.add(
-            "selfTest wrote $SELF_TEST_PACKETS packets (${SELF_TEST_PACKETS * ThreeDaProtocol.PAYLOAD_FRAMES} frames) " +
-                "durationMs=$durationMs underruns=$underrunsAfter shortWrites=$short",
-        )
-        details.add("opened=true route=THREE_DA_12CH sampleRate=${s.sampleRate} outChannels=${s.outChannels}")
-        details.add(
-            "12ch capture / legal packet sha not verified on real car; " +
-                "true-car output pending probe18 (JVM/offline only)",
-        )
-        if (error != null) details.add("reason=$error")
-        return SelfTestReport(
-            passed = passed,
-            route = OutputRoute.THREE_DA_12CH,
-            packetsWritten = SELF_TEST_PACKETS,
-            underrunCount = underrunsAfter,
-            durationMs = durationMs,
-            details = details,
-        )
+        return ThreeDaSelfTestAttempt(error, short, underrunsAfter, durationMs, packets)
+    }
+
+    /**
+     * 重建 3DA 输出（首测失败后的自愈路径）：新建轨成功后替换旧轨并重置流状态；
+     * 重建失败保持原路由状态，不设置 threeDaLockedToStereo，不破坏通话态瞬态回退标记。
+     */
+    private fun rebuildThreeDaOutputLocked(): AudioOutput? {
+        val created = try {
+            outputFactory.openThreeDa(EngineSpec.SAMPLE_RATE, null, 0)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val started = try {
+            created.play()
+        } catch (_: Throwable) {
+            false
+        }
+        if (!started) {
+            created.release()
+            return null
+        }
+        val old = output
+        output = created
+        opened = true
+        route = OutputRoute.THREE_DA_12CH
+        fallbackReason = null
+        lastError = null
+        pipeline.reset()
+        threeDaPipeline.reset()
+        packetizer = packetizerFactory()
+        pcmScratch = null
+        inputSampleRate = -1
+        inputChannels = 0
+        inputEncoding = 0
+        old?.release()
+        return created
     }
 
     override fun diagnosticsJson(): String {
