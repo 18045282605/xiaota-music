@@ -12,8 +12,8 @@ android {
         applicationId = "com.xiaota.aurora06"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-ui-shell"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     buildFeatures {
@@ -43,6 +43,9 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -62,4 +65,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // 登录二维码渲染：仅 zxing core（约 0.6 MB，Apache-2.0），纯 Java 编码，不引图片加载库
+    implementation("com.google.zxing:core:3.5.3")
+
+    testImplementation(kotlin("test"))
+    testImplementation("junit:junit:4.13.2")
 }

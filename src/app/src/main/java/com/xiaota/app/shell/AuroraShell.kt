@@ -114,6 +114,7 @@ fun AuroraShell() {
     val health by AppGraph.health.collectAsState()
     val diagnostics by AppGraph.diagnostics.collectAsState()
     val sourceManage by AppGraph.sourceManage.collectAsState()
+    val expiredSources by AppGraph.expiredSources.collectAsState()
     val tuningDraft by AppGraph.tuningDraft.collectAsState()
     val tuningApplied by AppGraph.tuningApplied.collectAsState()
     val guardInfo by AppGraph.engine.guardInfo.collectAsState()
@@ -346,6 +347,11 @@ fun AuroraShell() {
                             onRefreshHealth = AppGraph::refreshHealth,
                             onRunDiagnostics = AppGraph::runDiagnostics,
                             onRefreshEngineDiagnostics = AppGraph::refreshEngineDiagnostics,
+                            expiredSources = expiredSources,
+                            onCreateQrLogin = AppGraph::createQrLogin,
+                            onCheckQrLogin = AppGraph::checkQrLogin,
+                            onCookieLogin = AppGraph::loginWithCookie,
+                            onLogout = AppGraph::logoutSource,
                         )
                     }
                 }

@@ -2,6 +2,8 @@ package com.xiaota.app
 
 import android.content.Context
 import com.aurora06.source.AudioQuality
+import com.aurora06.source.QrLoginKey
+import com.aurora06.source.QrLoginState
 import com.aurora06.source.SearchOutcome
 import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
@@ -13,12 +15,13 @@ import com.xiaota.core.local.LocalAudioScanner
 import com.xiaota.core.local.LocalAudioTrack
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.player.CallStateMonitor
-import com.xiaota.core.source.SourceCredentialImporter
+import com.xiaota.core.source.CookieLoginOutcome
+import com.xiaota.core.source.LoginMethod
 import com.xiaota.core.source.SourceImportKind
 import com.xiaota.core.source.SourceImportRequest
 import com.xiaota.core.source.SourceImportResult
 import com.xiaota.core.source.SourceRepository
-import com.xiaota.core.source.StubSourceCredentialImporter
+import com.xiaota.core.source.isSessionExpiredLike
 import com.xiaota.core.tuning.EnginePresets
 import com.xiaota.core.tuning.MeasurementFile
 import com.xiaota.core.tuning.MeasurementParseResult
@@ -85,9 +88,6 @@ data class LocalAudioUiState(
 object AppGraph {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 导入执行层尚未接入：用 stub，只校验并返回失败，不写 Cookie/token。 */
-    private val credentialImporter: SourceCredentialImporter = StubSourceCredentialImporter()
-
     /** 测量文件解析器：本轮为 stub，只做结构预览。 */
     private val measurementParser: MeasurementParser = StubMeasurementParser()
 
@@ -105,6 +105,10 @@ object AppGraph {
 
     private val _health = MutableStateFlow<List<SourceHealth>>(emptyList())
     val health: StateFlow<List<SourceHealth>> = _health.asStateFlow()
+
+    /** 已保存登录态但被音源判为失效/风控拒绝的音源（重登或退出后清除）。 */
+    private val _expiredSources = MutableStateFlow<Set<Source>>(emptySet())
+    val expiredSources: StateFlow<Set<Source>> = _expiredSources.asStateFlow()
 
     private val _diagnostics = MutableStateFlow(DiagnosticsUiState())
     val diagnostics: StateFlow<DiagnosticsUiState> = _diagnostics.asStateFlow()
@@ -176,6 +180,12 @@ object AppGraph {
                 if (err != null) showToast(err)
             }
         }
+        // 登录态失效检测：已登录音源取流被 LOGIN_REQUIRED / CRISIS_BLOCKED 拒绝 → 标记并提示重新登录
+        scope.launch {
+            player.state.map { it.authFailureSource }.distinctUntilChanged().collect { src ->
+                if (src != null) markSessionExpired(src, "取流被拒绝")
+            }
+        }
         scope.launch {
             player.state.map { it.qualityHint }.distinctUntilChanged().collect { hint ->
                 if (hint != null) showToast(hint)
@@ -237,6 +247,11 @@ object AppGraph {
                 }
                 report.outcomes.filter { it.error != null }.forEach { outcome ->
                     showToast("${outcome.source.label} 搜索失败：${outcome.error}")
+                }
+                report.outcomes.forEach { outcome ->
+                    if (outcome.failureReason?.isSessionExpiredLike() == true) {
+                        markSessionExpired(outcome.source, "搜索被拒绝")
+                    }
                 }
             }.onFailure { t ->
                 val message = repository.hint(t)
@@ -339,6 +354,10 @@ object AppGraph {
             }
             result.onSuccess { list ->
                 _health.value = list
+                // 已退出/已失效清除的音源不再标记为「登录态失效」
+                _expiredSources.update { old ->
+                    old.filter { s -> list.firstOrNull { it.source == s }?.loggedIn == true }.toSet()
+                }
                 _sourceManage.update { state ->
                     state.copy(
                         items = state.items.map { item ->
@@ -392,11 +411,12 @@ object AppGraph {
         }
     }
 
-    /** 导入入口：调用 :core 的 stub，明确记录失败/成功结果，不写任何凭据。 */
+    /** 导入入口：真实 Cookie 导入（QQ / 网易云），校验并写入本机会话存储；酷狗请扫码。 */
     fun importSource(source: Source, payload: String) {
-        val result = credentialImporter.import(
-            SourceImportRequest(source, SourceImportKind.COOKIE_TEXT, payload),
-        )
+        val result = repository.auth.loginWithCookie(source, payload).let { r ->
+            if (r.ok) SourceImportResult.Accepted(r.account)
+            else SourceImportResult.Failed("COOKIE_INVALID", r.error ?: "Cookie 无效")
+        }
         when (result) {
             is SourceImportResult.Failed -> {
                 _sourceManage.update { state ->
@@ -408,7 +428,7 @@ object AppGraph {
                                 item
                             }
                         },
-                        lastAction = "导入 ${source.label} 失败（stub）",
+                        lastAction = "导入 ${source.label} 失败：${result.message}",
                     )
                 }
                 showToast("导入 ${source.label} 失败：${result.message}")
@@ -427,7 +447,7 @@ object AppGraph {
                         lastAction = "${source.label} 登录态已导入",
                     )
                 }
-                showToast("${source.label} 登录态已导入")
+                onLoginSucceeded(source, result.account)
             }
         }
     }
@@ -435,6 +455,8 @@ object AppGraph {
     /** 一键清除：调用各音源 logout() 清掉本机会话，再刷新登录态。 */
     fun clearAllSources() {
         runCatching { repository.clearAllSessions() }
+        _expiredSources.value = emptySet()
+        expiredToastShown.clear()
         _health.value = emptyList()
         _sourceManage.update { state ->
             state.copy(
@@ -447,6 +469,124 @@ object AppGraph {
         showToast("已一键清除三源本地登录会话")
         refreshHealth()
     }
+
+    // ---------- 账号登录（设置页）：扫码（网易云/酷狗）+ Cookie 导入（QQ/网易云备用） ----------
+
+    fun loginMethodOf(source: Source): LoginMethod = repository.auth.loginMethod(source)
+
+    /** 扫码第一步：向套件申请一次性二维码 key（网易云 / 酷狗）。失败时由 UI 展示原因。 */
+    suspend fun createQrLogin(source: Source): Result<QrLoginKey> = withContext(Dispatchers.IO) {
+        runCatching { repository.auth.createQrLogin(source) }
+    }
+
+    /** 扫码轮询：Waiting/Scanned 继续轮询；Success 时套件已完成 Cookie/token 落盘，并刷新搜索与当前曲目。 */
+    suspend fun checkQrLogin(source: Source, key: String): QrLoginState {
+        val state = withContext(Dispatchers.IO) {
+            runCatching { repository.auth.checkQrLogin(source, key) }
+                .getOrElse { QrLoginState.Failed(repository.hint(it)) }
+        }
+        if (state is QrLoginState.Success) {
+            onLoginSucceeded(source, state.nickname)
+        }
+        return state
+    }
+
+    /** Cookie 导入：真实验证并落盘（QQ 必选；网易云备用），失败原因原样返回给弹窗。 */
+    suspend fun loginWithCookie(source: Source, raw: String): CookieLoginOutcome {
+        val outcome = withContext(Dispatchers.IO) { repository.auth.loginWithCookie(source, raw) }
+        if (outcome.ok) onLoginSucceeded(source, outcome.account)
+        return outcome
+    }
+
+    fun logoutSource(source: Source) {
+        runCatching { repository.auth.logout(source) }
+        _expiredSources.update { it - source }
+        expiredToastShown.remove(source)
+        _health.update { list ->
+            list.map { if (it.source == source) it.copy(loggedIn = false, account = "") else it }
+        }
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    if (item.source == source) item.copy(loggedIn = false, account = "", failure = null) else item
+                },
+                lastAction = "${source.label} 已退出登录",
+            )
+        }
+        showToast("${source.label} 已退出登录")
+        refreshHealth()
+    }
+
+    /**
+     * 登录成功后的统一收尾（不打断当前播放）：
+     * 1) 清失效标记 + 刷新登录态；2) 用当前关键词静默重搜（不覆盖旧结果除非新搜索成功）；
+     * 3) 若当前播放曲目正来自该音源且是试听/未取流成功，则按新权限从当前进度重取流；其它音源播放不动。
+     */
+    private fun onLoginSucceeded(source: Source, account: String) {
+        _expiredSources.update { it - source }
+        expiredToastShown.remove(source)
+        _health.update { list ->
+            list.map {
+                if (it.source == source) {
+                    it.copy(loggedIn = true, account = account.takeIf { a -> a.isNotBlank() } ?: it.account)
+                } else {
+                    it
+                }
+            }
+        }
+        _sourceManage.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    if (item.source == source) item.copy(loggedIn = true, account = account, failure = null) else item
+                },
+            )
+        }
+        showToast("${source.label} 登录成功${if (account.isNotBlank()) "：$account" else ""}")
+        refreshHealth()
+        refreshSearchAfterLogin()
+        runCatching { player.reResolveAfterLogin(source) }
+    }
+
+    /** 登录后静默重搜：保留当前播放/队列，只更新搜索结果与单源失败信息。 */
+    private fun refreshSearchAfterLogin() {
+        val keyword = _search.value.query.trim()
+        if (keyword.isEmpty()) return
+        val enabled = _sourceManage.value.enabledSources
+        if (enabled.isEmpty()) return
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { repository.searchAll(keyword, sources = enabled) }
+            }
+            result.onSuccess { report ->
+                _search.update { it.copy(outcomes = report.outcomes, error = null) }
+                val failures = report.outcomes.associate { it.source to it.error }
+                _sourceManage.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item.source !in failures) item else item.copy(failure = failures[item.source])
+                        },
+                    )
+                }
+                report.outcomes.forEach { outcome ->
+                    if (outcome.failureReason?.isSessionExpiredLike() == true) {
+                        markSessionExpired(outcome.source, "搜索被拒绝")
+                    }
+                }
+            }
+        }
+    }
+
+    /** 标记登录态失效：只在本地确有登录会话时提示（游客态失败不报「失效」）；同一失效只提示一次。 */
+    private fun markSessionExpired(source: Source, cause: String) {
+        if (!repository.kit.isLoggedIn(source)) return
+        val fresh = source !in _expiredSources.value
+        if (fresh) _expiredSources.update { it + source }
+        if (fresh && expiredToastShown.add(source)) {
+            showToast("${source.label} 登录态可能已失效（$cause），请到设置页重新登录")
+        }
+    }
+
+    private val expiredToastShown = java.util.Collections.synchronizedSet(HashSet<Source>())
 
     // ---------- 调音工作台：真实预设 / 草稿下发 / 自检 / 引擎诊断 ----------
 

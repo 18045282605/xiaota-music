@@ -204,7 +204,15 @@ class NeteaseSource(
             when (res.int("code")) {
                 801 -> QrLoginState.Waiting
                 802 -> QrLoginState.Scanned
-                803 -> QrLoginState.Confirmed
+                803 -> {
+                    // 803 = 确认登录成功；eapiClient 已把响应 Set-Cookie（MUSIC_U 等）落到持久化 CookieJar。
+                    val p = profile()
+                    QrLoginState.Success(
+                        nickname = p?.nickname?.takeIf { it.isNotBlank() } ?: "网易云用户",
+                        userId = p?.userId.orEmpty(),
+                        avatarUrl = p?.avatarUrl,
+                    )
+                }
                 800 -> QrLoginState.Expired
                 else -> QrLoginState.Waiting
             }

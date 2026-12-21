@@ -73,7 +73,7 @@ fun SourceManageScreen(
         ) {
             Text(text = "音源管理", style = AuroraType.title, color = AuroraColors.TextPrimary)
             Spacer(Modifier.width(AuroraSpacing.sm))
-            StatusCapsule(text = "导入执行层 stub", tone = StatusTone.Neutral, showDot = false)
+            StatusCapsule(text = "Cookie 导入已接入 · 酷狗请扫码", tone = StatusTone.Active, showDot = false)
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onRefresh,
@@ -99,7 +99,7 @@ fun SourceManageScreen(
 
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "导入未接入执行层（stub）：只校验并返回失败，不写入 Cookie/token；启停仅过滤搜索请求；清除会调用各源 logout()。",
+            text = "导入入口支持 QQ / 网易云 Cookie 真实校验并写入本机会话（酷狗请到设置页扫码登录）；启停仅过滤搜索请求；清除会调用各源 logout()。",
             style = AuroraType.caption,
             color = AuroraColors.TextTertiary,
             maxLines = 1,
@@ -166,7 +166,7 @@ fun SourceManageScreen(
             text = {
                 Column {
                     Text(
-                        text = "方式：${SourceImportKind.COOKIE_TEXT.label}。导入执行层尚未接入（stub），确认后不会真正写入会话。",
+                        text = "方式：${SourceImportKind.COOKIE_TEXT.label}。QQ 需含 uin + qm_keyst；网易云需含 MUSIC_U；酷狗请到设置页扫码登录。",
                         style = AuroraType.caption,
                         color = AuroraColors.TextSecondary,
                     )
@@ -206,7 +206,7 @@ fun SourceManageScreen(
             is RiskAction.ImportCredentials -> Triple(
                 "风险确认 · 导入 ${action.source.label} 登录态",
                 "粘贴的 Cookie / token 可能来自共享或第三方来源，存在账号被风控、登录态失效或凭据泄露风险；" +
-                    "当前执行层为 stub，确认后只会得到失败结果，不会写入任何 Cookie。",
+                    "确认后会校验并写入本机私有存储（SharedPreferences），失败会保留失败原因；退出登录或一键清除可删除。",
                 "确认导入",
             )
 
@@ -303,7 +303,7 @@ private fun SourceCard(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = item.account.ifEmpty { "未登录 · 游客态" },
+                text = item.account.ifEmpty { "未登录 · 游客 / 试听 30s" },
                 style = AuroraType.caption,
                 color = AuroraColors.TextSecondary,
                 maxLines = 1,
@@ -371,7 +371,7 @@ private fun SourceCard(
                 )
 
                 else -> Text(
-                    text = if (item.loggedIn) "状态正常：登录态可用" else "游客态：QQ / 酷狗仅 128k 试听",
+                    text = if (item.loggedIn) "状态正常：登录态可用" else "游客 / 试听 30s：未登录可用免费曲，VIP 曲受限",
                     style = AuroraType.caption,
                     color = AuroraColors.TextTertiary,
                 )

@@ -85,6 +85,48 @@ class LiveSourceProbeTest {
     }
 
     /**
+     * 设置页扫码登录链路探针：只验证「套件能否真实申请到二维码 key + 首次轮询返回 Waiting」，
+     * 不模拟扫码确认（真机扫码无法在无设备环境验证）。
+     */
+    @Test
+    fun probeQrLoginCreateAndPoll() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val kit = SourceKit(MemorySessionStore(), probeClient())
+        runBlocking {
+            for (source in listOf(Source.NETEASE, Source.KUGOU)) {
+                val t0 = System.currentTimeMillis()
+                val created = runCatching {
+                    when (source) {
+                        Source.NETEASE -> kit.netease.createQrLogin()
+                        Source.KUGOU -> kit.kugou.createQrLogin()
+                        else -> error("unsupported")
+                    }
+                }
+                val key = created.getOrNull()
+                println(
+                    "QRPROBE [$source] create ok=${created.isSuccess} ms=${System.currentTimeMillis() - t0} " +
+                        "key=${key?.key?.take(10)} content=${key?.content?.take(90)} len=${key?.content?.length} " +
+                        "err=${created.exceptionOrNull()?.message}",
+                )
+                if (key != null) {
+                    val t1 = System.currentTimeMillis()
+                    val polled = runCatching {
+                        when (source) {
+                            Source.NETEASE -> kit.netease.checkQrLogin(key.key)
+                            Source.KUGOU -> kit.kugou.checkQrLogin(key.key)
+                            else -> error("unsupported")
+                        }
+                    }
+                    println(
+                        "QRPROBE [$source] poll1 ms=${System.currentTimeMillis() - t1} " +
+                            "state=${polled.getOrNull()} err=${polled.exceptionOrNull()?.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * 酷狗概念版（com.kugou.android.lite，platform=lite）游客态链路核实：
      *  - 身份：appid=3116 / clientver=11440，签名盐 = 概念版 lite 盐；
      *  - 搜索：/v2/search/song 额外带 clientver=201；

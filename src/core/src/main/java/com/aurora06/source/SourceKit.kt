@@ -12,6 +12,8 @@ data class SearchOutcome(
     val tracks: List<Track>,
     val error: String?,
     val elapsedMs: Long,
+    /** 结构化失败原因（超时/网络错误时可为 null）；用于登录态失效判定等。 */
+    val failureReason: FailureReason? = null,
 )
 
 data class SearchReport(
@@ -97,11 +99,13 @@ class SourceKit(
                 if (r == null) {
                     SearchOutcome(source, emptyList(), "超时 ${perSourceTimeoutMs}ms", elapsed)
                 } else {
+                    val err = r.exceptionOrNull()
                     SearchOutcome(
                         source = source,
                         tracks = r.getOrDefault(emptyList()),
-                        error = r.exceptionOrNull()?.let { diagError(it) },
+                        error = err?.let { diagError(it) },
                         elapsedMs = elapsed,
+                        failureReason = (err as? SourceException)?.reason,
                     )
                 }
             }

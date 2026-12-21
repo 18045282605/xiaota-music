@@ -22,6 +22,9 @@ class SourceRepository(context: Context) {
 
     val kit: SourceKit = SourceKit(PrefSourceSessionStore(context.applicationContext))
 
+    /** 登录执行层（扫码 / Cookie 导入 / 退出 / 失效判定），复用套件已有能力。 */
+    val auth: SourceAuthManager = SourceAuthManager(kit)
+
     suspend fun searchAll(
         keyword: String,
         limit: Int = 10,
@@ -65,12 +68,7 @@ class SourceRepository(context: Context) {
      * 只调用各音源自己的 logout()，不动播放队列、历史与其它偏好；设备标识（kg.mid 等）保留。
      */
     fun clearAllSessions() {
-        kit.netease.logout()
-        kit.qq.logout()
-        kit.kugou.logout()
-        kit.kuwo.logout()
-        kit.migu.logout()
-        kit.bilibili.logout()
+        auth.logoutAll()
     }
 
     suspend fun diagnoseText(keyword: String): String = kit.diagnoseText(keyword, AudioQuality.STANDARD)

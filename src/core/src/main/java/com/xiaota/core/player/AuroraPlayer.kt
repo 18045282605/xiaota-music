@@ -10,8 +10,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.aurora06.source.AudioQuality
 import com.aurora06.source.PlayResolution
 import com.aurora06.source.Source
+import com.aurora06.source.SourceException
 import com.aurora06.source.Track
 import com.xiaota.core.source.SourceRepository
+import com.xiaota.core.source.isSessionExpiredLike
 import com.xiaota.engine.api.OutputRoute
 import com.xiaota.engine.api.RoutingMode
 import kotlinx.coroutines.CancellationException
@@ -51,6 +53,8 @@ data class PlaybackState(
     val trialSeconds: Int = 0,
     val note: String = "",
     val error: String? = null,
+    /** 取流失败且原因属于「登录态失效/被风控拒绝」时，记录对应音源（AppGraph 据此提示重新登录）。 */
+    val authFailureSource: Source? = null,
     /** 当前曲目的真实行级歌词（来自音源套件 LRC；取不到为空列表）。 */
     val lyrics: List<TimedLyricLine> = emptyList(),
     val lyricsLoading: Boolean = false,
@@ -148,6 +152,29 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
         resolveAndPlay(current, startPositionMs = pos, autoPlay = autoPlay)
     }
 
+    /**
+     * 登录成功后按新权限刷新当前曲目，尽量不打断播放：
+     * - 仅当当前曲目来自刚登录的音源，且处于游客试听（trial>0）/ 尚未解析成功 / 解析失败状态时才重新取流；
+     * - 其它音源或已在正常播放的非试听曲目完全不动；
+     * - 需要重取时从当前位置续播（resolve 成功才替换音源流，失败保留错误提示）。
+     */
+    fun reResolveAfterLogin(source: Source) {
+        val s = _state.value
+        val requested = s.requested ?: return
+        if (requested.source != source) return
+        if (s.resolving) return
+        val needsRefresh = s.track == null || s.trialSeconds > 0 || s.error != null
+        if (!needsRefresh) return
+        val pos = if (s.track != null) currentPositionMs() else s.positionMs
+        val autoPlay = s.isPlaying || exo.playWhenReady || s.track == null
+        resolveAndPlay(
+            track = requested,
+            startPositionMs = pos,
+            autoPlay = autoPlay,
+            headerNote = "${source.label} 已登录，重新取流（保进度 ${pos / 1000}s）",
+        )
+    }
+
     /** 切源保进度：在其它启用音源找同曲，从当前进度继续播放。 */
     fun switchSource(sources: List<Source> = Source.online) {
         val current = _state.value.requested ?: return
@@ -243,6 +270,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 trialSeconds = 0,
                 note = headerNote.orEmpty(),
                 error = null,
+                authFailureSource = null,
                 lyrics = emptyList(),
                 lyricsLoading = false,
             )
@@ -282,7 +310,14 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 loadLyrics(resolution.track)
             }.onFailure { t ->
                 if (t is CancellationException) return@onFailure
-                _state.update { it.copy(resolving = false, error = repository.hint(t)) }
+                val authFailed = (t as? SourceException)?.reason?.isSessionExpiredLike() == true
+                _state.update {
+                    it.copy(
+                        resolving = false,
+                        error = repository.hint(t),
+                        authFailureSource = if (authFailed) track.source else null,
+                    )
+                }
             }
         }
     }

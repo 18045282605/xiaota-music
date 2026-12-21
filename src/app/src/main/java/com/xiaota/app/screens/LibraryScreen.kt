@@ -183,7 +183,7 @@ private fun OnlineSearchContent(
             "分源登录态未刷新（到「音源」页点刷新状态）"
         } else {
             "分源登录态：" + health.joinToString(" · ") { h ->
-                "${h.source.label} ${if (h.loggedIn) "已登录" else "游客"}"
+                "${h.source.label} ${if (h.loggedIn) "已登录" else "游客 / 试听 30s"}"
             }
         }
         Text(
