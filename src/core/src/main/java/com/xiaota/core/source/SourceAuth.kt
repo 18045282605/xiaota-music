@@ -1,19 +1,20 @@
 package com.xiaota.core.source
 
 import com.aurora06.source.FailureReason
+import com.aurora06.source.QqDiagEvent
+import com.aurora06.source.QqPtloginException
+import com.aurora06.source.QqQrPoll
 import com.aurora06.source.QrLoginKey
 import com.aurora06.source.QrLoginState
 import com.aurora06.source.Source
 import com.aurora06.source.SourceException
 import com.aurora06.source.SourceKit
+import kotlinx.coroutines.CancellationException
 
-/** 登录方式：严格按套件实际支持的能力标注，不做假入口。 */
+/** 登录方式：全部走扫码，不提供任何 Cookie 手输入口。 */
 enum class LoginMethod(val label: String) {
-    /** 扫码登录：套件已实现 createQrLogin + checkQrLogin（网易云、酷狗）。 */
+    /** 扫码登录：网易云 / 酷狗套件 QrLogin；QQ 为原生 ptlogin2 扫码（PNG 直显）+ WebView 兜底。 */
     QR("扫码登录"),
-
-    /** Cookie 导入：套件只提供 loginWithCookie（QQ；网易云也支持作为备用）。 */
-    COOKIE("Cookie 导入"),
 
     /** 游客接口，无登录（酷我 / 咪咕 / 哔哩哔哩）。 */
     NONE("无需登录"),
@@ -36,11 +37,13 @@ fun FailureReason.isSessionExpiredLike(): Boolean =
     this == FailureReason.LOGIN_REQUIRED || this == FailureReason.CRISIS_BLOCKED
 
 /**
- * 登录执行层：复用 QsMusic 套件已有登录实现，不新造协议：
+ * 登录执行层：
  *  - 网易云：套件 `createQrLogin / checkQrLogin`（eapi 扫码，确认后 Set-Cookie 由持久化 CookieJar 落盘）；
  *  - 酷狗：套件 `createQrLogin / checkQrLogin`（状态 4 时自动 saveSession 落盘）；
- *  - QQ：套件没有 QR 登录实现（只有 `loginWithCookie`），因此只接真实 Cookie 导入 + 校验落盘，
- *         不伪造 QQ 二维码入口。
+ *  - QQ：原生 ptlogin2 扫码（ptqrshow 返回 PNG 直显 + 2 秒轮询 + check_sig/authorize/QQLogin 换票），
+ *        成功后把 musickey/musicid 作为 qm_keyst/qqmusic_key 写入本机会话；
+ *        UI 不提供任何 Cookie 粘贴入口，WebView 兜底捕获的 cookie 也只走内部 `loginWithCookie` 落盘。
+ * 会话只保存到 `PrefSourceSessionStore`（同步 commit），冷启由各音源从 store 恢复；只有主动 logout 才清理。
  */
 class SourceAuthManager(private val kit: SourceKit) {
 
@@ -49,25 +52,69 @@ class SourceAuthManager(private val kit: SourceKit) {
     suspend fun createQrLogin(source: Source): QrLoginKey = when (source) {
         Source.NETEASE -> kit.netease.createQrLogin()
         Source.KUGOU -> kit.kugou.createQrLogin()
-        Source.QQ -> throw SourceException(
-            FailureReason.NO_STREAM,
-            "QQ 音乐套件未提供扫码登录实现，请使用 Cookie 导入",
-        )
+        Source.QQ -> createQqQr()
         else -> throw SourceException(FailureReason.NO_STREAM, "${source.label}为游客接口，无需登录")
     }
 
     suspend fun checkQrLogin(source: Source, key: String): QrLoginState = when (source) {
         Source.NETEASE -> kit.netease.checkQrLogin(key)
         Source.KUGOU -> kit.kugou.checkQrLogin(key)
-        Source.QQ -> QrLoginState.Failed("QQ 音乐套件未提供扫码登录，请使用 Cookie 导入")
+        Source.QQ -> checkQqQr(key)
         else -> QrLoginState.Failed("${source.label}为游客接口，无需登录")
     }
 
+    /** QQ 原生扫码诊断：状态码、errcode、域名、时间、脱敏后的关键 Cookie 名。 */
+    fun qqDiagnostics(): List<QqDiagEvent> = kit.qqPtlogin.diagnostics()
+
+    private suspend fun createQqQr(): QrLoginKey = try {
+        val ticket = kit.qqPtlogin.createQr()
+        QrLoginKey(
+            key = ticket.qrsig,
+            content = "",
+            pngBytes = ticket.pngBytes,
+            expiresInSeconds = ticket.expiresInSeconds,
+        )
+    } catch (e: QqPtloginException) {
+        throw SourceException(e.failureReason(), e.userMessage, httpCode = e.httpStatus, detail = e.step, cause = e)
+    }
+
+    private suspend fun checkQqQr(qrsig: String): QrLoginState = try {
+        when (val polled = kit.qqPtlogin.poll(qrsig)) {
+            QqQrPoll.Waiting -> QrLoginState.Waiting
+            QqQrPoll.Scanned -> QrLoginState.Scanned
+            QqQrPoll.Expired -> QrLoginState.Expired
+            is QqQrPoll.Confirmed -> finishQqExchange(polled.checkSigUrl)
+        }
+    } catch (e: QqPtloginException) {
+        QrLoginState.Failed(e.userMessage)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        QrLoginState.Failed("QQ 扫码登录失败：${e.message?.take(80) ?: e.javaClass.simpleName}")
+    }
+
+    private suspend fun finishQqExchange(checkSigUrl: String): QrLoginState = try {
+        val cred = kit.qqPtlogin.exchange(checkSigUrl)
+        val outcome = loginWithCookie(Source.QQ, cred.cookieHeader)
+        if (!outcome.ok) {
+            QrLoginState.Failed("QQ 登录态保存失败：${outcome.error ?: "未知原因"}")
+        } else {
+            val nick = cred.nickname?.takeIf { it.isNotBlank() } ?: outcome.account
+            QrLoginState.Success(nickname = nick, userId = cred.musicid)
+        }
+    } catch (e: QqPtloginException) {
+        QrLoginState.Failed(e.userMessage)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        QrLoginState.Failed("QQ 登录态换取失败：${e.message?.take(80) ?: e.javaClass.simpleName}")
+    }
+
     /**
-     * 真实 Cookie 导入并落盘（SharedPreferences 由 PrefSourceSessionStore 实现）：
-     *  - QQ：必须含 uin（或 musicid）与 qm_keyst（或 qqmusic_key），校验失败返回套件 lastError；
-     *  - 网易云：必须含 MUSIC_U（或 MUSIC_A），导入后检查 isLoggedIn；
-     *  - 酷狗：套件只有 uid/token 会话（扫码写入），不接受 Cookie 导入；
+     * 内部登录态存储入口（不暴露任何手输 UI）：
+     *  - QQ：扫码换票或 WebView 兜底捕获的 cookie 串，必须含 uin/qqmusic_uin/musicid 与 qm_keyst/qqmusic_key；
+     *  - 网易云：保留内部会话写入能力（必须含 MUSIC_U / MUSIC_A）；
+     *  - 酷狗：套件只有 uid/token 会话（扫码写入），拒绝；
      *  - 酷我 / 咪咕 / 哔哩哔哩：游客接口，无需登录。
      */
     fun loginWithCookie(source: Source, raw: String): CookieLoginOutcome {
@@ -116,6 +163,7 @@ class SourceAuthManager(private val kit: SourceKit) {
             Source.KUWO -> kit.kuwo.logout()
             Source.MIGU -> kit.migu.logout()
             Source.BILIBILI -> kit.bilibili.logout()
+            Source.TAIHE -> kit.taihe.logout()
             Source.LOCAL -> Unit
         }
     }
@@ -130,8 +178,7 @@ class SourceAuthManager(private val kit: SourceKit) {
 }
 
 fun loginMethodOf(source: Source): LoginMethod = when (source) {
-    Source.NETEASE, Source.KUGOU -> LoginMethod.QR
-    Source.QQ -> LoginMethod.COOKIE
+    Source.NETEASE, Source.KUGOU, Source.QQ -> LoginMethod.QR
     else -> LoginMethod.NONE
 }
 

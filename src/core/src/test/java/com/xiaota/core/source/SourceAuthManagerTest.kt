@@ -2,10 +2,15 @@ package com.xiaota.core.source
 
 import com.aurora06.source.FailureReason
 import com.aurora06.source.MemorySessionStore
+import com.aurora06.source.QQ_FAKE_QRSIG
+import com.aurora06.source.QqHappyPathTransport
+import com.aurora06.source.QqPtloginClient
+import com.aurora06.source.QqQueueTransport
 import com.aurora06.source.QrLoginState
 import com.aurora06.source.Source
 import com.aurora06.source.SourceException
 import com.aurora06.source.SourceKit
+import com.aurora06.source.qqResp
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,23 +29,63 @@ class SourceAuthManagerTest {
 
     @Test
     fun loginMethodsMatchKitCapability() {
-        // 套件真实能力：网易云/酷狗 有 QrLogin；QQ 只有 loginWithCookie；其余为游客接口
+        // 全部登录可走扫码：网易云/酷狗套件 QrLogin；QQ 原生 ptlogin2 扫码（PNG 直显）+ WebView 兜底
         assertEquals(LoginMethod.QR, loginMethodOf(Source.NETEASE))
         assertEquals(LoginMethod.QR, loginMethodOf(Source.KUGOU))
-        assertEquals(LoginMethod.COOKIE, loginMethodOf(Source.QQ))
+        assertEquals(LoginMethod.QR, loginMethodOf(Source.QQ))
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.KUWO))
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.MIGU))
         assertEquals(LoginMethod.NONE, loginMethodOf(Source.BILIBILI))
+        assertEquals(LoginMethod.NONE, loginMethodOf(Source.TAIHE))
         assertEquals(listOf(Source.QQ, Source.NETEASE, Source.KUGOU), LOGINABLE_SOURCES)
         assertEquals("游客 / 试听 30s", GUEST_TRIAL_LABEL)
     }
 
     @Test
-    fun qqQrIsNotFaked() = runBlocking {
-        val (kit, _, auth) = newAuth()
+    fun qqQrFlowPersistsColdStartRestoreAndLogoutOnlyClears() = runBlocking {
+        val store = MemorySessionStore()
+        val ptlogin = QqPtloginClient(QqHappyPathTransport(waitingPolls = 1))
+        val kit = SourceKit(store, qqPtlogin = ptlogin)
+        val auth = SourceAuthManager(kit)
+
+        val key = auth.createQrLogin(Source.QQ)
+        assertEquals(QQ_FAKE_QRSIG, key.key)
+        assertNotNull(key.pngBytes)
+        assertTrue(key.pngBytes!!.isNotEmpty())
+
+        assertEquals(QrLoginState.Waiting, auth.checkQrLogin(Source.QQ, key.key))
+        val success = auth.checkQrLogin(Source.QQ, key.key)
+        assertTrue(success is QrLoginState.Success, "实际=$success")
+        assertEquals("测试昵称", (success as QrLoginState.Success).nickname)
+        assertTrue(kit.isLoggedIn(Source.QQ))
+        assertEquals("10001", kit.qq.profile()?.userId)
+        assertTrue(auth.qqDiagnostics().isNotEmpty())
+
+        // 模拟冷启：不重新扫码，仅从同一持久化 store 新建 kit，登录态直接恢复
+        val coldKit = SourceKit(store)
+        assertTrue(coldKit.isLoggedIn(Source.QQ))
+        assertEquals("10001", coldKit.qq.profile()?.userId)
+        assertTrue(coldKit.store.get("qq.musicKey").orEmpty().contains("fakeMusickey"))
+
+        // 只有主动退出登录才清；清后冷启也是未登录
+        auth.logout(Source.QQ)
+        assertFalse(kit.isLoggedIn(Source.QQ))
+        assertFalse(SourceKit(store).isLoggedIn(Source.QQ))
+    }
+
+    @Test
+    fun qqQr403MapsToReadableSourceException() = runBlocking {
+        val store = MemorySessionStore()
+        val kit = SourceKit(
+            store,
+            qqPtlogin = QqPtloginClient(QqQueueTransport { _, _ -> qqResp(403, "") }),
+        )
+        val auth = SourceAuthManager(kit)
         val ex = assertFailsWith<SourceException> { auth.createQrLogin(Source.QQ) }
-        assertTrue(ex.message.orEmpty().contains("Cookie"))
-        assertTrue(auth.checkQrLogin(Source.QQ, "any") is QrLoginState.Failed)
+        assertEquals(403, ex.httpCode)
+        assertEquals(FailureReason.REGION_BLOCKED, ex.reason)
+        assertTrue(ex.message.orEmpty().contains("403"))
+        assertTrue(ex.message.orEmpty().contains("网页扫码"))
         assertFalse(kit.isLoggedIn(Source.QQ))
     }
 

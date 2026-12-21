@@ -13,11 +13,13 @@ class PrefSourceSessionStore(context: Context) : SourceSessionStore {
     override fun get(key: String): String? = prefs.getString(key, null)
 
     override fun put(key: String, value: String) {
-        prefs.edit().putString(key, value).apply()
+        // 同步落盘：扫码/授权成功后立刻被杀进程也不能丢登录态（apply 异步写盘存在窗口）
+        prefs.edit().putString(key, value).commit()
     }
 
     override fun remove(key: String) {
-        prefs.edit().remove(key).apply()
+        // 仅用户主动退出登录 / 一键清除走 remove，同样同步落盘
+        prefs.edit().remove(key).commit()
     }
 
     override fun keys(prefix: String): List<String> = prefs.all.keys.filter { it.startsWith(prefix) }

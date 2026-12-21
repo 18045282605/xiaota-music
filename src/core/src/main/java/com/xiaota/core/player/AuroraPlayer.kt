@@ -5,6 +5,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.aurora06.source.AudioQuality
+import com.aurora06.source.FailureReason
 import com.aurora06.source.PlayResolution
 import com.aurora06.source.Source
 import com.aurora06.source.SourceException
@@ -58,8 +59,8 @@ data class PlaybackState(
     val durationMs: Long = 0L,
     /** 实际取到的档位标签（跟随实际结果，不是请求档位）。 */
     val quality: String = "",
-    /** 请求档位（用户选的档位；切档时按它重解析）。 */
-    val requestedQuality: AudioQuality = AudioQuality.EXHIGH,
+    /** 请求档位（用户选的档位；切档时按它重解析）。默认标准 128k：先走游客能听的版本。 */
+    val requestedQuality: AudioQuality = AudioQuality.STANDARD,
     /** 音质回落提示：请求档位未被满足时给出（如请求无损、实际极高 320k）。 */
     val qualityHint: String? = null,
     val usedFallback: Boolean = false,
@@ -69,6 +70,8 @@ data class PlaybackState(
     /** 路由/回退/通话态提示：只写本字段，不覆盖用户主动操作提示。 */
     val routeNote: String = "",
     val error: String? = null,
+    /** 结构化失败原因（VIP / DRM / 地区 / 版权 / 登录等），用于游客态提示与 UI 分类展示。 */
+    val failureReason: FailureReason? = null,
     /** 取流失败且原因属于「登录态失效/被风控拒绝」时，记录对应音源（AppGraph 据此提示重新登录）。 */
     val authFailureSource: Source? = null,
     /** 当前曲目的真实行级歌词（来自音源套件 LRC；取不到为空列表）。 */
@@ -312,6 +315,7 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 headerNote = headerNote.orEmpty().trim(),
                 routeNote = "",
                 error = null,
+                failureReason = null,
                 authFailureSource = null,
                 lyrics = emptyList(),
                 lyricsLoading = false,
@@ -351,6 +355,9 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                         usedFallback = sourceSwitched(track.source, resolution.track.source, explicitSwitch),
                         trialSeconds = if (resolution.stream.trial) resolution.stream.trialSeconds else 0,
                         headerNote = combinedHeader,
+                        error = null,
+                        failureReason = null,
+                        authFailureSource = null,
                         lyrics = emptyList(),
                         lyricsLoading = true,
                     )
@@ -358,11 +365,13 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
                 loadLyrics(resolution.track)
             }.onFailure { t ->
                 if (t is CancellationException) return@onFailure
-                val authFailed = (t as? SourceException)?.reason?.isSessionExpiredLike() == true
+                val reason = (t as? SourceException)?.reason
+                val authFailed = reason?.isSessionExpiredLike() == true
                 _state.update {
                     it.copy(
                         resolving = false,
                         error = repository.hint(t),
+                        failureReason = reason,
                         authFailureSource = if (authFailed) track.source else null,
                     )
                 }
@@ -448,8 +457,14 @@ class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (!current()) return
+                val name = error.errorCodeName
+                val label = when {
+                    name.contains("NETWORK") || name.contains("TIMEOUT") -> "网络中断"
+                    name.contains("PARSING") || name.contains("UNSUPPORTED") || name.contains("DECOD") -> "音频格式/解码受限"
+                    else -> "播放器异常"
+                }
                 _state.update {
-                    it.copy(isPlaying = false, error = "播放失败：${error.errorCodeName}")
+                    it.copy(isPlaying = false, error = "播放失败：$label（$name），可重试或切源")
                 }
             }
         })

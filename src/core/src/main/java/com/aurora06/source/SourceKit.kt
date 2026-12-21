@@ -66,6 +66,8 @@ data class DiagnosticItem(
 class SourceKit(
     val store: SourceSessionStore = MemorySessionStore(),
     client: okhttp3.OkHttpClient = defaultSourceHttp(),
+    /** QQ 网页扫码协议客户端（独立于音源 OkHttpClient，需手动跟随 302）。 */
+    val qqPtlogin: QqPtloginClient = QqPtloginClient(),
 ) {
     val netease = NeteaseSource(store, client)
     val qq = QqSource(store, client)
@@ -73,6 +75,7 @@ class SourceKit(
     val kuwo = KuwoSource(client)
     val migu = MiguSource(client)
     val bilibili = BilibiliSource(client)
+    val taihe = TaiheSource(client)
 
     suspend fun search(source: Source, keyword: String, limit: Int = 20): List<Track> = when (source) {
         Source.NETEASE -> netease.search(keyword, limit)
@@ -81,6 +84,7 @@ class SourceKit(
         Source.KUWO -> kuwo.search(keyword, limit)
         Source.MIGU -> migu.search(keyword, limit)
         Source.BILIBILI -> bilibili.search(keyword, limit)
+        Source.TAIHE -> taihe.search(keyword, limit)
         Source.LOCAL -> emptyList()
     }
 
@@ -113,19 +117,28 @@ class SourceKit(
         SearchReport(keyword, jobs.awaitAll())
     }
 
-    suspend fun resolve(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): ResolvedStream = when (track.source) {
-        Source.NETEASE -> netease.resolve(track, quality)
-        Source.QQ -> qq.resolve(track, quality)
-        Source.KUGOU -> kugou.resolve(track, quality)
-        Source.KUWO -> kuwo.resolve(track, quality)
-        Source.MIGU -> migu.resolve(track, quality)
-        Source.BILIBILI -> bilibili.resolve(track, quality)
-        Source.LOCAL -> ResolvedStream(
-            url = track.id,
-            quality = "本地文件",
-            contentType = "audio/*",
-            note = "local content uri",
-        )
+    /**
+     * 统一取流入口：所有源的失败都经过 [withUnifiedStreamFailure]，
+     * 把 VIP / DRM / 地区 / 版权等原因归一后再交给播放器与 UI。
+     */
+    suspend fun resolve(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): ResolvedStream = try {
+        when (track.source) {
+            Source.NETEASE -> netease.resolve(track, quality)
+            Source.QQ -> qq.resolve(track, quality)
+            Source.KUGOU -> kugou.resolve(track, quality)
+            Source.KUWO -> kuwo.resolve(track, quality)
+            Source.MIGU -> migu.resolve(track, quality)
+            Source.BILIBILI -> bilibili.resolve(track, quality)
+            Source.TAIHE -> taihe.resolve(track, quality)
+            Source.LOCAL -> ResolvedStream(
+                url = track.id,
+                quality = "本地文件",
+                contentType = "audio/*",
+                note = "local content uri",
+            )
+        }
+    } catch (e: SourceException) {
+        throw e.withUnifiedStreamFailure()
     }
 
     suspend fun lyrics(track: Track): LyricResult? = when (track.source) {
@@ -135,6 +148,7 @@ class SourceKit(
         Source.KUWO -> kuwo.lyrics(track)
         Source.MIGU -> migu.lyrics(track)
         Source.BILIBILI -> bilibili.lyrics(track)
+        Source.TAIHE -> taihe.lyrics(track)
         Source.LOCAL -> null
     }
 
@@ -300,6 +314,7 @@ class SourceKit(
         SourceHealth(Source.KUWO, kuwo.isLoggedIn, ""),
         SourceHealth(Source.MIGU, migu.isLoggedIn, ""),
         SourceHealth(Source.BILIBILI, bilibili.isLoggedIn, ""),
+        SourceHealth(Source.TAIHE, taihe.isLoggedIn, ""),
     )
 
     suspend fun diagnose(keyword: String, quality: AudioQuality = AudioQuality.EXHIGH): List<DiagnosticItem> = coroutineScope {

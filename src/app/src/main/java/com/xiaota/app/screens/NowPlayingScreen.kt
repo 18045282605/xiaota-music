@@ -253,7 +253,7 @@ fun NowPlayingScreen(
                     onClick = onSwitchSource,
                 )
                 ActionChip(
-                    label = if (bookmarked) "已加入书签" else "加入书签",
+                    label = if (bookmarked) "已收藏" else "加入收藏",
                     enabled = track != null,
                     active = bookmarked,
                     onClick = onToggleBookmark,

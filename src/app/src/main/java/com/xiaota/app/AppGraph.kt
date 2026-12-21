@@ -2,6 +2,7 @@ package com.xiaota.app
 
 import android.content.Context
 import com.aurora06.source.AudioQuality
+import com.aurora06.source.FailureReason
 import com.aurora06.source.QrLoginKey
 import com.aurora06.source.QrLoginState
 import com.aurora06.source.SearchOutcome
@@ -9,6 +10,11 @@ import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
+import com.xiaota.core.library.LibraryData
+import com.xiaota.core.library.PlaylistAddResult
+import com.xiaota.core.library.PlaylistStore
+import com.xiaota.core.library.PrefLibraryStorage
+import com.xiaota.core.library.UserPlaylist
 import com.xiaota.core.local.LocalAudioGroup
 import com.xiaota.core.local.LocalAudioGrouper
 import com.xiaota.core.local.LocalAudioScanner
@@ -16,10 +22,8 @@ import com.xiaota.core.local.LocalAudioTrack
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.player.CallStateMonitor
 import com.xiaota.core.source.CookieLoginOutcome
+import com.xiaota.core.source.LOGINABLE_SOURCES
 import com.xiaota.core.source.LoginMethod
-import com.xiaota.core.source.SourceImportKind
-import com.xiaota.core.source.SourceImportRequest
-import com.xiaota.core.source.SourceImportResult
 import com.xiaota.core.source.SourceRepository
 import com.xiaota.core.source.isSessionExpiredLike
 import com.xiaota.core.tuning.EnginePresets
@@ -95,6 +99,8 @@ object AppGraph {
         private set
     lateinit var player: AuroraPlayer
         private set
+    lateinit var playlists: PlaylistStore
+        private set
 
     /** 引擎门面：只挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 自动回退 2ch）。 */
     lateinit var engine: EngineGateway
@@ -135,11 +141,16 @@ object AppGraph {
     private val _toast = MutableStateFlow<UiToast?>(null)
     val toast: StateFlow<UiToast?> = _toast.asStateFlow()
 
-    private val _bookmarks = MutableStateFlow<List<Track>>(emptyList())
-    val bookmarks: StateFlow<List<Track>> = _bookmarks.asStateFlow()
+    /** 持久化的本地资料库：收藏、最近播放、自建歌单（SharedPreferences JSON，重启保留）。 */
+    private val _library = MutableStateFlow(LibraryData())
+    val library: StateFlow<LibraryData> = _library.asStateFlow()
 
     private val _localAudio = MutableStateFlow(LocalAudioUiState())
     val localAudio: StateFlow<LocalAudioUiState> = _localAudio.asStateFlow()
+
+    /** QQ 原生扫码诊断（状态码 / errcode / 域名 / 时间 / 脱敏 Cookie 名），设置页弹窗可展开查看。 */
+    private val _qqLoginDiagnostics = MutableStateFlow<List<String>>(emptyList())
+    val qqLoginDiagnostics: StateFlow<List<String>> = _qqLoginDiagnostics.asStateFlow()
 
     private var appContext: Context? = null
     private val localTracks = ArrayList<LocalAudioTrack>()
@@ -150,6 +161,9 @@ object AppGraph {
     fun init(context: Context) {
         appContext = context.applicationContext
         if (::player.isInitialized) return
+        playlists = PlaylistStore(PrefLibraryStorage(context.applicationContext))
+        _library.value = playlists.snapshot
+        syncFavoriteCounts()
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
@@ -191,6 +205,46 @@ object AppGraph {
                 if (hint != null) showToast(hint)
             }
         }
+        // 最近播放：以实际起播曲目为准，去重置顶并落盘；切歌/跨源兜底后同样记录
+        scope.launch {
+            player.state.map { it.track }.distinctUntilChanged().collect { track ->
+                if (track != null) recordRecent(track)
+            }
+        }
+        // 游客优先：只有未登录且遇到 VIP / 需登录曲目才提示一次登录（登录后不再提示，冷启由持久化恢复）
+        scope.launch {
+            player.state.map { Triple(it.failureReason, it.requested?.source, it.error) }
+                .distinctUntilChanged { a, b -> a.first == b.first && a.second == b.second }
+                .collect { (reason, source, _) ->
+                    val src = source ?: return@collect
+                    if (repository.kit.isLoggedIn(src)) return@collect
+                    when (reason) {
+                        FailureReason.VIP_REQUIRED ->
+                            promptGuestLoginOnce(
+                                "vip:${src.name}",
+                                "游客默认播放免费/标准音质：该曲需 VIP 会员，可到「设置」页扫码登录 ${src.label}",
+                            )
+                        FailureReason.LOGIN_REQUIRED ->
+                            promptGuestLoginOnce(
+                                "login:${src.name}",
+                                "该曲需要登录后播放，可到「设置」页扫码登录 ${src.label}",
+                            )
+                        else -> Unit
+                    }
+                }
+        }
+        // 冷启恢复：直接从持久化会话读取登录态并刷新账号区，避免重启后显示游客
+        refreshHealth()
+    }
+
+    private val guestLoginHintShown = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun hasAnyLogin(): Boolean = LOGINABLE_SOURCES.any { repository.kit.isLoggedIn(it) }
+
+    /** 游客态登录提示：已登录不提示；同一类提示同一进程只弹一次，避免反复打扰。 */
+    private fun promptGuestLoginOnce(key: String, text: String) {
+        if (!::repository.isInitialized || hasAnyLogin()) return
+        if (guestLoginHintShown.add(key)) showToast(text)
     }
 
     fun showToast(text: String) {
@@ -268,10 +322,23 @@ object AppGraph {
         player.play(tracks, index)
     }
 
-    /** 切档即时重载（保进度）。 */
+    /** 切档即时重载（保进度）。默认标准 128k 游客可听；主动选高码率且未登录时才提示登录。 */
     fun setQuality(quality: AudioQuality) {
+        if (quality in HIGH_QUALITIES) {
+            promptGuestLoginOnce(
+                "quality",
+                "高码率（${quality.label}）通常需要登录会员；游客默认先播放标准 128k 免费版本，可到「设置」页扫码登录",
+            )
+        }
         player.setQuality(quality)
     }
+
+    private val HIGH_QUALITIES = setOf(
+        AudioQuality.EXHIGH,
+        AudioQuality.LOSSLESS,
+        AudioQuality.HIRES,
+        AudioQuality.SPATIAL,
+    )
 
     /** 切源保进度重播（只在启用音源里找同曲；无匹配时回灌失败 toast）。 */
     fun switchSource() {
@@ -327,24 +394,130 @@ object AppGraph {
         }
     }
 
-    /** 本地书签：不依赖任何账号/cookie，只记当前曲目引用（Source + id）。 */
+    /** 收藏（原书签）：不依赖账号/cookie，只记 Track 引用并持久化到本机。 */
     fun toggleBookmark(track: Track?) {
         if (track == null) return
-        val exists = _bookmarks.value.any { it.key == track.key }
-        val updated = if (exists) {
-            _bookmarks.value.filterNot { it.key == track.key }
-        } else {
-            _bookmarks.value + track
+        val added = playlists.toggleFavorite(track)
+        reloadLibrary()
+        showToast(if (added) "已收藏：${track.title}" else "已取消收藏：${track.title}")
+    }
+
+    fun removeFavorite(trackKey: String) {
+        if (playlists.removeFavorite(trackKey)) {
+            reloadLibrary()
+            showToast("已取消收藏")
         }
-        _bookmarks.value = updated
+    }
+
+    fun clearRecent() {
+        if (playlists.clearRecent()) {
+            reloadLibrary()
+            showToast("已清空最近播放")
+        }
+    }
+
+    // ---------- 我的歌单（收藏 / 最近播放 / 自建歌单） ----------
+
+    private fun reloadLibrary() {
+        _library.value = playlists.snapshot
+        syncFavoriteCounts()
+    }
+
+    private fun syncFavoriteCounts() {
+        val favorites = _library.value.favorites
         _sourceManage.update { state ->
             state.copy(
                 items = state.items.map { item ->
-                    item.copy(bookmarkCount = updated.count { it.source == item.source })
+                    item.copy(bookmarkCount = favorites.count { it.source == item.source })
                 },
             )
         }
-        showToast(if (exists) "已移出书签：${track.title}" else "已加入书签：${track.title}")
+    }
+
+    private fun recordRecent(track: Track) {
+        if (playlists.recordRecent(track)) {
+            _library.value = playlists.snapshot
+        }
+    }
+
+    fun createPlaylist(name: String): UserPlaylist? {
+        val created = playlists.createPlaylist(name)
+        if (created == null) {
+            showToast("歌单名不能为空")
+            return null
+        }
+        reloadLibrary()
+        showToast("已新建歌单：${created.name}")
+        return created
+    }
+
+    fun renamePlaylist(playlistId: String, name: String) {
+        if (playlists.renamePlaylist(playlistId, name)) {
+            reloadLibrary()
+            showToast("歌单已重命名：${name.trim()}")
+        } else {
+            showToast("重命名失败：歌单名不能为空或歌单不存在")
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val name = playlists.playlist(playlistId)?.name
+        if (playlists.deletePlaylist(playlistId)) {
+            reloadLibrary()
+            showToast("已删除歌单${name?.let { "：$it" }.orEmpty()}")
+        }
+    }
+
+    fun addToPlaylist(playlistId: String, track: Track) {
+        val name = playlists.playlist(playlistId)?.name.orEmpty()
+        when (playlists.addToPlaylist(playlistId, track)) {
+            PlaylistAddResult.ADDED -> {
+                reloadLibrary()
+                showToast("已加入歌单「$name」：${track.title}")
+            }
+            PlaylistAddResult.ALREADY_EXISTS -> showToast("歌单「$name」已包含：${track.title}")
+            PlaylistAddResult.NOT_FOUND -> showToast("歌单不存在")
+            PlaylistAddResult.EMPTY_NAME -> showToast("歌单名不能为空")
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: String, trackKey: String) {
+        if (playlists.removeFromPlaylist(playlistId, trackKey)) {
+            reloadLibrary()
+            showToast("已从歌单移出")
+        }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, trackKey: String, delta: Int) {
+        if (playlists.moveTrackInPlaylist(playlistId, trackKey, delta)) {
+            reloadLibrary()
+        }
+    }
+
+    fun movePlaylist(playlistId: String, delta: Int) {
+        if (playlists.movePlaylist(playlistId, delta)) {
+            reloadLibrary()
+        }
+    }
+
+    fun movePlaylistTrack(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val track = _library.value.playlists.firstOrNull { it.id == playlistId }?.tracks?.getOrNull(fromIndex) ?: return
+        if (playlists.moveTrackInPlaylist(playlistId, track.key, toIndex - fromIndex)) {
+            reloadLibrary()
+        }
+    }
+
+    /** 我的歌单/收藏/最近播放：点列表项从该位置起播（整表作为队列）。 */
+    fun playLibraryTracks(tracks: List<Track>, index: Int) {
+        if (index !in tracks.indices) return
+        player.play(tracks, index)
+    }
+
+    /** 我的歌单/收藏/最近播放：追加到当前队列末尾（队列为空时起播）。 */
+    fun enqueueLibraryTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        player.enqueue(tracks)
+        showToast("已加入队列：${tracks.size} 首")
     }
 
     fun refreshHealth() {
@@ -411,52 +584,12 @@ object AppGraph {
         }
     }
 
-    /** 导入入口：真实 Cookie 导入（QQ / 网易云），校验并写入本机会话存储；酷狗请扫码。 */
-    fun importSource(source: Source, payload: String) {
-        val result = repository.auth.loginWithCookie(source, payload).let { r ->
-            if (r.ok) SourceImportResult.Accepted(r.account)
-            else SourceImportResult.Failed("COOKIE_INVALID", r.error ?: "Cookie 无效")
-        }
-        when (result) {
-            is SourceImportResult.Failed -> {
-                _sourceManage.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item.source == source) {
-                                item.copy(failure = "${result.code} · ${result.message}")
-                            } else {
-                                item
-                            }
-                        },
-                        lastAction = "导入 ${source.label} 失败：${result.message}",
-                    )
-                }
-                showToast("导入 ${source.label} 失败：${result.message}")
-            }
-
-            is SourceImportResult.Accepted -> {
-                _sourceManage.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item.source == source) {
-                                item.copy(failure = null, loggedIn = true, account = result.account)
-                            } else {
-                                item
-                            }
-                        },
-                        lastAction = "${source.label} 登录态已导入",
-                    )
-                }
-                onLoginSucceeded(source, result.account)
-            }
-        }
-    }
-
     /** 一键清除：调用各音源 logout() 清掉本机会话，再刷新登录态。 */
     fun clearAllSources() {
         runCatching { repository.clearAllSessions() }
         _expiredSources.value = emptySet()
         expiredToastShown.clear()
+        guestLoginHintShown.clear()
         _health.value = emptyList()
         _sourceManage.update { state ->
             state.copy(
@@ -470,31 +603,41 @@ object AppGraph {
         refreshHealth()
     }
 
-    // ---------- 账号登录（设置页）：扫码（网易云/酷狗）+ Cookie 导入（QQ/网易云备用） ----------
+    // ---------- 账号登录（设置页）：全部扫码（网易云 / 酷狗 / QQ 原生扫码 + WebView 兜底） ----------
 
     fun loginMethodOf(source: Source): LoginMethod = repository.auth.loginMethod(source)
 
-    /** 扫码第一步：向套件申请一次性二维码 key（网易云 / 酷狗）。失败时由 UI 展示原因。 */
-    suspend fun createQrLogin(source: Source): Result<QrLoginKey> = withContext(Dispatchers.IO) {
-        runCatching { repository.auth.createQrLogin(source) }
+    private fun refreshQqDiagnostics() {
+        if (!::repository.isInitialized) return
+        _qqLoginDiagnostics.value = repository.auth.qqDiagnostics().map { it.line() }
     }
 
-    /** 扫码轮询：Waiting/Scanned 继续轮询；Success 时套件已完成 Cookie/token 落盘，并刷新搜索与当前曲目。 */
+    /** 扫码第一步：申请一次性二维码（QQ 为 ptqrshow PNG 原图；网易云 / 酷狗为套件二维码）。失败由 UI 展示原因。 */
+    suspend fun createQrLogin(source: Source): Result<QrLoginKey> {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { repository.auth.createQrLogin(source) }
+        }
+        if (source == Source.QQ) refreshQqDiagnostics()
+        return result
+    }
+
+    /** 扫码轮询：Waiting/Scanned 继续轮询；QQ 确认后完成换票并持久化；Success 后刷新搜索与当前曲目。 */
     suspend fun checkQrLogin(source: Source, key: String): QrLoginState {
         val state = withContext(Dispatchers.IO) {
             runCatching { repository.auth.checkQrLogin(source, key) }
                 .getOrElse { QrLoginState.Failed(repository.hint(it)) }
         }
+        if (source == Source.QQ) refreshQqDiagnostics()
         if (state is QrLoginState.Success) {
             onLoginSucceeded(source, state.nickname)
         }
         return state
     }
 
-    /** Cookie 导入：真实验证并落盘（QQ 必选；网易云备用），失败原因原样返回给弹窗。 */
-    suspend fun loginWithCookie(source: Source, raw: String): CookieLoginOutcome {
-        val outcome = withContext(Dispatchers.IO) { repository.auth.loginWithCookie(source, raw) }
-        if (outcome.ok) onLoginSucceeded(source, outcome.account)
+    /** QQ WebView 兜底扫码：CookieManager 自动捕获的 cookie 交给内部 loginWithCookie 校验并持久化。 */
+    suspend fun loginWithWebQqCookie(raw: String): CookieLoginOutcome {
+        val outcome = withContext(Dispatchers.IO) { repository.auth.loginWithCookie(Source.QQ, raw) }
+        if (outcome.ok) onLoginSucceeded(Source.QQ, outcome.account)
         return outcome
     }
 
@@ -502,6 +645,7 @@ object AppGraph {
         runCatching { repository.auth.logout(source) }
         _expiredSources.update { it - source }
         expiredToastShown.remove(source)
+        guestLoginHintShown.clear()
         _health.update { list ->
             list.map { if (it.source == source) it.copy(loggedIn = false, account = "") else it }
         }
@@ -525,6 +669,7 @@ object AppGraph {
     private fun onLoginSucceeded(source: Source, account: String) {
         _expiredSources.update { it - source }
         expiredToastShown.remove(source)
+        guestLoginHintShown.clear()
         _health.update { list ->
             list.map {
                 if (it.source == source) {

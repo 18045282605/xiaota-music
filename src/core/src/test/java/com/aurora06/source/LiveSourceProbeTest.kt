@@ -85,6 +85,112 @@ class LiveSourceProbeTest {
     }
 
     /**
+     * QQ 原生扫码协议探针（沙箱真实联网，默认跳过）：createQr 拿到 PNG + qrsig，poll 返回 Waiting(66)；
+     * 不模拟真实扫码确认，完整换票链路由单测假网关覆盖、真机扫码待验。
+     */
+    @Test
+    fun probeQqPtlogin() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val client = QqPtloginClient(OkHttpPtloginTransport(probeClient()))
+        runBlocking {
+            val t0 = System.currentTimeMillis()
+            val created = runCatching { client.createQr() }
+            val ticket = created.getOrNull()
+            println(
+                "QQPT show ok=${created.isSuccess} ms=${System.currentTimeMillis() - t0} " +
+                    "png=${ticket?.pngBytes?.size} qrsig=${ticket?.qrsig?.take(8)}… err=${created.exceptionOrNull()?.message}",
+            )
+            if (ticket != null) {
+                repeat(2) { i ->
+                    val t1 = System.currentTimeMillis()
+                    val polled = runCatching { client.poll(ticket.qrsig) }
+                    println(
+                        "QQPT poll#${i + 1} ms=${System.currentTimeMillis() - t1} " +
+                            "state=${polled.getOrNull()} err=${polled.exceptionOrNull()?.message}",
+                    )
+                }
+            }
+            println("QQPT diag:\n" + client.diagnostics().joinToString("\n") { it.line() })
+        }
+    }
+
+    /**
+     * 千千音乐（太合）游客链路探针（沙箱真实联网，默认跳过）：
+     * 搜索 → 逐条取流（VIP 应归类 VIP_REQUIRED）→ 免费曲 Range 206 复核 → 歌词 LRC。
+     */
+    @Test
+    fun probeTaiheGuest() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val client = probeClient()
+        val taihe = TaiheSource(client)
+        runBlocking {
+            val t0 = System.currentTimeMillis()
+            val searched = runCatching { taihe.search("晴天 周杰伦", 6) }
+            val list = searched.getOrNull().orEmpty()
+            println("TH search ok=${searched.isSuccess} ms=${System.currentTimeMillis() - t0} count=${list.size} err=${searched.exceptionOrNull()?.message}")
+            list.forEach { t ->
+                println("TH track id=${t.id} title=${t.title} artists=${t.artistText} dur=${t.durationMs}ms album=${t.album} cover=${t.coverUrl?.take(60)}")
+            }
+            var playable: Track? = null
+            for (t in list.take(5)) {
+                val r = runCatching { taihe.resolve(t, AudioQuality.STANDARD) }
+                val s = r.getOrNull()
+                val e = r.exceptionOrNull()
+                if (s != null) {
+                    if (playable == null) playable = t
+                    println("TH resolve OK id=${t.id} title=${t.title} quality=${s.quality} bitrate=${s.bitrate} len=${s.contentLength} ct=${s.contentType} url=${s.url.take(90)} note=${s.note}")
+                } else {
+                    val se = e as? SourceException
+                    println("TH resolve FAIL id=${t.id} title=${t.title} reason=${se?.reason} http=${se?.httpCode} msg=${e?.message} detail=${se?.detail?.take(160)}")
+                }
+            }
+            // 明确验证 VIP 曲目归类
+            val vipTrack = Track(
+                source = Source.TAIHE,
+                id = "T10065400429",
+                title = "等晴天",
+                artists = listOf("周杰伦"),
+                extra = mapOf("th.tsid" to "T10065400429"),
+            )
+            val vip = runCatching { taihe.resolve(vipTrack, AudioQuality.STANDARD) }
+            val vipEx = vip.exceptionOrNull() as? SourceException
+            println("TH vip T10065400429 ok=${vip.isSuccess} reason=${vipEx?.reason} msg=${vip.exceptionOrNull()?.message}")
+
+            playable?.let { t ->
+                val stream = taihe.resolve(t, AudioQuality.STANDARD)
+                listOf("0-1023", "500000-501023").forEach { range ->
+                    val req = Request.Builder().url(stream.url)
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                        .header("Referer", "https://music.taihe.com/")
+                        .header("Range", "bytes=$range")
+                        .get().build()
+                    client.newCall(req).execute().use { res ->
+                        val bytes = res.body?.bytes() ?: ByteArray(0)
+                        println("TH range=$range http=${res.code} ct=${res.header("Content-Type")} cr=${res.header("Content-Range")} len=${bytes.size} head=${bytes.take(4).joinToString("") { "%02x".format(it) }}")
+                    }
+                }
+                val ly = runCatching { taihe.lyrics(t) }
+                val lrc = ly.getOrNull()?.lrc
+                println("TH lyrics ok=${ly.isSuccess} len=${lrc?.length ?: 0} head=${lrc?.take(80)?.replace("\n", " | ")} err=${ly.exceptionOrNull()?.message}")
+            }
+            // 未命中 TSID：验证 NOT_FOUND 归类
+            val bad = runCatching {
+                taihe.resolve(Track(source = Source.TAIHE, id = "T99999999999999", title = "bad", artists = listOf("?"), extra = mapOf("th.tsid" to "T99999999999999")), AudioQuality.STANDARD)
+            }
+            val badEx = bad.exceptionOrNull() as? SourceException
+            println("TH badTSID ok=${bad.isSuccess} reason=${badEx?.reason} msg=${bad.exceptionOrNull()?.message}")
+
+            // 经 SourceKit 统一入口复核（搜索 -> resolve -> play）
+            val kit = SourceKit(MemorySessionStore(), client)
+            val ks = runCatching { kit.search(Source.TAIHE, "晴天 周杰伦", 3) }
+            val kt = ks.getOrNull()?.firstOrNull { it.id == "T10065639572" }
+            val kr = if (kt != null) runCatching { kit.resolve(kt, AudioQuality.STANDARD) } else null
+            val kp = if (kt != null) runCatching { kit.play(kt, AudioQuality.STANDARD) } else null
+            println("TH KIT search=${ks.getOrNull()?.size} ids=${ks.getOrNull()?.map { it.id }} resolveOk=${kr?.isSuccess} quality=${kr?.getOrNull()?.quality} playOk=${kp?.isSuccess} played=${kp?.getOrNull()?.track?.id} err=${ks.exceptionOrNull()?.message ?: kr?.exceptionOrNull()?.message ?: kp?.exceptionOrNull()?.message}")
+        }
+    }
+
+    /**
      * 设置页扫码登录链路探针：只验证「套件能否真实申请到二维码 key + 首次轮询返回 Waiting」，
      * 不模拟扫码确认（真机扫码无法在无设备环境验证）。
      */
@@ -276,6 +382,7 @@ class LiveSourceProbeTest {
         Source.KUWO -> "https://www.kuwo.cn/"
         Source.MIGU -> "https://music.migu.cn/"
         Source.BILIBILI -> "https://www.bilibili.com/"
+        Source.TAIHE -> "https://music.taihe.com/"
         else -> null
     }
 

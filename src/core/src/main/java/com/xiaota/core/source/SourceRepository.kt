@@ -100,6 +100,11 @@ class SourceRepository(context: Context) {
             "User-Agent" to DESKTOP_UA,
         )
 
+        Source.TAIHE -> mapOf(
+            "Referer" to "https://music.taihe.com/",
+            "User-Agent" to DESKTOP_UA,
+        )
+
         Source.NETEASE -> mapOf("User-Agent" to DESKTOP_UA)
 
         Source.LOCAL -> emptyMap()

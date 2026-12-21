@@ -61,6 +61,6 @@ class LocalAudioGrouperTest {
         assertEquals(listOf("周杰伦"), tracks[1].artists)
         assertEquals("Music/周杰伦", tracks[1].extra["local.dir"])
         assertTrue(Source.LOCAL !in Source.online)
-        assertEquals(6, Source.online.size)
+        assertEquals(7, Source.online.size)
     }
 }
