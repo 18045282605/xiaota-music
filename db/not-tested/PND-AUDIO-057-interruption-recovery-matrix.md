@@ -5,7 +5,7 @@ type: pending
 status: not_tested
 confidence: high
 date: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 vehicle: R3258H241597
 tags: [audio, 3da, interruption, focus, pending]
 source: 对话 2026-12-20 给原厂系统集成工程师的建议
@@ -44,3 +44,9 @@ owner: 原厂系统集成工程师
 - 四类中断逐一实车，中断前后读回快照、音量、路由一致；
 - 无 `failedThisBoot` 误锁，恢复后路由回到中断前（3DA / 2ch）且无爆音；
 - 每项有原始 logcat / 读回值证据（四件套，`PND-AUDIO-061`）。
+
+## 2026-12-21 owner 豁免标注（仅加注，不改原文）
+
+- 状态标注：**owner 豁免 / 不要求**（豁免日期：2026-12-21；适用范围：本轮 / 0.2.3；**不计入 NO-GO**）。
+- owner 决定原文要点：30 分钟长稳与中断矩阵（RC-206、RC-601～610 等）不再作为本轮放行门槛，风险由 owner 自用承担；0.2.3 仍按现有最小集跑，这两类不得计入 NO-GO 理由。
+- 原 `not_tested` 状态、原四类中断场景与验收标准/证据要求均保留，仅加状态标注。
