@@ -147,7 +147,8 @@ class MiguSource(
             "400001", "400002" -> FailureReason.VIP_REQUIRED
             else -> FailureReason.NO_STREAM
         }
-        throw SourceException(reason, "咪咕没有可用播放地址（可能版权/VIP 受限）", detail = notes.joinToString("; ").take(400))
+        // 不在 message 里写死「版权/VIP」：具体原因由 SourceKit.resolve 统一按详情文本细化
+        throw SourceException(reason, "咪咕没有可用播放地址", detail = notes.joinToString("; ").take(400))
     }
 
     suspend fun lyrics(track: Track): LyricResult? = withContext(Dispatchers.IO) {

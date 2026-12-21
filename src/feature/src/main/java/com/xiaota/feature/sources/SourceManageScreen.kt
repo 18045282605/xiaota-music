@@ -166,7 +166,7 @@ fun SourceManageScreen(
             text = {
                 Column {
                     Text(
-                        text = "方式：${SourceImportKind.COOKIE_TEXT.label}。QQ 需含 uin + qm_keyst；网易云需含 MUSIC_U；酷狗请到设置页扫码登录。",
+                        text = "方式：${SourceImportKind.COOKIE_TEXT.label}。QQ 需含 uin + qm_keyst（或 qqmusic_key；电脑浏览器登录 y.qq.com → F12 → Network/Application → Cookies 复制）；网易云需含 MUSIC_U；酷狗请到设置页扫码登录。",
                         style = AuroraType.caption,
                         color = AuroraColors.TextSecondary,
                     )
@@ -318,7 +318,7 @@ private fun SourceCard(
         }
 
         Spacer(Modifier.height(6.dp))
-        // 分源歌单 / 书签（交互层对齐云屿 496；歌单源 API 未接，只展示占位，不伪造内容）
+        // 分源歌单 / 收藏（本地收藏/我的歌单见资料库「我的歌单」；在线歌单源 API 未接，只展示占位，不伪造内容）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +333,7 @@ private fun SourceCard(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "书签 ${item.bookmarkCount}",
+                text = "收藏 ${item.bookmarkCount}",
                 style = AuroraType.caption,
                 color = if (item.bookmarkCount > 0) AuroraColors.Accent else AuroraColors.TextTertiary,
                 maxLines = 1,

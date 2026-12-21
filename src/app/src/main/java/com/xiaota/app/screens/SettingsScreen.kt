@@ -71,7 +71,8 @@ import kotlinx.coroutines.launch
  * + 逐源诊断。
  *
  * 登录方式严格按套件实际能力：网易云 / 酷狗 用套件 QrLogin（二维码 + 2 秒轮询，成功自动落盘 Cookie/token）；
- * QQ 套件未实现扫码，只有 loginWithCookie，因此走真实 Cookie 导入并校验落盘（不做假二维码入口）。
+ * QQ 音乐网页授权扫码经评估受 QQ Connect 风控限制（轮询 403、回调不保证下发 qm_keyst）且无法在真机验证，
+ * 本轮不放 WebView/假扫码入口；QQ 继续走真实 Cookie 导入并校验落盘，弹窗内给出获取 Cookie 的步骤。
  * 未登录统一标「游客 / 试听 30s」；已保存登录态但被取流/搜索判失效时显示「登录态失效」并可重新登录。
  */
 @Composable
@@ -585,7 +586,7 @@ private fun CookieLoginDialog(
         text = {
             Column(modifier = Modifier.width(440.dp)) {
                 Text(
-                    text = "套件未提供 QQ 扫码登录实现（只有 loginWithCookie），因此这里使用真实的 Cookie 导入，不做假二维码入口。",
+                    text = "QQ 音乐网页扫码登录（WebView 抓 Cookie）经实测受 QQ Connect 风控限制（轮询接口返回 403，需真实扫码与风控 JS，网页回调也不保证下发 qm_keyst），本版不放无法验证的扫码入口；请用下方 Cookie 导入（真实校验 loginWithCookie）。",
                     style = AuroraType.caption,
                     color = AuroraColors.TextSecondary,
                 )
@@ -596,7 +597,7 @@ private fun CookieLoginDialog(
                         text = it
                         error = null
                     },
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    modifier = Modifier.fillMaxWidth().height(112.dp),
                     enabled = !busy,
                     placeholder = { Text(text = "uin=o123456; qm_keyst=...; musicid=...", style = AuroraType.caption) },
                     textStyle = AuroraType.caption,
@@ -607,9 +608,15 @@ private fun CookieLoginDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "粘贴浏览器登录 y.qq.com 后的 Cookie：必须含 uin 与 qm_keyst（或 qqmusic_key），可选 musicid / tmeLoginType。只写入本机 SharedPreferences，不写日志；导入成功后会重新搜索并尝试按新权限重取当前曲目。",
+                    text = "获取 Cookie（电脑浏览器）：① 打开 https://y.qq.com 并登录 QQ 音乐账号；② 按 F12 → Network/网络 → 刷新页面 → 点任意一条 y.qq.com 请求 → 从 Request Headers 复制整段 Cookie（或 Application → Cookies → https://y.qq.com 逐个复制）；③ 至少粘贴 uin 与 qm_keyst（或 qqmusic_key），格式 k=v; k=v; ...，可选 musicid / p_skey / tmeLoginType。",
                     style = AuroraType.caption,
                     color = AuroraColors.TextDecoration,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "仅写入本机 SharedPreferences，不写日志；导入成功后会重新搜索并按新权限重取当前曲目；之后若取流仍失败，播放页会显示具体原因（VIP / DRM / 地区 / 版权）。",
+                    style = AuroraType.caption,
+                    color = AuroraColors.TextTertiary,
                 )
             }
         },

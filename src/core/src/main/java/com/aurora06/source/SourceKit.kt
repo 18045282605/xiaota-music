@@ -113,19 +113,27 @@ class SourceKit(
         SearchReport(keyword, jobs.awaitAll())
     }
 
-    suspend fun resolve(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): ResolvedStream = when (track.source) {
-        Source.NETEASE -> netease.resolve(track, quality)
-        Source.QQ -> qq.resolve(track, quality)
-        Source.KUGOU -> kugou.resolve(track, quality)
-        Source.KUWO -> kuwo.resolve(track, quality)
-        Source.MIGU -> migu.resolve(track, quality)
-        Source.BILIBILI -> bilibili.resolve(track, quality)
-        Source.LOCAL -> ResolvedStream(
-            url = track.id,
-            quality = "本地文件",
-            contentType = "audio/*",
-            note = "local content uri",
-        )
+    /**
+     * 统一取流入口：所有源的失败都经过 [withUnifiedStreamFailure]，
+     * 把 VIP / DRM / 地区 / 版权等原因归一后再交给播放器与 UI。
+     */
+    suspend fun resolve(track: Track, quality: AudioQuality = AudioQuality.EXHIGH): ResolvedStream = try {
+        when (track.source) {
+            Source.NETEASE -> netease.resolve(track, quality)
+            Source.QQ -> qq.resolve(track, quality)
+            Source.KUGOU -> kugou.resolve(track, quality)
+            Source.KUWO -> kuwo.resolve(track, quality)
+            Source.MIGU -> migu.resolve(track, quality)
+            Source.BILIBILI -> bilibili.resolve(track, quality)
+            Source.LOCAL -> ResolvedStream(
+                url = track.id,
+                quality = "本地文件",
+                contentType = "audio/*",
+                note = "local content uri",
+            )
+        }
+    } catch (e: SourceException) {
+        throw e.withUnifiedStreamFailure()
     }
 
     suspend fun lyrics(track: Track): LyricResult? = when (track.source) {

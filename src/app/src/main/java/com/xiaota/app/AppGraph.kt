@@ -9,6 +9,11 @@ import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
 import com.xiaota.core.engine.EngineGateway
+import com.xiaota.core.library.LibraryData
+import com.xiaota.core.library.PlaylistAddResult
+import com.xiaota.core.library.PlaylistStore
+import com.xiaota.core.library.PrefLibraryStorage
+import com.xiaota.core.library.UserPlaylist
 import com.xiaota.core.local.LocalAudioGroup
 import com.xiaota.core.local.LocalAudioGrouper
 import com.xiaota.core.local.LocalAudioScanner
@@ -95,6 +100,8 @@ object AppGraph {
         private set
     lateinit var player: AuroraPlayer
         private set
+    lateinit var playlists: PlaylistStore
+        private set
 
     /** 引擎门面：只挂真实 EngineImpl（M1c：AUTO 优先 3DA 12ch，无 bus10_3da_out 自动回退 2ch）。 */
     lateinit var engine: EngineGateway
@@ -135,8 +142,9 @@ object AppGraph {
     private val _toast = MutableStateFlow<UiToast?>(null)
     val toast: StateFlow<UiToast?> = _toast.asStateFlow()
 
-    private val _bookmarks = MutableStateFlow<List<Track>>(emptyList())
-    val bookmarks: StateFlow<List<Track>> = _bookmarks.asStateFlow()
+    /** 持久化的本地资料库：收藏、最近播放、自建歌单（SharedPreferences JSON，重启保留）。 */
+    private val _library = MutableStateFlow(LibraryData())
+    val library: StateFlow<LibraryData> = _library.asStateFlow()
 
     private val _localAudio = MutableStateFlow(LocalAudioUiState())
     val localAudio: StateFlow<LocalAudioUiState> = _localAudio.asStateFlow()
@@ -150,6 +158,9 @@ object AppGraph {
     fun init(context: Context) {
         appContext = context.applicationContext
         if (::player.isInitialized) return
+        playlists = PlaylistStore(PrefLibraryStorage(context.applicationContext))
+        _library.value = playlists.snapshot
+        syncFavoriteCounts()
         repository = SourceRepository(context)
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
@@ -189,6 +200,12 @@ object AppGraph {
         scope.launch {
             player.state.map { it.qualityHint }.distinctUntilChanged().collect { hint ->
                 if (hint != null) showToast(hint)
+            }
+        }
+        // 最近播放：以实际起播曲目为准，去重置顶并落盘；切歌/跨源兜底后同样记录
+        scope.launch {
+            player.state.map { it.track }.distinctUntilChanged().collect { track ->
+                if (track != null) recordRecent(track)
             }
         }
     }
@@ -327,24 +344,130 @@ object AppGraph {
         }
     }
 
-    /** 本地书签：不依赖任何账号/cookie，只记当前曲目引用（Source + id）。 */
+    /** 收藏（原书签）：不依赖账号/cookie，只记 Track 引用并持久化到本机。 */
     fun toggleBookmark(track: Track?) {
         if (track == null) return
-        val exists = _bookmarks.value.any { it.key == track.key }
-        val updated = if (exists) {
-            _bookmarks.value.filterNot { it.key == track.key }
-        } else {
-            _bookmarks.value + track
+        val added = playlists.toggleFavorite(track)
+        reloadLibrary()
+        showToast(if (added) "已收藏：${track.title}" else "已取消收藏：${track.title}")
+    }
+
+    fun removeFavorite(trackKey: String) {
+        if (playlists.removeFavorite(trackKey)) {
+            reloadLibrary()
+            showToast("已取消收藏")
         }
-        _bookmarks.value = updated
+    }
+
+    fun clearRecent() {
+        if (playlists.clearRecent()) {
+            reloadLibrary()
+            showToast("已清空最近播放")
+        }
+    }
+
+    // ---------- 我的歌单（收藏 / 最近播放 / 自建歌单） ----------
+
+    private fun reloadLibrary() {
+        _library.value = playlists.snapshot
+        syncFavoriteCounts()
+    }
+
+    private fun syncFavoriteCounts() {
+        val favorites = _library.value.favorites
         _sourceManage.update { state ->
             state.copy(
                 items = state.items.map { item ->
-                    item.copy(bookmarkCount = updated.count { it.source == item.source })
+                    item.copy(bookmarkCount = favorites.count { it.source == item.source })
                 },
             )
         }
-        showToast(if (exists) "已移出书签：${track.title}" else "已加入书签：${track.title}")
+    }
+
+    private fun recordRecent(track: Track) {
+        if (playlists.recordRecent(track)) {
+            _library.value = playlists.snapshot
+        }
+    }
+
+    fun createPlaylist(name: String): UserPlaylist? {
+        val created = playlists.createPlaylist(name)
+        if (created == null) {
+            showToast("歌单名不能为空")
+            return null
+        }
+        reloadLibrary()
+        showToast("已新建歌单：${created.name}")
+        return created
+    }
+
+    fun renamePlaylist(playlistId: String, name: String) {
+        if (playlists.renamePlaylist(playlistId, name)) {
+            reloadLibrary()
+            showToast("歌单已重命名：${name.trim()}")
+        } else {
+            showToast("重命名失败：歌单名不能为空或歌单不存在")
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val name = playlists.playlist(playlistId)?.name
+        if (playlists.deletePlaylist(playlistId)) {
+            reloadLibrary()
+            showToast("已删除歌单${name?.let { "：$it" }.orEmpty()}")
+        }
+    }
+
+    fun addToPlaylist(playlistId: String, track: Track) {
+        val name = playlists.playlist(playlistId)?.name.orEmpty()
+        when (playlists.addToPlaylist(playlistId, track)) {
+            PlaylistAddResult.ADDED -> {
+                reloadLibrary()
+                showToast("已加入歌单「$name」：${track.title}")
+            }
+            PlaylistAddResult.ALREADY_EXISTS -> showToast("歌单「$name」已包含：${track.title}")
+            PlaylistAddResult.NOT_FOUND -> showToast("歌单不存在")
+            PlaylistAddResult.EMPTY_NAME -> showToast("歌单名不能为空")
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: String, trackKey: String) {
+        if (playlists.removeFromPlaylist(playlistId, trackKey)) {
+            reloadLibrary()
+            showToast("已从歌单移出")
+        }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, trackKey: String, delta: Int) {
+        if (playlists.moveTrackInPlaylist(playlistId, trackKey, delta)) {
+            reloadLibrary()
+        }
+    }
+
+    fun movePlaylist(playlistId: String, delta: Int) {
+        if (playlists.movePlaylist(playlistId, delta)) {
+            reloadLibrary()
+        }
+    }
+
+    fun movePlaylistTrack(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val track = _library.value.playlists.firstOrNull { it.id == playlistId }?.tracks?.getOrNull(fromIndex) ?: return
+        if (playlists.moveTrackInPlaylist(playlistId, track.key, toIndex - fromIndex)) {
+            reloadLibrary()
+        }
+    }
+
+    /** 我的歌单/收藏/最近播放：点列表项从该位置起播（整表作为队列）。 */
+    fun playLibraryTracks(tracks: List<Track>, index: Int) {
+        if (index !in tracks.indices) return
+        player.play(tracks, index)
+    }
+
+    /** 我的歌单/收藏/最近播放：追加到当前队列末尾（队列为空时起播）。 */
+    fun enqueueLibraryTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        player.enqueue(tracks)
+        showToast("已加入队列：${tracks.size} 首")
     }
 
     fun refreshHealth() {

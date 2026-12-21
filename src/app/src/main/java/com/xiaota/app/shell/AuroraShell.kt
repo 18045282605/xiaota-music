@@ -122,7 +122,7 @@ fun AuroraShell() {
     val measurementImport by AppGraph.measurementImport.collectAsState()
     val inCall by AppGraph.inCall.collectAsState()
     val toast by AppGraph.toast.collectAsState()
-    val bookmarks by AppGraph.bookmarks.collectAsState()
+    val library by AppGraph.library.collectAsState()
     val localAudio by AppGraph.localAudio.collectAsState()
 
     // 测量文件选择（SAF）：选中后在 IO 线程读取文本，再交给 :core 的 stub 解析器预览
@@ -292,7 +292,7 @@ fun AuroraShell() {
                             onNextPreset = { AppGraph.selectTuningPreset(nextPresetId(engineUi)) },
                             onSelectQuality = AppGraph::setQuality,
                             onSwitchSource = AppGraph::switchSource,
-                            bookmarked = bookmarks.any { it.key == (playback.track ?: playback.requested)?.key },
+                            bookmarked = library.favorites.any { it.key == (playback.track ?: playback.requested)?.key },
                             onToggleBookmark = {
                                 AppGraph.toggleBookmark(playback.track ?: playback.requested)
                             },
@@ -314,6 +314,22 @@ fun AuroraShell() {
                                 destinationKey = AuroraDestination.NowPlaying.name
                             },
                             onEnqueueLocal = AppGraph::enqueueLocal,
+                            library = library,
+                            onPlayLibrary = { tracks, index ->
+                                AppGraph.playLibraryTracks(tracks, index)
+                                destinationKey = AuroraDestination.NowPlaying.name
+                            },
+                            onEnqueueLibrary = AppGraph::enqueueLibraryTracks,
+                            onToggleFavorite = { AppGraph.toggleBookmark(it) },
+                            onRemoveFavorite = AppGraph::removeFavorite,
+                            onClearRecent = AppGraph::clearRecent,
+                            onCreatePlaylist = { AppGraph.createPlaylist(it) },
+                            onRenamePlaylist = AppGraph::renamePlaylist,
+                            onDeletePlaylist = AppGraph::deletePlaylist,
+                            onAddToPlaylist = AppGraph::addToPlaylist,
+                            onRemoveFromPlaylist = AppGraph::removeFromPlaylist,
+                            onMoveTrackInPlaylist = AppGraph::moveTrackInPlaylist,
+                            onMovePlaylist = AppGraph::movePlaylist,
                         )
 
                         AuroraDestination.Sources -> SourceManageScreen(

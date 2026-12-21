@@ -9,10 +9,10 @@ data class SourceManageItem(
     val loggedIn: Boolean = false,
     val account: String = "",
     val failure: String? = null,
-    /** 本地书签数（按曲目所属音源统计）。 */
+    /** 本地收藏数（按曲目所属音源统计；持久化在资料库）。 */
     val bookmarkCount: Int = 0,
-    /** 歌单入口状态：源 API 尚未接入，只展示交互占位，不伪造数据。 */
-    val playlistNote: String = "歌单：源 API 未接入",
+    /** 在线歌单入口状态：源 API 尚未接入，只展示交互占位；本地自建歌单在资料库「我的歌单」。 */
+    val playlistNote: String = "在线歌单：源 API 未接入（本地歌单见资料库）",
 )
 
 /** 音源管理页快照：执行层（导入/清除）未接的部分走 :core 的 stub 接口。 */
