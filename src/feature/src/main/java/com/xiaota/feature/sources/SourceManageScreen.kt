@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurora06.source.Source
-import com.xiaota.core.source.SourceImportKind
 import com.xiaota.ui.components.StatusCapsule
 import com.xiaota.ui.components.StatusTone
 import com.xiaota.ui.design.AuroraColors
@@ -40,30 +38,21 @@ import com.xiaota.ui.design.AuroraRadius
 import com.xiaota.ui.design.AuroraSpacing
 import com.xiaota.ui.design.AuroraType
 
-private sealed interface RiskAction {
-    data class ImportCredentials(val source: Source, val payload: String) : RiskAction
-    data object ClearAll : RiskAction
-}
-
 /**
- * 音源管理页：三源源列表、导入入口（风险二次确认）、启用/禁用、失败状态、一键清除（风险二次确认）。
+ * 音源管理页：在线音源列表、启用/禁用、失败状态、一键清除（风险二次确认）。
  *
- * 执行层现状（明示在页面上）：导入/登录执行层尚未接入，走 :core 的 StubSourceCredentialImporter，
- * 只校验入参并返回失败，不写 Cookie/token；启用/禁用是本地工作态并实际过滤搜索请求；
- * 一键清除调用各音源的 logout() 清掉本机会话。
+ * 不提供任何 Cookie 粘贴入口：账号登录统一在设置页扫码（QQ 原生扫码 / WebView 兜底、网易云、酷狗）；
+ * 启用/禁用是本地工作态并实际过滤搜索请求；一键清除调用各音源 logout() 清掉本机会话。
  */
 @Composable
 fun SourceManageScreen(
     state: SourceManageUiState,
     onRefresh: () -> Unit,
     onSetEnabled: (Source, Boolean) -> Unit,
-    onImport: (Source, String) -> Unit,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var importTarget by remember { mutableStateOf<Source?>(null) }
-    var importPayload by remember { mutableStateOf("") }
-    var pendingRisk by remember { mutableStateOf<RiskAction?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         // ---------- 顶栏 ----------
@@ -73,7 +62,7 @@ fun SourceManageScreen(
         ) {
             Text(text = "音源管理", style = AuroraType.title, color = AuroraColors.TextPrimary)
             Spacer(Modifier.width(AuroraSpacing.sm))
-            StatusCapsule(text = "Cookie 导入已接入 · 酷狗请扫码", tone = StatusTone.Active, showDot = false)
+            StatusCapsule(text = "登录请到设置页扫码 · 无 Cookie 手输", tone = StatusTone.Active, showDot = false)
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onRefresh,
@@ -89,7 +78,7 @@ fun SourceManageScreen(
                     .clip(RoundedCornerShape(AuroraRadius.input))
                     .background(AuroraColors.Danger.copy(alpha = 0.16f))
                     .border(1.dp, AuroraColors.Danger.copy(alpha = 0.55f), RoundedCornerShape(AuroraRadius.input))
-                    .clickable { pendingRisk = RiskAction.ClearAll }
+                    .clickable { confirmClear = true }
                     .padding(horizontal = AuroraSpacing.sm),
                 contentAlignment = Alignment.Center,
             ) {
@@ -99,7 +88,7 @@ fun SourceManageScreen(
 
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "导入入口支持 QQ / 网易云 Cookie 真实校验并写入本机会话（酷狗请到设置页扫码登录）；启停仅过滤搜索请求；清除会调用各源 logout()。",
+            text = "账号登录统一在「设置」页扫码（QQ 原生扫码 / 网页扫码兜底、网易云、酷狗）；启停仅过滤搜索请求；清除会调用各源 logout()。",
             style = AuroraType.caption,
             color = AuroraColors.TextTertiary,
             maxLines = 1,
@@ -122,10 +111,6 @@ fun SourceManageScreen(
                         SourceCard(
                             item = state.item(source),
                             onToggleEnabled = { onSetEnabled(source, !state.item(source).enabled) },
-                            onOpenImport = {
-                                importTarget = source
-                                importPayload = ""
-                            },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -155,92 +140,34 @@ fun SourceManageScreen(
         }
     }
 
-    // ---------- 导入输入弹层 ----------
-    importTarget?.let { source ->
+    // ---------- 一键清除风险二次确认 ----------
+    if (confirmClear) {
         AlertDialog(
-            onDismissRequest = { importTarget = null },
-            containerColor = AuroraColors.Overlay,
-            titleContentColor = AuroraColors.TextPrimary,
-            textContentColor = AuroraColors.TextSecondary,
-            title = { Text(text = "导入 ${source.label} 登录态", style = AuroraType.title) },
-            text = {
-                Column {
-                    Text(
-                        text = "方式：${SourceImportKind.COOKIE_TEXT.label}。QQ 需含 uin + qm_keyst（或 qqmusic_key；电脑浏览器登录 y.qq.com → F12 → Network/Application → Cookies 复制）；网易云需含 MUSIC_U；酷狗请到设置页扫码登录。",
-                        style = AuroraType.caption,
-                        color = AuroraColors.TextSecondary,
-                    )
-                    Spacer(Modifier.height(AuroraSpacing.xs))
-                    OutlinedTextField(
-                        value = importPayload,
-                        onValueChange = { importPayload = it },
-                        modifier = Modifier.fillMaxWidth().height(104.dp),
-                        placeholder = { Text("粘贴 Cookie / 会话文本", style = AuroraType.caption) },
-                        singleLine = false,
-                        maxLines = 4,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val payload = importPayload.trim()
-                        importTarget = null
-                        pendingRisk = RiskAction.ImportCredentials(source, payload)
-                    },
-                ) {
-                    Text(text = "下一步", color = AuroraColors.Accent)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { importTarget = null }) {
-                    Text(text = "取消", color = AuroraColors.TextSecondary)
-                }
-            },
-        )
-    }
-
-    // ---------- 风险二次确认 ----------
-    pendingRisk?.let { action ->
-        val (title, body, confirmLabel) = when (action) {
-            is RiskAction.ImportCredentials -> Triple(
-                "风险确认 · 导入 ${action.source.label} 登录态",
-                "粘贴的 Cookie / token 可能来自共享或第三方来源，存在账号被风控、登录态失效或凭据泄露风险；" +
-                    "确认后会校验并写入本机私有存储（SharedPreferences），失败会保留失败原因；退出登录或一键清除可删除。",
-                "确认导入",
-            )
-
-            RiskAction.ClearAll -> Triple(
-                "风险确认 · 一键清除全部音源登录态",
-                "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（酷我 / 咪咕 / 哔哩哔哩为游客接口，无本地会话；设备标识保留），" +
-                    "清除后需要重新登录，未登录时 QQ / 酷狗多数曲目只能试听或受 VIP 限制。确认清除全部？",
-                "确认清除",
-            )
-        }
-        AlertDialog(
-            onDismissRequest = { pendingRisk = null },
+            onDismissRequest = { confirmClear = false },
             containerColor = AuroraColors.Overlay,
             titleContentColor = AuroraColors.Warning,
             textContentColor = AuroraColors.TextSecondary,
-            title = { Text(text = title, style = AuroraType.title) },
+            title = { Text(text = "风险确认 · 一键清除全部音源登录态", style = AuroraType.title) },
             text = {
-                Text(text = body, style = AuroraType.caption, color = AuroraColors.TextSecondary)
+                Text(
+                    text = "将删除本机保存的网易云 / QQ 音乐 / 酷狗 Cookie 与 token（酷我 / 咪咕 / 哔哩哔哩为游客接口，无本地会话；设备标识保留），" +
+                        "清除后需要重新扫码登录，未登录时 QQ / 酷狗多数曲目只能试听或受 VIP 限制。确认清除全部？",
+                    style = AuroraType.caption,
+                    color = AuroraColors.TextSecondary,
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        when (action) {
-                            is RiskAction.ImportCredentials -> onImport(action.source, action.payload)
-                            RiskAction.ClearAll -> onClearAll()
-                        }
-                        pendingRisk = null
+                        confirmClear = false
+                        onClearAll()
                     },
                 ) {
-                    Text(text = confirmLabel, color = AuroraColors.Warning)
+                    Text(text = "确认清除", color = AuroraColors.Warning)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRisk = null }) {
+                TextButton(onClick = { confirmClear = false }) {
                     Text(text = "取消", color = AuroraColors.TextSecondary)
                 }
             },
@@ -252,7 +179,6 @@ fun SourceManageScreen(
 private fun SourceCard(
     item: SourceManageItem,
     onToggleEnabled: () -> Unit,
-    onOpenImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(AuroraRadius.panel)
@@ -371,21 +297,19 @@ private fun SourceCard(
                 )
 
                 else -> Text(
-                    text = if (item.loggedIn) "状态正常：登录态可用" else "游客 / 试听 30s：未登录可用免费曲，VIP 曲受限",
+                    text = if (item.loggedIn) "状态正常：登录态已持久保存，重启不丢" else "游客 / 试听 30s：未登录可用免费曲，VIP 曲受限",
                     style = AuroraType.caption,
                     color = AuroraColors.TextTertiary,
                 )
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = onOpenImport,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(36.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-        ) {
-            Text(text = "导入登录态", style = AuroraType.label)
-        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "扫码登录 / 退出请到「设置」页",
+            style = AuroraType.caption,
+            color = AuroraColors.TextDecoration,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
     }
 }

@@ -85,6 +85,36 @@ class LiveSourceProbeTest {
     }
 
     /**
+     * QQ 原生扫码协议探针（沙箱真实联网，默认跳过）：createQr 拿到 PNG + qrsig，poll 返回 Waiting(66)；
+     * 不模拟真实扫码确认，完整换票链路由单测假网关覆盖、真机扫码待验。
+     */
+    @Test
+    fun probeQqPtlogin() {
+        if (System.getenv("LIVE_SOURCE_PROBE") != "1") return
+        val client = QqPtloginClient(OkHttpPtloginTransport(probeClient()))
+        runBlocking {
+            val t0 = System.currentTimeMillis()
+            val created = runCatching { client.createQr() }
+            val ticket = created.getOrNull()
+            println(
+                "QQPT show ok=${created.isSuccess} ms=${System.currentTimeMillis() - t0} " +
+                    "png=${ticket?.pngBytes?.size} qrsig=${ticket?.qrsig?.take(8)}… err=${created.exceptionOrNull()?.message}",
+            )
+            if (ticket != null) {
+                repeat(2) { i ->
+                    val t1 = System.currentTimeMillis()
+                    val polled = runCatching { client.poll(ticket.qrsig) }
+                    println(
+                        "QQPT poll#${i + 1} ms=${System.currentTimeMillis() - t1} " +
+                            "state=${polled.getOrNull()} err=${polled.exceptionOrNull()?.message}",
+                    )
+                }
+            }
+            println("QQPT diag:\n" + client.diagnostics().joinToString("\n") { it.line() })
+        }
+    }
+
+    /**
      * 设置页扫码登录链路探针：只验证「套件能否真实申请到二维码 key + 首次轮询返回 Waiting」，
      * 不模拟扫码确认（真机扫码无法在无设备环境验证）。
      */

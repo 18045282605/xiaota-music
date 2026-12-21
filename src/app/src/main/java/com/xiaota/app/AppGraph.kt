@@ -2,6 +2,7 @@ package com.xiaota.app
 
 import android.content.Context
 import com.aurora06.source.AudioQuality
+import com.aurora06.source.FailureReason
 import com.aurora06.source.QrLoginKey
 import com.aurora06.source.QrLoginState
 import com.aurora06.source.SearchOutcome
@@ -21,10 +22,8 @@ import com.xiaota.core.local.LocalAudioTrack
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.player.CallStateMonitor
 import com.xiaota.core.source.CookieLoginOutcome
+import com.xiaota.core.source.LOGINABLE_SOURCES
 import com.xiaota.core.source.LoginMethod
-import com.xiaota.core.source.SourceImportKind
-import com.xiaota.core.source.SourceImportRequest
-import com.xiaota.core.source.SourceImportResult
 import com.xiaota.core.source.SourceRepository
 import com.xiaota.core.source.isSessionExpiredLike
 import com.xiaota.core.tuning.EnginePresets
@@ -149,6 +148,10 @@ object AppGraph {
     private val _localAudio = MutableStateFlow(LocalAudioUiState())
     val localAudio: StateFlow<LocalAudioUiState> = _localAudio.asStateFlow()
 
+    /** QQ 原生扫码诊断（状态码 / errcode / 域名 / 时间 / 脱敏 Cookie 名），设置页弹窗可展开查看。 */
+    private val _qqLoginDiagnostics = MutableStateFlow<List<String>>(emptyList())
+    val qqLoginDiagnostics: StateFlow<List<String>> = _qqLoginDiagnostics.asStateFlow()
+
     private var appContext: Context? = null
     private val localTracks = ArrayList<LocalAudioTrack>()
     private var callMonitor: CallStateMonitor? = null
@@ -208,6 +211,40 @@ object AppGraph {
                 if (track != null) recordRecent(track)
             }
         }
+        // 游客优先：只有未登录且遇到 VIP / 需登录曲目才提示一次登录（登录后不再提示，冷启由持久化恢复）
+        scope.launch {
+            player.state.map { Triple(it.failureReason, it.requested?.source, it.error) }
+                .distinctUntilChanged { a, b -> a.first == b.first && a.second == b.second }
+                .collect { (reason, source, _) ->
+                    val src = source ?: return@collect
+                    if (repository.kit.isLoggedIn(src)) return@collect
+                    when (reason) {
+                        FailureReason.VIP_REQUIRED ->
+                            promptGuestLoginOnce(
+                                "vip:${src.name}",
+                                "游客默认播放免费/标准音质：该曲需 VIP 会员，可到「设置」页扫码登录 ${src.label}",
+                            )
+                        FailureReason.LOGIN_REQUIRED ->
+                            promptGuestLoginOnce(
+                                "login:${src.name}",
+                                "该曲需要登录后播放，可到「设置」页扫码登录 ${src.label}",
+                            )
+                        else -> Unit
+                    }
+                }
+        }
+        // 冷启恢复：直接从持久化会话读取登录态并刷新账号区，避免重启后显示游客
+        refreshHealth()
+    }
+
+    private val guestLoginHintShown = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun hasAnyLogin(): Boolean = LOGINABLE_SOURCES.any { repository.kit.isLoggedIn(it) }
+
+    /** 游客态登录提示：已登录不提示；同一类提示同一进程只弹一次，避免反复打扰。 */
+    private fun promptGuestLoginOnce(key: String, text: String) {
+        if (!::repository.isInitialized || hasAnyLogin()) return
+        if (guestLoginHintShown.add(key)) showToast(text)
     }
 
     fun showToast(text: String) {
@@ -285,10 +322,23 @@ object AppGraph {
         player.play(tracks, index)
     }
 
-    /** 切档即时重载（保进度）。 */
+    /** 切档即时重载（保进度）。默认标准 128k 游客可听；主动选高码率且未登录时才提示登录。 */
     fun setQuality(quality: AudioQuality) {
+        if (quality in HIGH_QUALITIES) {
+            promptGuestLoginOnce(
+                "quality",
+                "高码率（${quality.label}）通常需要登录会员；游客默认先播放标准 128k 免费版本，可到「设置」页扫码登录",
+            )
+        }
         player.setQuality(quality)
     }
+
+    private val HIGH_QUALITIES = setOf(
+        AudioQuality.EXHIGH,
+        AudioQuality.LOSSLESS,
+        AudioQuality.HIRES,
+        AudioQuality.SPATIAL,
+    )
 
     /** 切源保进度重播（只在启用音源里找同曲；无匹配时回灌失败 toast）。 */
     fun switchSource() {
@@ -534,52 +584,12 @@ object AppGraph {
         }
     }
 
-    /** 导入入口：真实 Cookie 导入（QQ / 网易云），校验并写入本机会话存储；酷狗请扫码。 */
-    fun importSource(source: Source, payload: String) {
-        val result = repository.auth.loginWithCookie(source, payload).let { r ->
-            if (r.ok) SourceImportResult.Accepted(r.account)
-            else SourceImportResult.Failed("COOKIE_INVALID", r.error ?: "Cookie 无效")
-        }
-        when (result) {
-            is SourceImportResult.Failed -> {
-                _sourceManage.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item.source == source) {
-                                item.copy(failure = "${result.code} · ${result.message}")
-                            } else {
-                                item
-                            }
-                        },
-                        lastAction = "导入 ${source.label} 失败：${result.message}",
-                    )
-                }
-                showToast("导入 ${source.label} 失败：${result.message}")
-            }
-
-            is SourceImportResult.Accepted -> {
-                _sourceManage.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item.source == source) {
-                                item.copy(failure = null, loggedIn = true, account = result.account)
-                            } else {
-                                item
-                            }
-                        },
-                        lastAction = "${source.label} 登录态已导入",
-                    )
-                }
-                onLoginSucceeded(source, result.account)
-            }
-        }
-    }
-
     /** 一键清除：调用各音源 logout() 清掉本机会话，再刷新登录态。 */
     fun clearAllSources() {
         runCatching { repository.clearAllSessions() }
         _expiredSources.value = emptySet()
         expiredToastShown.clear()
+        guestLoginHintShown.clear()
         _health.value = emptyList()
         _sourceManage.update { state ->
             state.copy(
@@ -593,31 +603,41 @@ object AppGraph {
         refreshHealth()
     }
 
-    // ---------- 账号登录（设置页）：扫码（网易云/酷狗）+ Cookie 导入（QQ/网易云备用） ----------
+    // ---------- 账号登录（设置页）：全部扫码（网易云 / 酷狗 / QQ 原生扫码 + WebView 兜底） ----------
 
     fun loginMethodOf(source: Source): LoginMethod = repository.auth.loginMethod(source)
 
-    /** 扫码第一步：向套件申请一次性二维码 key（网易云 / 酷狗）。失败时由 UI 展示原因。 */
-    suspend fun createQrLogin(source: Source): Result<QrLoginKey> = withContext(Dispatchers.IO) {
-        runCatching { repository.auth.createQrLogin(source) }
+    private fun refreshQqDiagnostics() {
+        if (!::repository.isInitialized) return
+        _qqLoginDiagnostics.value = repository.auth.qqDiagnostics().map { it.line() }
     }
 
-    /** 扫码轮询：Waiting/Scanned 继续轮询；Success 时套件已完成 Cookie/token 落盘，并刷新搜索与当前曲目。 */
+    /** 扫码第一步：申请一次性二维码（QQ 为 ptqrshow PNG 原图；网易云 / 酷狗为套件二维码）。失败由 UI 展示原因。 */
+    suspend fun createQrLogin(source: Source): Result<QrLoginKey> {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { repository.auth.createQrLogin(source) }
+        }
+        if (source == Source.QQ) refreshQqDiagnostics()
+        return result
+    }
+
+    /** 扫码轮询：Waiting/Scanned 继续轮询；QQ 确认后完成换票并持久化；Success 后刷新搜索与当前曲目。 */
     suspend fun checkQrLogin(source: Source, key: String): QrLoginState {
         val state = withContext(Dispatchers.IO) {
             runCatching { repository.auth.checkQrLogin(source, key) }
                 .getOrElse { QrLoginState.Failed(repository.hint(it)) }
         }
+        if (source == Source.QQ) refreshQqDiagnostics()
         if (state is QrLoginState.Success) {
             onLoginSucceeded(source, state.nickname)
         }
         return state
     }
 
-    /** Cookie 导入：真实验证并落盘（QQ 必选；网易云备用），失败原因原样返回给弹窗。 */
-    suspend fun loginWithCookie(source: Source, raw: String): CookieLoginOutcome {
-        val outcome = withContext(Dispatchers.IO) { repository.auth.loginWithCookie(source, raw) }
-        if (outcome.ok) onLoginSucceeded(source, outcome.account)
+    /** QQ WebView 兜底扫码：CookieManager 自动捕获的 cookie 交给内部 loginWithCookie 校验并持久化。 */
+    suspend fun loginWithWebQqCookie(raw: String): CookieLoginOutcome {
+        val outcome = withContext(Dispatchers.IO) { repository.auth.loginWithCookie(Source.QQ, raw) }
+        if (outcome.ok) onLoginSucceeded(Source.QQ, outcome.account)
         return outcome
     }
 
@@ -625,6 +645,7 @@ object AppGraph {
         runCatching { repository.auth.logout(source) }
         _expiredSources.update { it - source }
         expiredToastShown.remove(source)
+        guestLoginHintShown.clear()
         _health.update { list ->
             list.map { if (it.source == source) it.copy(loggedIn = false, account = "") else it }
         }
@@ -648,6 +669,7 @@ object AppGraph {
     private fun onLoginSucceeded(source: Source, account: String) {
         _expiredSources.update { it - source }
         expiredToastShown.remove(source)
+        guestLoginHintShown.clear()
         _health.update { list ->
             list.map {
                 if (it.source == source) {

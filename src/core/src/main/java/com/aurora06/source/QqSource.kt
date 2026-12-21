@@ -60,8 +60,9 @@ class QqSource(
     fun isRiskBlocked(): Boolean = System.currentTimeMillis() < riskBlockedUntil
 
     /**
-     * 粘贴浏览器整段 Cookie 或 `uin=...; qm_keyst=...`。
-     * 必须含 uin（或 musicid）与 qm_keyst（或 qqmusic_key）。
+     * 内部登录态落盘入口（不接任何手输 UI）：解析扫码换票生成的 Cookie 串，
+     * 或 WebView 兜底扫码后由 CookieManager 捕获的整段 Cookie。
+     * 必须含 uin / qqmusic_uin / musicid 之一与 qm_keyst（或 qqmusic_key）。
      */
     fun loginWithCookie(raw: String): Boolean {
         val text = raw.replace("\uFEFF", "").trim()
@@ -70,7 +71,7 @@ class QqSource(
             val i = seg.indexOf('=')
             if (i <= 0) null else seg.substring(0, i).trim() to seg.substring(i + 1).trim()
         }.toMap()
-        val u = (map["uin"] ?: map["p_uin"] ?: map["wxuin"] ?: map["musicid"] ?: "").trim()
+        val u = (map["uin"] ?: map["p_uin"] ?: map["wxuin"] ?: map["qqmusic_uin"] ?: map["musicid"] ?: "").trim()
         val key = (map["qm_keyst"] ?: map["qqmusic_key"] ?: map["psrf_qqaccess_token"] ?: "").trim()
         if (u.isBlank() || key.isBlank()) {
             lastError = "Cookie 里没找到 uin / qm_keyst"

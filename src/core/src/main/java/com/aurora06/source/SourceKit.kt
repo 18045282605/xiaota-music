@@ -66,6 +66,8 @@ data class DiagnosticItem(
 class SourceKit(
     val store: SourceSessionStore = MemorySessionStore(),
     client: okhttp3.OkHttpClient = defaultSourceHttp(),
+    /** QQ 网页扫码协议客户端（独立于音源 OkHttpClient，需手动跟随 302）。 */
+    val qqPtlogin: QqPtloginClient = QqPtloginClient(),
 ) {
     val netease = NeteaseSource(store, client)
     val qq = QqSource(store, client)
