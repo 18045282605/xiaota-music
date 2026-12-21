@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurora06.source.AudioQuality
@@ -57,6 +58,9 @@ import com.xiaota.ui.design.AuroraType
 import com.xiaota.ui.design.CarMetrics
 import com.xiaota.ui.design.DriveMode
 import com.xiaota.ui.design.GlassLevel
+
+/** 播放页顶栏路由胶囊的测试标识（与 `engine.routeLabel` / `status().route` 一致）。 */
+const val NOW_PLAYING_ROUTE_CAPSULE_TAG = "nowPlayingRouteCapsule"
 
 /** 右栏面板：歌词（真实 LRC 行级高亮）/ 队列。点按切换，不做横滑（行车态禁横滑，驻车也不引入）。 */
 private enum class NowPlayingPanel {
@@ -231,15 +235,23 @@ fun NowPlayingScreen(
                     }
                 }
             }
-            state.qualityHint?.let { hint ->
-                Spacer(Modifier.height(AuroraSpacing.xxs))
-                Text(
-                    text = hint,
-                    style = AuroraType.caption,
-                    color = AuroraColors.Warning,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // 音质回落提示行固定占位：提示出现/消失不改变左栏高度，避免整排档位按钮上下跳动
+            Spacer(Modifier.height(AuroraSpacing.xxs))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                state.qualityHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = AuroraType.caption,
+                        color = AuroraColors.Warning,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.height(AuroraSpacing.xxs))
             Row(
@@ -338,6 +350,21 @@ fun NowPlayingScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(AuroraSpacing.xxs))
+
+            // 恢复播放页路由胶囊（RC-106）：与 AuroraTopBar / status().route 同源，平板回退显示 STEREO FALLBACK。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AuroraSpacing.xs),
+            ) {
+                Spacer(Modifier.weight(1f))
+                StatusCapsule(
+                    text = engine.routeLabel,
+                    tone = if (engine.ready) StatusTone.Active else StatusTone.Warning,
+                    modifier = Modifier.testTag(NOW_PLAYING_ROUTE_CAPSULE_TAG),
+                )
                 DriveModeToggle(
                     current = driveMode,
                     onSelect = onDriveModeChange,

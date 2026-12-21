@@ -9,6 +9,7 @@ import com.aurora06.source.SearchOutcome
 import com.aurora06.source.Source
 import com.aurora06.source.SourceHealth
 import com.aurora06.source.Track
+import com.xiaota.core.engine.EngineDiagnosticsJson
 import com.xiaota.core.engine.EngineGateway
 import com.xiaota.core.library.LibraryData
 import com.xiaota.core.library.PlaylistAddResult
@@ -21,6 +22,7 @@ import com.xiaota.core.local.LocalAudioScanner
 import com.xiaota.core.local.LocalAudioTrack
 import com.xiaota.core.player.AuroraPlayer
 import com.xiaota.core.player.CallStateMonitor
+import com.xiaota.core.player.EnqueueResult
 import com.xiaota.core.source.CookieLoginOutcome
 import com.xiaota.core.source.LOGINABLE_SOURCES
 import com.xiaota.core.source.LoginMethod
@@ -33,6 +35,7 @@ import com.xiaota.core.tuning.MeasurementParser
 import com.xiaota.core.tuning.StubMeasurementParser
 import com.xiaota.core.tuning.TuningDraft
 import com.xiaota.engine.android.EngineImpl
+import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.feature.sources.SourceManageUiState
 import com.xiaota.feature.tuning.MeasurementImportUiState
 import kotlinx.coroutines.CoroutineScope
@@ -388,10 +391,18 @@ object AppGraph {
     /** 本地曲目追加到当前队列末尾（不打断正在播放的曲目；队列为空时从第一首开始播）。 */
     fun enqueueLocal(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        player.enqueue(tracks)
-        if (player.state.value.track != null) {
-            showToast("已加入队列：${tracks.size} 首")
-        }
+        val hadTrack = player.state.value.track != null
+        val result = player.enqueue(tracks)
+        if (hadTrack) enqueueToast(result)?.let(::showToast)
+    }
+
+    /** 入队结果 toast：按实际追加数提示，全部去重时明确告知未加入，不再误报「已加入队列：N 首」。 */
+    private fun enqueueToast(result: EnqueueResult): String? = when {
+        result.added > 0 && result.skipped > 0 ->
+            "已加入队列：${result.added} 首（已跳过 ${result.skipped} 首重复）"
+        result.added > 0 -> "已加入队列：${result.added} 首"
+        result.alreadyQueued -> "未加入队列：曲目已在队列中"
+        else -> null
     }
 
     /** 收藏（原书签）：不依赖账号/cookie，只记 Track 引用并持久化到本机。 */
@@ -516,8 +527,10 @@ object AppGraph {
     /** 我的歌单/收藏/最近播放：追加到当前队列末尾（队列为空时起播）。 */
     fun enqueueLibraryTracks(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        player.enqueue(tracks)
-        showToast("已加入队列：${tracks.size} 首")
+        val wasEmpty = player.state.value.queue.isEmpty()
+        val result = player.enqueue(tracks)
+        // 队列为空时 player.enqueue 直接起播整表，不提示「已加入队列」
+        if (!wasEmpty) enqueueToast(result)?.let(::showToast)
     }
 
     fun refreshHealth() {
@@ -790,13 +803,19 @@ object AppGraph {
         }
     }
 
-    /** 读取 engine.diagnosticsJson() 原文；设置页直接展示，失败时保留错误信息。 */
+    /** 读取 engine.diagnosticsJson() 并补 fallbackReason（与 UI 降级原因同源）；设置页直接展示，失败保留错误。 */
     fun refreshEngineDiagnostics() {
         if (!::engine.isInitialized) return
         scope.launch {
             _engineDiagnostics.update { it.copy(running = true, error = null) }
+            val uiState = EngineUiState(
+                status = engine.status.value,
+                selfTest = engine.selfTest.value,
+                inCall = _inCall.value,
+            )
             val result = runCatching {
-                withContext(Dispatchers.Default) { engine.diagnosticsJson() }
+                val raw = withContext(Dispatchers.Default) { engine.diagnosticsJson() }
+                EngineDiagnosticsJson.withFallbackReason(raw, uiState.degradedReason)
             }
             result.onSuccess { text ->
                 _engineDiagnostics.value = EngineDiagnosticsUiState(running = false, text = text)
