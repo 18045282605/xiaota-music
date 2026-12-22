@@ -2,10 +2,10 @@
 id: PND-AUDIO-074
 title: OBS-C：咪咕曲目在搜索/收藏列表不显示时长文本（其他源均 mm:ss）
 type: pending
-status: todo
+status: 0.2.8 待复测
 confidence: medium
 date: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 vehicle: none
 tags: [audio, ui, migu, source, duration, todo]
 source: docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md §OBS-C
@@ -38,3 +38,7 @@ owner: UI 线 / 曲目列表渲染层
 ## 验收标准
 
 咪咕曲目在搜索/收藏/播放队列列表行均正确显示时长（`mm:ss`）或占位 `--:--`。
+
+## 0.2.8 复测（2026-12-22，对应 origin/main `fcadff3` · APK `65b721e`）
+
+UI 线 `fix/0.2.8-tablet-observer` 合入 main（`fcadff3`），UI 渲染层补了 `durationMs <= 0` 时渲染 `--:--` 占位的 else 分支，并排查咪咕 Track 解析逻辑（若修了解析、durationMs 有值则显示 `mm:ss`）。平板复测卡 `docs/平板复测卡_0.2.8.md` 第 3 项（OBS-C）覆盖：咪咕在搜索结果 / 收藏列表 / 播放队列三位置行右侧 **不得留白**，必须显示 `mm:ss` 或 `--:--`；其他六源（网易云 / QQ / 酷狗 / 酷我 / 哔哩哔哩 / 本地）列表行仍正常显示 `mm:ss`（回归无破坏）。

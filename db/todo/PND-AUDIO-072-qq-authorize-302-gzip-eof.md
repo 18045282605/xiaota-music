@@ -2,10 +2,10 @@
 id: PND-AUDIO-072
 title: 0.2.7 修复：QQ authorize 302 空体 + gzip EOFException（根因、修复已合入、测试 88/92 PASS）
 type: pending
-status: todo
+status: 0.2.8 待复测
 confidence: high
 date: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 vehicle: none
 tags: [audio, qq, authorize, bugfix, okhttp, gzip, source, todo]
 source: docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md §OBS-D + origin/main 2bce758
@@ -58,3 +58,13 @@ QQ 登录链（`authorize` → 重定向 → 换码 → 用户授权 → 换 tok
 1. 全新安装首次启动（fresh shared_prefs）→ **不弹 QQ 扫码窗**。
 2. 设置页手动入口 → 正常弹原生二维码 → 每 2s `ptqrlogin` → errcode=66（等待扫码，不抛 EOF）。
 3. 登录成功 → 登出 → 过期 LOGIN_REQUIRED（TAB-09 闭环）。
+
+## 0.2.8 复测（2026-12-22，对应 origin/main `fcadff3` · APK `65b721e`）
+
+UI 线 `fix/0.2.8-tablet-observer` 合入 main（`fcadff3`），0.2.7 authorize gzip 修复 + 启动防误触均已包含。平板复测卡 `docs/平板复测卡_0.2.8.md` 第 4 项（TAB-09）覆盖：
+
+1. **全新安装首次启动不弹扫码窗**（启动流程防误触）。
+2. **手动入口扫码链正常**（`followRedirects(false)` + 空体 302 处理 → `errcode=66`，无 EOFException）。
+3. **完整闭环**：扫码登录 → VIP 曲目播放（无 `LOGIN_REQUIRED`）→ 杀进程冷启登录态保持。
+
+失败时完整记录异常类名 + 消息，按复测卡「证据」栏命令归档 logcat / bugreport。

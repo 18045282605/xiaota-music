@@ -2,10 +2,10 @@
 id: PND-AUDIO-073
 title: OBS-B：换源后进度条 seek 用旧时长映射（pointerInput key=Unit 闭包 stale）
 type: pending
-status: todo
+status: 0.2.8 待复测
 confidence: high
 date: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 vehicle: none
 tags: [audio, ui, seek, pointerinput, stale-closure, kotlin, compose, todo]
 source: docs/平板复验报告_AURORA06-0.2.6_80c8d6b.md §OBS-B
@@ -70,3 +70,7 @@ Modifier.pointerInput(duration) {  // ← 用 duration 作 key，换源 → 自�
 ## 验收标准
 
 换源后（如酷狗 03:48 → 网易云 06:09），在 06:09 进度条上任意点击 → seek 落点比例正确（≈ `(tapX / width) * 369s`），不再用 228 s 映射。
+
+## 0.2.8 复测（2026-12-22，对应 origin/main `fcadff3` · APK `65b721e`）
+
+UI 线 `fix/0.2.8-tablet-observer` 合入 main（`fcadff3`），修复就是 `Modifier.pointerInput(duration)` 一行 key 改动。平板复测卡 `docs/平板复测卡_0.2.8.md` 第 2 项（OBS-B）覆盖：换源后分别在长曲 / 短曲进度条上点 50% / 75%，落点必须用当前曲自身时长（误差 ≤ 1s）、不再落到旧时长映射位置（原 0.2.6 现象 ~03:39 / ~02:20 一类）。
