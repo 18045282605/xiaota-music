@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/tv_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_primary_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#FFE8EEF7"
+            android:padding="8dp"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="注意：API 返回成功 / 读回正常 ≠ 实际出声有变化，必须同时做 人耳听感 + 外部测量 + dumpsys media.audio_flinger 对照。本 PoC 不 root、不改系统、不修改任何系统组件。\n用法：在本 App 挂载并设置后，切到网易云/QQ/酷狗保持本 App 后台（勿从最近任务划掉），返回本 App 点开关/改增益做 A/B。"
+            android:textColor="#FF8A4B00"
+            android:textSize="12sp" />
+
+        <!-- 1. 探测与挂载 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="① 探测与挂载（AudioEffect / Equalizer）"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_query_effects"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="查询系统支持的 effects（AudioEffect.queryEffects）" />
+
+        <TextView
+            android:id="@+id/tv_effects_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#FF333333"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_attach_zero"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="尝试挂载 session 0（Equalizer）" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="目标 session:" />
+
+            <EditText
+                android:id="@+id/et_session"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="number"
+                android:maxLength="6"
+                android:singleLine="true"
+                android:text="0"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btn_attach_session"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="挂载此 session" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="扫描范围:" />
+
+            <EditText
+                android:id="@+id/et_scan_start"
+                android:layout_width="64dp"
+                android:layout_height="wrap_content"
+                android:inputType="number"
+                android:maxLength="4"
+                android:singleLine="true"
+                android:text="1"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=" ~ " />
+
+            <EditText
+                android:id="@+id/et_scan_end"
+                android:layout_width="64dp"
+                android:layout_height="wrap_content"
+                android:inputType="number"
+                android:maxLength="4"
+                android:singleLine="true"
+                android:text="64"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btn_scan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="扫描可挂载 session" />
+
+            <Button
+                android:id="@+id/btn_generate_session"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="generateSessionId" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_attach_result"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:background="#FFF5F5F5"
+            android:padding="6dp"
+            android:text="尚未挂载"
+            android:textSize="12sp" />
+
+        <!-- 2. 效果控制 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="② 效果控制（作用于所有已挂载实例：全局 + 对照组）"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Switch
+                android:id="@+id/sw_enable"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="启用效果 setEnabled" />
+
+            <Button
+                android:id="@+id/btn_read_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="读取状态" />
+
+            <Button
+                android:id="@+id/btn_release"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="释放全局" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="预设:" />
+
+            <Spinner
+                android:id="@+id/sp_preset"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btn_apply_preset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="应用预设" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_flat"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="全平 0dB" />
+
+            <Button
+                android:id="@+id/btn_min"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="全部最低" />
+
+            <Button
+                android:id="@+id/btn_max"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="全部最高" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_control_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:id="@+id/band_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <!-- 3. 自带测试音对照 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="③ 自带测试音对照组（只作用于本 App 的 AudioTrack session）"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_tone_toggle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="播放测试音" />
+
+            <Button
+                android:id="@+id/btn_control_sync"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="挂载并同步对照组" />
+
+            <Button
+                android:id="@+id/btn_control_release"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="释放对照组" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_tone_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="测试音未播放（200Hz + 1kHz + 6kHz，48kHz/立体声）"
+            android:textSize="12sp" />
+
+        <!-- 4. 延迟 / CPU / 日志 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="④ 延迟 / CPU / 日志"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_perf"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FFF5F5F5"
+            android:padding="6dp"
+            android:typeface="monospace"
+            android:text="挂载耗时: - | setEnabled: - | setBandLevel: - | CPU: -"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_cpu"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="采样 CPU 2s" />
+
+            <Button
+                android:id="@+id/btn_clear_log"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="清空日志" />
+
+            <Button
+                android:id="@+id/btn_copy_log"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="复制日志" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_log_path"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#FF666666"
+            android:textSize="10sp" />
+
+        <ScrollView
+            android:id="@+id/log_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:layout_marginTop="4dp"
+            android:background="#FFF2F2F2"
+            android:padding="6dp">
+
+            <TextView
+                android:id="@+id/tv_log"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textIsSelectable="true"
+                android:typeface="monospace"
+                android:textSize="10sp" />
+        </ScrollView>
+
+    </LinearLayout>
+</ScrollView>
