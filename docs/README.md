@@ -26,6 +26,7 @@
 | `平板复测卡_0.2.6.md` | 0.2.6 平板定向复测卡（上车前门禁，平板 P0 全部通过才放行上车）：四项阻塞（P0-6 ENDED 自动切下一首 / TAB-10 diagnosticsJson 含 fallbackReason / RC-106 播放页顶栏路由胶囊 / TAB-09 QQ 扫码闭环）+ 两项回归（安装降级 / 七源抽测）；Owner 仅豁免 30min 长稳与中断矩阵，TAB-09 BLOCKED 不在豁免范围；对应 db/todo/PND-AUDIO-063/064/065/066 |
 | `平板复验报告_AURORA06-0.2.6_80c8d6b.md` | 0.2.6（80c8d6b）平板复验执行报告：13:5x–14:3x 复测 0.2.4 三处阻塞 + 两项回归；P0-6 主项 PASS（三场景自动切歌），子判据「ENDED 按播放=重播」FAIL 但 owner 裁定作废；TAB-10 / RC-106 PASS；TAB-09 仍 BLOCKED；新发现 OBS-B（切源后 seek 用旧时长）、OBS-C（咪咕无时长）、OBS-D（QQ authorize 302 gzip EOF 已 0.2.7 修复）、OBS-F（ENDED 18.6s 一次待观测）；sha256 79701637 / 23,831 B，199 个证据文件在 Windows 本机；对应 db/todo/PND-AUDIO-063~075 |
 | `车机测试卡_0.2.4.md` | 0.2.4 车机独立测试卡（平板 P0 通过后上车）：准入/HDB、基础冒烟、3DA 建轨 12ch/44,472 B、路由/看门狗/2ch 回退、冷启 5 次无 -1003、首进调音页自检、12ch DSP/12 路存在性、原厂 SDK pin-restore（条件项）、声学回采（条件项）、16ch（条件项）；30 min 长稳与中断矩阵按 owner 2026-12-21 豁免（本轮不要求、不计入 NO-GO、保留历史） |
+| `路线待办_v1.md` | QA 汇总：8 项「本版不承诺」路线 / 签名 / 外部集成待办的表格版（含状态、阻塞原因、解锁条件、下一步、责任线），与 `db/todo/PND-AUDIO-076-route-backlog.md` 对应（2026-12-22） |
 
 > 结构化的原车接口调查、实测记录、已验证 / 未验证结论、未实测 / 待办统一放 `db/` 知识数据库（入口 `db/README.md`，机器索引 `db/index.json`）。
 >
