@@ -8,6 +8,8 @@ Thumbs.db
 # 密钥与本地配置
 *.jks
 *.keystore
+keystore.properties
+keystore.properties.*
 local.properties
 .env
 .env.*
