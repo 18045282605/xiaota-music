@@ -41,6 +41,7 @@ import com.xiaota.core.tuning.Cabin10
 import com.xiaota.core.tuning.ChannelDraft
 import com.xiaota.core.tuning.GuardUiInfo
 import com.xiaota.core.tuning.MeasurementParseResult
+import com.xiaota.core.tuning.MeasurementWorkbenchState
 import com.xiaota.core.tuning.TuningDraft
 import com.xiaota.core.tuning.withDelayMs
 import com.xiaota.core.tuning.withEq10Delta
@@ -70,6 +71,8 @@ fun TuningWorkbenchScreen(
     engine: EngineUiState,
     draft: TuningDraft,
     measurementImport: MeasurementImportUiState = MeasurementImportUiState(),
+    measurement: MeasurementWorkbenchState = MeasurementWorkbenchState(),
+    measurementActions: MeasurementWorkbenchActions = MeasurementWorkbenchActions(),
     guardInfo: GuardUiInfo? = null,
     draftApplied: Boolean = false,
     onSelectPreset: (String) -> Unit = {},
@@ -82,6 +85,8 @@ fun TuningWorkbenchScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableStateOf(0) }
+    // 0 = 调音（既有 10 段 EQ / 预设 / 自检），1 = 测量工作台（协议 v1 最小闭环）
+    var workbenchTab by rememberSaveable { mutableStateOf(0) }
     // 12ch 主工作台 / 16ch 内部母线摘要（16ch 引擎未合入，本版只读占位；口径：驻车可编辑、行车只读锁定）
     var wideBus by rememberSaveable { mutableStateOf(false) }
     val channel = draft.channel(selectedIndex)
@@ -119,6 +124,27 @@ fun TuningWorkbenchScreen(
                 style = AuroraType.title,
                 color = AuroraColors.TextPrimary,
             )
+            Spacer(Modifier.width(AuroraSpacing.sm))
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(AuroraRadius.input))
+                    .background(AuroraColors.Overlay.copy(alpha = 0.55f))
+                    .border(1.dp, AuroraColors.Hairline, RoundedCornerShape(AuroraRadius.input))
+                    .padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BusTab(
+                    label = "调音",
+                    selected = workbenchTab == 0,
+                    onClick = { workbenchTab = 0 },
+                )
+                BusTab(
+                    label = "测量工作台",
+                    selected = workbenchTab == 1,
+                    onClick = { workbenchTab = 1 },
+                )
+            }
             Spacer(Modifier.width(AuroraSpacing.sm))
             StatusCapsule(
                 text = engine.routeLabel,
@@ -182,8 +208,8 @@ fun TuningWorkbenchScreen(
 
         Spacer(Modifier.height(4.dp))
 
-        // ---------- 预设 + 自检/降级摘要 ----------
-        Row(
+        // ---------- 预设 + 自检/降级摘要（仅调音 tab） ----------
+        if (workbenchTab == 0) Row(
             modifier = Modifier.fillMaxWidth().height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -237,8 +263,16 @@ fun TuningWorkbenchScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // ---------- 主体：12ch 通道列表 / 曲线 / 编辑骨架，或 16ch 只读摘要 ----------
-        if (wideBus) {
+        // ---------- 主体：测量工作台 tab 或 调音（12ch 通道列表 / 曲线 / 编辑骨架 / 16ch 只读摘要） ----------
+        if (workbenchTab == 1) {
+            MeasurementWorkbenchPanel(
+                measurement = measurement,
+                presets = engine.presets,
+                driving = driving,
+                actions = measurementActions,
+                modifier = Modifier.weight(1f),
+            )
+        } else if (wideBus) {
             SixteenChSummaryPanel(
                 driving = driving,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -280,13 +314,13 @@ fun TuningWorkbenchScreen(
         }
 
         // ---------- 守卫回缩结果条（真实引擎 PresetGuard 同口径） ----------
-        guardInfo?.let { info ->
+        guardInfo?.takeIf { workbenchTab == 0 }?.let { info ->
             Spacer(Modifier.height(4.dp))
             GuardStrip(info = info, driving = driving)
         }
 
         // ---------- 测量文件导入预览条 ----------
-        measurementImport.fileName?.let { fileName ->
+        measurementImport.fileName?.takeIf { workbenchTab == 0 }?.let { fileName ->
             Spacer(Modifier.height(4.dp))
             MeasurementStrip(
                 fileName = fileName,
@@ -570,6 +604,25 @@ private fun TuningEditPanel(
             )
         }
         Spacer(Modifier.height(4.dp))
+        // 路由/延时/极性回显 provisional：保留编辑功能，但禁止作为相位/延时结论
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StatusCapsule(
+                text = "延时/极性回显 provisional",
+                tone = StatusTone.Warning,
+                showDot = false,
+            )
+            Text(
+                text = "禁止用于相位/延时结论",
+                style = AuroraType.caption,
+                color = AuroraColors.Warning,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

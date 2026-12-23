@@ -1,7 +1,9 @@
 package com.xiaota.app.shell
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,8 +51,10 @@ import com.xiaota.app.AppGraph
 import com.xiaota.app.screens.LibraryScreen
 import com.xiaota.app.screens.NowPlayingScreen
 import com.xiaota.app.screens.SettingsScreen
+import com.xiaota.core.tuning.CurveSlot
 import com.xiaota.feature.engine.EngineUiState
 import com.xiaota.feature.sources.SourceManageScreen
+import com.xiaota.feature.tuning.MeasurementWorkbenchActions
 import com.xiaota.feature.tuning.TuningWorkbenchScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -120,6 +125,7 @@ fun AuroraShell() {
     val guardInfo by AppGraph.engine.guardInfo.collectAsState()
     val engineDiagnostics by AppGraph.engineDiagnostics.collectAsState()
     val measurementImport by AppGraph.measurementImport.collectAsState()
+    val measureWorkbench by AppGraph.measureWorkbench.collectAsState()
     val inCall by AppGraph.inCall.collectAsState()
     val toast by AppGraph.toast.collectAsState()
     val library by AppGraph.library.collectAsState()
@@ -194,6 +200,44 @@ fun AuroraShell() {
         }
     }
 
+    // 测量工作台：校准 CSV 与测量前/后曲线（SAF 文本选择，交给 :core 解析）
+    val calibrationPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val picked = readPickedDocument(context, uri)
+                picked.onSuccess { (name, text) -> AppGraph.importCalibration(name, text) }
+                    .onFailure {
+                        AppGraph.importCalibration(
+                            uri.lastPathSegment?.substringAfterLast('/') ?: "校准.csv",
+                            "",
+                        )
+                    }
+            }
+        }
+    }
+    var pendingCurveSlot by remember { mutableStateOf<CurveSlot?>(null) }
+    val curvePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val slot = pendingCurveSlot ?: CurveSlot.BEFORE
+        pendingCurveSlot = null
+        if (uri != null) {
+            scope.launch {
+                val picked = readPickedDocument(context, uri)
+                picked.onSuccess { (name, text) -> AppGraph.importMeasurementCurve(slot, name, text) }
+                    .onFailure {
+                        AppGraph.importMeasurementCurve(
+                            slot,
+                            uri.lastPathSegment?.substringAfterLast('/') ?: "${slot.label}.csv",
+                            "",
+                        )
+                    }
+            }
+        }
+    }
+
     val engineStatus by AppGraph.engine.status.collectAsState()
     val soundEffectEnabled by AppGraph.engine.soundEffectEnabled.collectAsState()
     val activePresetId by AppGraph.engine.activePresetId.collectAsState()
@@ -215,7 +259,39 @@ fun AuroraShell() {
         if (destination == AuroraDestination.Settings || destination == AuroraDestination.Sources) {
             AppGraph.refreshHealth()
         }
+        if (destination != AuroraDestination.Tuning) AppGraph.stopTestSignal()
     }
+
+    // 行车降级：切到行车立即停止测试信号
+    LaunchedEffect(driving) {
+        if (driving) AppGraph.stopTestSignal()
+    }
+
+    val measurementActions = MeasurementWorkbenchActions(
+        onSelectSignal = AppGraph::selectMeasureSignal,
+        onSelectChannels = AppGraph::selectMeasureChannels,
+        onVolumeConfirmedChange = AppGraph::setMeasureVolumeConfirmed,
+        onToggleSignal = AppGraph::toggleTestSignal,
+        onGateInputChange = AppGraph::updateGateInput,
+        onRequestCalibrationFile = { calibrationPicker.launch(arrayOf("*/*")) },
+        onSelectCalibration = AppGraph::selectCalibration,
+        onSelectAbMode = AppGraph::setAbMode,
+        onSelectPresetA = AppGraph::selectPresetA,
+        onSelectPresetB = AppGraph::selectPresetB,
+        onRequestBeforeCurve = {
+            pendingCurveSlot = CurveSlot.BEFORE
+            curvePicker.launch(arrayOf("*/*"))
+        },
+        onRequestAfterCurve = {
+            pendingCurveSlot = CurveSlot.AFTER
+            curvePicker.launch(arrayOf("*/*"))
+        },
+        onStartBlind = AppGraph::startBlindListening,
+        onSubmitBlindScore = AppGraph::submitBlindScore,
+        onNextBlindSample = AppGraph::nextBlindSample,
+        onResetBlind = AppGraph::resetBlindListening,
+        onExportReport = AppGraph::exportMeasurementReport,
+    )
 
     val onPlayPause: () -> Unit = {
         if (playback.error != null) AppGraph.player.retry() else AppGraph.player.togglePlayPause()
@@ -345,6 +421,8 @@ fun AuroraShell() {
                             engine = engineUi,
                             draft = tuningDraft,
                             measurementImport = measurementImport,
+                            measurement = measureWorkbench,
+                            measurementActions = measurementActions,
                             guardInfo = guardInfo,
                             draftApplied = tuningApplied == tuningDraft,
                             onSelectPreset = AppGraph::selectTuningPreset,
@@ -422,6 +500,37 @@ fun AuroraShell() {
         }
     }
 }
+
+/** SAF 选择文本文件（≤1MB）：返回 displayName 与文本内容；用于校准 CSV / 测量曲线导入。 */
+private suspend fun readPickedDocument(context: Context, uri: Uri): Result<Pair<String, String>> =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "测量文件"
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    displayName = cursor.getString(0) ?: displayName
+                }
+            }
+            val text = resolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                val buffer = CharArray(1_000_001)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = reader.read(buffer, total, buffer.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                String(buffer, 0, total.coerceAtMost(1_000_000))
+            }.orEmpty()
+            displayName to text
+        }
+    }
 
 @Composable
 private fun AuroraNavRail(
