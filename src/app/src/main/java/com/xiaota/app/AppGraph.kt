@@ -28,11 +28,24 @@ import com.xiaota.core.source.LOGINABLE_SOURCES
 import com.xiaota.core.source.LoginMethod
 import com.xiaota.core.source.SourceRepository
 import com.xiaota.core.source.isSessionExpiredLike
+import com.xiaota.core.tuning.AbMode
+import com.xiaota.core.tuning.BlindListening
+import com.xiaota.core.tuning.CalibrationStore
+import com.xiaota.core.tuning.CurveSlot
 import com.xiaota.core.tuning.EnginePresets
+import com.xiaota.core.tuning.GateInput
+import com.xiaota.core.tuning.MeasureWorkbench
 import com.xiaota.core.tuning.MeasurementFile
 import com.xiaota.core.tuning.MeasurementParseResult
 import com.xiaota.core.tuning.MeasurementParser
+import com.xiaota.core.tuning.MeasurementReportPackager
+import com.xiaota.core.tuning.MeasurementWorkbenchState
+import com.xiaota.core.tuning.PrefCalibrationStorage
+import com.xiaota.core.tuning.ReportExportResult
 import com.xiaota.core.tuning.StubMeasurementParser
+import com.xiaota.core.tuning.TestSignalChannels
+import com.xiaota.core.tuning.TestSignalKind
+import com.xiaota.core.tuning.TestSignalPlayer
 import com.xiaota.core.tuning.TuningDraft
 import com.xiaota.engine.android.EngineImpl
 import com.xiaota.feature.engine.EngineUiState
@@ -51,6 +64,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** 三源并发搜索结果：单源失败只影响自己那一行。 */
 data class SearchUiState(
@@ -138,6 +152,15 @@ object AppGraph {
     private val _measurementImport = MutableStateFlow(MeasurementImportUiState())
     val measurementImport: StateFlow<MeasurementImportUiState> = _measurementImport.asStateFlow()
 
+    /** 测量工作台状态（协议 v1 裁决口径：信号/门禁/校准/A-B 盲听/报告导出）。 */
+    private val _measureWorkbench = MutableStateFlow(MeasurementWorkbenchState())
+    val measureWorkbench: StateFlow<MeasurementWorkbenchState> = _measureWorkbench.asStateFlow()
+
+    private var calibrationStore: CalibrationStore? = null
+    private var signalPlayer: TestSignalPlayer? = null
+    private var signalStopJob: Job? = null
+    private var lastReportExport: ReportExportResult? = null
+
     private val _inCall = MutableStateFlow(false)
     val inCall: StateFlow<Boolean> = _inCall.asStateFlow()
 
@@ -176,6 +199,13 @@ object AppGraph {
         engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
         _tuningApplied.value = _tuningDraft.value
+        calibrationStore = CalibrationStore(PrefCalibrationStorage(context.applicationContext)).also { store ->
+            val loaded = store.load()
+            _measureWorkbench.update {
+                it.copy(calibrations = loaded.profiles, selectedCalibration = loaded.selectedName)
+            }
+        }
+        signalPlayer = TestSignalPlayer()
         refreshEngineDiagnostics()
 
         // 通话态：3DA 被系统拒绝 → 瞬态回退 2ch（不锁死），挂断后重试 3DA
@@ -855,5 +885,163 @@ object AppGraph {
 
     fun dismissMeasurementImport() {
         _measurementImport.value = MeasurementImportUiState()
+    }
+
+    // ---------- 测量工作台：五类测试信号 / 门禁 / 校准 CSV / A-B 盲听 / 报告导出 ----------
+
+    fun selectMeasureSignal(kind: TestSignalKind) {
+        if (_measureWorkbench.value.signalPlaying) stopTestSignal()
+        _measureWorkbench.update { it.copy(signalKind = kind, signalError = null) }
+    }
+
+    fun selectMeasureChannels(channels: TestSignalChannels) {
+        if (_measureWorkbench.value.signalPlaying) stopTestSignal()
+        _measureWorkbench.update { it.copy(signalChannels = channels, signalError = null) }
+    }
+
+    fun setMeasureVolumeConfirmed(confirmed: Boolean) {
+        _measureWorkbench.update { it.copy(volumeConfirmed = confirmed, signalError = null) }
+    }
+
+    /** 播放/停止测试信号：未确认音量先提示；AudioTrack 直接播 48k/24bit PCM，不经过引擎 DSP。 */
+    fun toggleTestSignal() {
+        val current = _measureWorkbench.value
+        if (current.signalPlaying) {
+            stopTestSignal()
+            return
+        }
+        if (!current.volumeConfirmed) {
+            _measureWorkbench.update { it.copy(signalError = "请先确认车机音量已调至 ≤30%（音量校准）再播放") }
+            return
+        }
+        val spec = current.signalSpec
+        val player = signalPlayer ?: TestSignalPlayer().also { signalPlayer = it }
+        player.play(spec).onSuccess {
+            signalStopJob?.cancel()
+            _measureWorkbench.update { it.copy(signalPlaying = true, signalError = null) }
+            signalStopJob = scope.launch {
+                delay(spec.durationMs.toLong() + 150L)
+                stopTestSignal()
+            }
+        }.onFailure { t ->
+            _measureWorkbench.update {
+                it.copy(
+                    signalPlaying = false,
+                    signalError = "播放失败：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}",
+                )
+            }
+        }
+    }
+
+    fun stopTestSignal() {
+        signalStopJob?.cancel()
+        signalStopJob = null
+        runCatching { signalPlayer?.stop() }
+        _measureWorkbench.update { it.copy(signalPlaying = false) }
+    }
+
+    fun updateGateInput(input: GateInput) {
+        _measureWorkbench.update { it.copy(gateInput = input) }
+    }
+
+    /** 导入校准 CSV（兼容 2 列与 6 列协议）：成功则落盘并选中，失败保留原状态并提示原因。 */
+    fun importCalibration(name: String, content: String) {
+        val next = MeasureWorkbench.importCalibration(_measureWorkbench.value, name, content, System.currentTimeMillis())
+        _measureWorkbench.value = next
+        if (next.calibrationError == null) {
+            next.selectedCalibrationProfile?.let { profile ->
+                calibrationStore?.save(profile)
+                calibrationStore?.load()?.let { loaded ->
+                    _measureWorkbench.update {
+                        it.copy(calibrations = loaded.profiles, selectedCalibration = loaded.selectedName)
+                    }
+                }
+            }
+            showToast("已导入校准：${next.selectedCalibration}")
+        } else {
+            showToast(next.calibrationError.orEmpty())
+        }
+    }
+
+    fun selectCalibration(name: String) {
+        val next = MeasureWorkbench.selectCalibration(_measureWorkbench.value, name)
+        _measureWorkbench.value = next
+        if (next.calibrationError == null) {
+            calibrationStore?.select(name)
+        } else {
+            showToast(next.calibrationError.orEmpty())
+        }
+    }
+
+    fun setAbMode(mode: AbMode) {
+        _measureWorkbench.update { it.copy(abMode = mode) }
+    }
+
+    fun selectPresetA(id: String) {
+        _measureWorkbench.update { it.copy(presetAId = id) }
+    }
+
+    fun selectPresetB(id: String) {
+        _measureWorkbench.update { it.copy(presetBId = id) }
+    }
+
+    fun importMeasurementCurve(slot: CurveSlot, name: String, content: String) {
+        val next = MeasureWorkbench.importCurve(_measureWorkbench.value, slot, name, content, System.currentTimeMillis())
+        _measureWorkbench.value = next
+        if (next.curveError == null) {
+            showToast("已导入${slot.label}曲线：${name}")
+        } else {
+            showToast(next.curveError.orEmpty())
+        }
+    }
+
+    fun startBlindListening(listener: String, track: String) {
+        _measureWorkbench.update { it.copy(blind = BlindListening.start(listener, track, rounds = 2)) }
+    }
+
+    fun submitBlindScore(clarity: Int, bass: Int, imaging: Int, balance: Int, overall: Int) {
+        _measureWorkbench.update {
+            it.copy(blind = BlindListening.submit(it.blind, clarity, bass, imaging, balance, overall))
+        }
+    }
+
+    fun nextBlindSample() {
+        _measureWorkbench.update { it.copy(blind = BlindListening.next(it.blind)) }
+    }
+
+    fun resetBlindListening() {
+        _measureWorkbench.update { it.copy(blind = BlindListening.reset()) }
+    }
+
+    /** 导出报告包：WAV + CSV + report.json/md + manifest + sha256；缺真机证据恒 verified=false、结论 provisional。 */
+    fun exportMeasurementReport() {
+        val ctx = appContext ?: return
+        val state = _measureWorkbench.value
+        val routeLabel = EngineUiState(status = engine.status.value, inCall = _inCall.value).routeLabel
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "aurora-measure")
+                    MeasurementReportPackager.export(
+                        outRoot = root,
+                        state = state,
+                        presets = engine.presets,
+                        routeLabel = routeLabel,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        commit = BuildConfig.GIT_COMMIT,
+                    )
+                }
+            }
+            result.onSuccess { r ->
+                lastReportExport = r
+                val msg = "已导出 ${r.reportId} → ${r.directory} · 结论 ${r.conclusionStatus} · verified=false · manifest sha256 ${r.manifestSha256.take(12)}…"
+                _measureWorkbench.update { it.copy(reportMessage = msg) }
+                showToast("已导出报告 ${r.reportId}（verified=false · ${r.conclusionStatus}）")
+            }.onFailure { t ->
+                val msg = "导出失败：${t.javaClass.simpleName} ${t.message.orEmpty().take(80)}"
+                _measureWorkbench.update { it.copy(reportMessage = msg) }
+                showToast(msg)
+            }
+        }
     }
 }
