@@ -17,6 +17,7 @@ import com.xiaota.engine.api.RoutingMode
  *
  * 不改引擎代码与 3DA 协议，只控制路由偏好。
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AuroraRenderersFactory(
     context: Context,
     private val fallbackResync: ((Long) -> Unit)? = null,

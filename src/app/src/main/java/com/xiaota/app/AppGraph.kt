@@ -28,6 +28,7 @@ import com.xiaota.core.source.LOGINABLE_SOURCES
 import com.xiaota.core.source.LoginMethod
 import com.xiaota.core.source.SourceRepository
 import com.xiaota.core.source.isSessionExpiredLike
+import com.xiaota.core.source.sourceCapabilities
 import com.xiaota.core.tuning.EnginePresets
 import com.xiaota.core.tuning.MeasurementFile
 import com.xiaota.core.tuning.MeasurementParseResult
@@ -36,6 +37,7 @@ import com.xiaota.core.tuning.StubMeasurementParser
 import com.xiaota.core.tuning.TuningDraft
 import com.xiaota.engine.android.EngineImpl
 import com.xiaota.feature.engine.EngineUiState
+import com.xiaota.feature.sources.SourceManageItem
 import com.xiaota.feature.sources.SourceManageUiState
 import com.xiaota.feature.tuning.MeasurementImportUiState
 import kotlinx.coroutines.CoroutineScope
@@ -170,8 +172,12 @@ object AppGraph {
         if (::player.isInitialized) return
         playlists = PlaylistStore(PrefLibraryStorage(context.applicationContext))
         _library.value = playlists.snapshot
-        syncFavoriteCounts()
         repository = SourceRepository(context)
+        _sourceManage.value = SourceManageUiState(
+            items = rebuildSourceItems(emptyList()),
+            logs = repository.health.logs.value,
+        )
+        syncFavoriteCounts()
         player = AuroraPlayer(context, repository)
         engine = EngineGateway(EngineImpl(context.applicationContext))
         engine.start()
@@ -244,8 +250,66 @@ object AppGraph {
                     }
                 }
         }
+        // 健康中心（失败计数/冷却/半开/最近日志）→ 音源管理 UI 回灌
+        scope.launch {
+            repository.health.records.collect {
+                _sourceManage.update { state ->
+                    state.copy(items = rebuildSourceItems(state.items))
+                }
+            }
+        }
+        scope.launch {
+            repository.health.logs.collect { logs ->
+                _sourceManage.update { it.copy(logs = logs) }
+            }
+        }
         // 冷启恢复：直接从持久化会话读取登录态并刷新账号区，避免重启后显示游客
         refreshHealth()
+        // 启动轻量探活：后台 IO 并发、不阻塞 UI；冷却中的源跳过
+        probeSources(force = false)
+    }
+
+    /** 用持久化优先级配置 + 健康中心 + 当前资料库，重建音源管理列表（顺序即优先级）。 */
+    private fun rebuildSourceItems(
+        previous: List<SourceManageItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<SourceManageItem> {
+        val bySource = previous.associateBy { it.source }
+        val config = repository.priority.current
+        val favorites = _library.value.favorites
+        return config.items.map { priorityItem ->
+            val base = bySource[priorityItem.source]?.copy(
+                enabled = priorityItem.enabled,
+                pinned = priorityItem.pinned,
+            ) ?: SourceManageItem(
+                source = priorityItem.source,
+                enabled = priorityItem.enabled,
+                pinned = priorityItem.pinned,
+            )
+            val rec = repository.health.record(priorityItem.source)
+            base.copy(
+                priority = config.indexOf(priorityItem.source),
+                healthState = repository.health.stateOf(rec, nowMs),
+                consecutiveFailures = rec.consecutiveFailures,
+                totalFailures = rec.totalFailures,
+                cooldownUntilMs = rec.cooldownUntilMs,
+                lastError = rec.lastError,
+                lastErrorReason = rec.lastFailureReason,
+                capabilities = sourceCapabilities(priorityItem.source),
+                bookmarkCount = favorites.count { it.source == priorityItem.source },
+            )
+        }
+    }
+
+    private fun syncSourceManageFromRepository(lastAction: String? = null) {
+        val now = System.currentTimeMillis()
+        _sourceManage.update { state ->
+            state.copy(
+                items = rebuildSourceItems(state.items, now),
+                logs = repository.health.logs.value,
+                lastAction = lastAction ?: state.lastAction,
+            )
+        }
     }
 
     private val guestLoginHintShown = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -310,7 +374,7 @@ object AppGraph {
                         },
                     )
                 }
-                report.outcomes.filter { it.error != null }.forEach { outcome ->
+                report.outcomes.filter { it.error != null && !it.skipped }.forEach { outcome ->
                     showToast("${outcome.source.label} 搜索失败：${outcome.error}")
                 }
                 report.outcomes.forEach { outcome ->
@@ -597,11 +661,62 @@ object AppGraph {
     // ---------- 音源管理页 ----------
 
     fun setSourceEnabled(source: Source, enabled: Boolean) {
-        _sourceManage.update { state ->
-            state.copy(
-                items = state.items.map { if (it.source == source) it.copy(enabled = enabled) else it },
-                lastAction = "${source.label}已${if (enabled) "启用" else "禁用"}（仅过滤搜索请求）",
-            )
+        repository.priority.setEnabled(source, enabled)
+        syncSourceManageFromRepository("${source.label}已${if (enabled) "启用" else "禁用"}（作用于搜索与跨源兜底）")
+    }
+
+    /** 拖拽排序：把 [fromIndex] 的源移动到 [toIndex]，立即持久化。 */
+    fun moveSource(fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
+        repository.priority.move(fromIndex, toIndex)
+        syncSourceManageFromRepository("音源优先级已调整")
+    }
+
+    /** 置顶：把 [source] 移到队首并标记，立即持久化。 */
+    fun pinSourceTop(source: Source) {
+        repository.priority.pinToTop(source)
+        syncSourceManageFromRepository("${source.label} 已置顶")
+        showToast("${source.label} 已置顶（跨源兜底优先尝试）")
+    }
+
+    /** 恢复默认：内置顺序、全部启用、清除置顶，立即持久化。 */
+    fun resetSourceDefaults() {
+        repository.priority.restoreDefault()
+        syncSourceManageFromRepository("已恢复默认音源顺序并启用全部")
+        showToast("已恢复默认音源顺序并启用全部")
+    }
+
+    /** 轻量探活：启动 force=false（跳过冷却源），手动按钮 force=true（可借半开恢复）。 */
+    fun probeSources(force: Boolean = true) {
+        if (_sourceManage.value.probing) return
+        _sourceManage.update { it.copy(probing = true, lastAction = "正在探活音源…") }
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { repository.probeAll(force = force) }
+            }
+            result.onSuccess { list ->
+                val attempted = list.count { !it.skipped }
+                val ok = list.count { it.ok }
+                val skipped = list.count { it.skipped }
+                val action = buildString {
+                    append("探活完成：可达 $ok/$attempted")
+                    if (skipped > 0) append("，跳过冷却 $skipped 个")
+                }
+                val now = System.currentTimeMillis()
+                _sourceManage.update { state ->
+                    state.copy(
+                        probing = false,
+                        lastAction = action,
+                        logs = repository.health.logs.value,
+                        items = rebuildSourceItems(state.items, now),
+                    )
+                }
+                if (force) showToast(action)
+            }.onFailure { t ->
+                val message = "探活失败：${repository.hint(t)}"
+                _sourceManage.update { it.copy(probing = false, lastAction = message) }
+                showToast(message)
+            }
         }
     }
 
@@ -725,7 +840,7 @@ object AppGraph {
             }
             result.onSuccess { report ->
                 _search.update { it.copy(outcomes = report.outcomes, error = null) }
-                val failures = report.outcomes.associate { it.source to it.error }
+                val failures = report.outcomes.filter { !it.skipped }.associate { it.source to it.error }
                 _sourceManage.update { state ->
                     state.copy(
                         items = state.items.map { item ->

@@ -227,7 +227,7 @@ fun AuroraShell() {
         subtitle = if (currentTrack == null) {
             "在资料库搜索后点歌"
         } else {
-            currentTrack.artistText.ifEmpty { currentTrack.source.label }
+            currentTrack.artistText.ifEmpty { "未知歌手" } + " · " + currentTrack.source.label
         },
         isPlaying = playback.isPlaying,
     )
@@ -339,6 +339,10 @@ fun AuroraShell() {
                             onRefresh = AppGraph::refreshHealth,
                             onSetEnabled = AppGraph::setSourceEnabled,
                             onClearAll = AppGraph::clearAllSources,
+                            onMoveSource = AppGraph::moveSource,
+                            onPinSource = AppGraph::pinSourceTop,
+                            onRestoreDefaults = AppGraph::resetSourceDefaults,
+                            onProbeSources = { AppGraph.probeSources(force = true) },
                         )
 
                         AuroraDestination.Tuning -> TuningWorkbenchScreen(
@@ -361,6 +365,7 @@ fun AuroraShell() {
                             diagnostics = diagnostics,
                             engine = engineUi,
                             engineDiagnostics = engineDiagnostics,
+                            sourceManage = sourceManage,
                             onRefreshHealth = AppGraph::refreshHealth,
                             onRunDiagnostics = AppGraph::runDiagnostics,
                             onRefreshEngineDiagnostics = AppGraph::refreshEngineDiagnostics,

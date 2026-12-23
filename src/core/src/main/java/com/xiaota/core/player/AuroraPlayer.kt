@@ -229,6 +229,7 @@ data class PlaybackState(
  * 通话态（3DA 被系统拒绝）：进入通话瞬态切 2ch（不锁死），挂断后重新尝试 3DA；
  * 切档即时重载、切源保进度：重载/换源都从当前播放位置继续。
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AuroraPlayer(context: Context, private val repository: SourceRepository) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

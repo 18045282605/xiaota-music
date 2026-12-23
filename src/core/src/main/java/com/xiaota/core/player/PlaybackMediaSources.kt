@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.source.MediaSource
  * [DefaultDataSource.Factory]，由它按 URI scheme 分发到 ContentDataSource / FileDataSource，
  * 否则 `content://`（MediaStore 本地音乐）与 `file://` 会在 ExoPlayer 取流阶段直接失败。
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object PlaybackMediaSources {
     private const val DEFAULT_UA =
         "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) " +

@@ -514,7 +514,9 @@ private fun QueueStage(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                StatusCapsule(text = item.source.label, showDot = false)
                 if (current) {
+                    Spacer(Modifier.width(4.dp))
                     StatusCapsule(
                         text = if (isPlaying) "播放中" else "已选",
                         tone = StatusTone.Active,

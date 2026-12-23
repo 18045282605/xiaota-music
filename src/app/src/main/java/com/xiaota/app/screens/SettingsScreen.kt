@@ -65,6 +65,7 @@ import com.xiaota.core.source.LoginMethod
 import com.xiaota.core.source.loginMethodOf
 import com.xiaota.engine.api.EngineSpec
 import com.xiaota.feature.engine.EngineUiState
+import com.xiaota.feature.sources.SourceManageUiState
 import com.xiaota.ui.components.StatusCapsule
 import com.xiaota.ui.components.StatusTone
 import com.xiaota.ui.design.AuroraColors
@@ -95,6 +96,7 @@ fun SettingsScreen(
     onRunDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
     engineDiagnostics: EngineDiagnosticsUiState = EngineDiagnosticsUiState(),
+    sourceManage: SourceManageUiState = SourceManageUiState(),
     onRefreshEngineDiagnostics: () -> Unit = {},
     expiredSources: Set<Source> = emptySet(),
     onCreateQrLogin: suspend (Source) -> Result<QrLoginKey> = {
@@ -302,7 +304,26 @@ fun SettingsScreen(
                         .padding(AuroraSpacing.sm)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    val nowMs = System.currentTimeMillis()
                     val sourceDiagText = buildString {
+                        append("【音源健康（优先级顺序）】\n")
+                        sourceManage.items.forEach { item ->
+                            append("- ${item.source.label}：${item.healthLabel(nowMs)}")
+                            append(" · 连续失败 ${item.consecutiveFailures} · 累计失败 ${item.totalFailures}")
+                            item.lastError?.let { err ->
+                                append(" · 最近错误[${item.lastErrorReason?.name ?: "-"}] ${err.take(80)}")
+                            }
+                            append('\n')
+                            append("  能力：${item.capabilities.summary()}\n")
+                        }
+                        if (sourceManage.logs.isNotEmpty()) {
+                            append("最近源日志（${sourceManage.logs.size}/20）：\n")
+                            sourceManage.logs.asReversed().forEach { log ->
+                                append("[${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(log.atMs))}] ")
+                                append("${log.level.label} ${log.source?.label ?: "系统"}：${log.message}\n")
+                            }
+                        }
+                        append('\n')
                         if (playbackDiagnostics.isNotEmpty()) {
                             append("播放诊断（ENDED→下一首 >5s）：\n")
                             playbackDiagnostics.forEach { append(it).append('\n') }

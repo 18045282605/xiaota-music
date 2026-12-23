@@ -14,7 +14,56 @@ data class SearchOutcome(
     val elapsedMs: Long,
     /** 结构化失败原因（超时/网络错误时可为 null）；用于登录态失效判定等。 */
     val failureReason: FailureReason? = null,
+    /** 因熔断冷却被跳过（未发起网络请求）。 */
+    val skipped: Boolean = false,
 )
+
+/** 备用源回退方式：并行（所有候选并发）或串行（按优先级逐个尝试，命中即止）。 */
+enum class FallbackMode { PARALLEL, SERIAL }
+
+enum class AttemptStage { PRIMARY, FALLBACK }
+
+/** 单次取流尝试事件：供上层健康中心计数/记录日志，不改变音源套件自身逻辑。 */
+data class SourceAttemptEvent(
+    val source: Source,
+    val stage: AttemptStage,
+    val success: Boolean,
+    val failureReason: FailureReason? = null,
+    val message: String? = null,
+    val elapsedMs: Long = 0L,
+    val trial: Boolean = false,
+    val skipped: Boolean = false,
+)
+
+/** 统一回退链配置：优先级、跳过源（熔断冷却）、并行/串行与尝试回调。 */
+data class FallbackOptions(
+    val priority: List<Source> = Source.online,
+    val skipSources: Set<Source> = emptySet(),
+    val mode: FallbackMode = FallbackMode.PARALLEL,
+    val onAttempt: ((SourceAttemptEvent) -> Unit)? = null,
+)
+
+/** 按优先级排列在线音源；缺失的新源按内置顺序追加末尾，去重并过滤非在线源。 */
+internal fun normalizePriority(
+    priority: List<Source>,
+    default: List<Source> = Source.online,
+): List<Source> {
+    val result = ArrayList<Source>(default.size)
+    priority.forEach { source ->
+        if (source in default && source !in result) result += source
+    }
+    default.forEach { source ->
+        if (source !in result) result += source
+    }
+    return result
+}
+
+/** 备用候选：按优先级跳过主源与熔断冷却源。 */
+internal fun fallbackCandidates(
+    priority: List<Source>,
+    primary: Source,
+    skipSources: Set<Source>,
+): List<Source> = normalizePriority(priority).filter { it != primary && it !in skipSources }
 
 data class SearchReport(
     val query: String,
@@ -173,6 +222,7 @@ class SourceKit(
         quality: AudioQuality = AudioQuality.EXHIGH,
         allowFallback: Boolean = true,
         alternativeTimeoutMs: Long = SOURCE_BUDGET_MS,
+        fallback: FallbackOptions = FallbackOptions(),
     ): PlayResolution {
         val notes = ArrayList<String>()
         var trialPrimary: PlayResolution? = null
@@ -183,21 +233,80 @@ class SourceKit(
             return PlayResolution(track, track, s, usedFallback = false, notes = listOf("本地文件直出"))
         }
 
-        try {
-            val s = withTimeoutOrNull(alternativeTimeoutMs) { resolve(track, quality) }
-            if (s == null) {
-                primaryError = SourceException(FailureReason.NETWORK, "主源 ${track.source.label} 取流超时 ${alternativeTimeoutMs}ms")
-                notes += "${track.source.label} 失败: 取流超时 ${alternativeTimeoutMs}ms"
-            } else if (!s.trial) {
-                return PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 命中 ${s.quality}"))
-            } else {
-                trialPrimary = PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 仅试听(${s.trialSeconds}s)"))
-                notes += "${track.source.label}: 仅返回试听 ${s.trialSeconds}s"
+        // 主源：仍保留 2 秒预算；若主源处于熔断冷却期，按统一回退链跳过。
+        if (track.source in fallback.skipSources) {
+            val skippedMessage = "主源 ${track.source.label} 熔断冷却中，已跳过"
+            primaryError = SourceException(FailureReason.NETWORK, skippedMessage)
+            notes += skippedMessage
+            fallback.onAttempt?.invoke(
+                SourceAttemptEvent(
+                    source = track.source,
+                    stage = AttemptStage.PRIMARY,
+                    success = false,
+                    failureReason = FailureReason.NETWORK,
+                    message = skippedMessage,
+                    skipped = true,
+                ),
+            )
+        } else {
+            val primaryStart = System.currentTimeMillis()
+            try {
+                val s = withTimeoutOrNull(alternativeTimeoutMs) { resolve(track, quality) }
+                val elapsed = System.currentTimeMillis() - primaryStart
+                if (s == null) {
+                    val timeoutMessage = "主源 ${track.source.label} 取流超时 ${alternativeTimeoutMs}ms"
+                    primaryError = SourceException(FailureReason.NETWORK, timeoutMessage)
+                    notes += "${track.source.label} 失败: 取流超时 ${alternativeTimeoutMs}ms"
+                    fallback.onAttempt?.invoke(
+                        SourceAttemptEvent(
+                            source = track.source,
+                            stage = AttemptStage.PRIMARY,
+                            success = false,
+                            failureReason = FailureReason.NETWORK,
+                            message = timeoutMessage,
+                            elapsedMs = elapsed,
+                        ),
+                    )
+                } else if (!s.trial) {
+                    fallback.onAttempt?.invoke(
+                        SourceAttemptEvent(
+                            source = track.source,
+                            stage = AttemptStage.PRIMARY,
+                            success = true,
+                            message = "主源命中 ${s.quality}",
+                            elapsedMs = elapsed,
+                        ),
+                    )
+                    return PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 命中 ${s.quality}"))
+                } else {
+                    fallback.onAttempt?.invoke(
+                        SourceAttemptEvent(
+                            source = track.source,
+                            stage = AttemptStage.PRIMARY,
+                            success = true,
+                            message = "主源仅试听 ${s.trialSeconds}s",
+                            elapsedMs = elapsed,
+                            trial = true,
+                        ),
+                    )
+                    trialPrimary = PlayResolution(track, track, s, usedFallback = false, notes = listOf("主源 ${track.source.label} 仅试听(${s.trialSeconds}s)"))
+                    notes += "${track.source.label}: 仅返回试听 ${s.trialSeconds}s"
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                primaryError = e
+                notes += "${track.source.label} 失败: ${diagError(e)}"
+                fallback.onAttempt?.invoke(
+                    SourceAttemptEvent(
+                        source = track.source,
+                        stage = AttemptStage.PRIMARY,
+                        success = false,
+                        failureReason = (e as? SourceException)?.reason,
+                        message = diagError(e),
+                        elapsedMs = System.currentTimeMillis() - primaryStart,
+                    ),
+                )
             }
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            primaryError = e
-            notes += "${track.source.label} 失败: ${diagError(e)}"
         }
 
         if (!allowFallback) {
@@ -206,96 +315,204 @@ class SourceKit(
         }
 
         val query = listOf(track.title, track.artists.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-        val altSources = Source.online.filter { it != track.source }
+        val priorityOrder = normalizePriority(fallback.priority)
+        val altSources = fallbackCandidates(priorityOrder, track.source, fallback.skipSources)
+        val skippedAlts = priorityOrder.filter { it != track.source && it in fallback.skipSources }
+        skippedAlts.forEach { notes += "${it.label} 熔断冷却中，已跳过" }
+
         data class AltAttempt(
             val source: Source,
             val candidate: Track?,
             val score: Double,
             val stream: ResolvedStream?,
             val error: String?,
+            val failureReason: FailureReason?,
             val elapsedMs: Long,
         )
 
-        // 每个备用源：在同一个 2 秒预算内串行完成「搜索 → 选最佳同曲 → 取流」，各源并发
-        val attempts = coroutineScope {
-            altSources.map { source ->
-                async {
-                    val t0 = System.currentTimeMillis()
-                    var cand: Track? = null
-                    var score = 0.0
-                    try {
-                        val outcome = withTimeoutOrNull(alternativeTimeoutMs) {
-                            val list = search(source, query, limit = 6)
-                            val best = list.map { t -> t to TrackMatcher.score(track, t) }
-                                .filter { it.second >= MATCH_THRESHOLD }
-                                .maxByOrNull { it.second }
-                            if (best == null) {
-                                AltAttempt(source, null, 0.0, null, "兜底搜索无匹配(候选${list.size}首)", System.currentTimeMillis() - t0)
-                            } else {
-                                cand = best.first
-                                score = best.second
-                                // 同一源最多试 2 个候选（优先最高分），仍在该源 2 秒预算内
-                                val ordered = list.map { t -> t to TrackMatcher.score(track, t) }
-                                    .filter { it.second >= MATCH_THRESHOLD }
-                                    .sortedByDescending { it.second }
-                                    .map { it.first }
-                                    .distinctBy { it.key }
-                                    .take(2)
-                                var trial: ResolvedStream? = null
-                                var lastErr: String? = null
-                                for (c in ordered) {
-                                    try {
-                                        val r = resolve(c, quality)
-                                        if (!r.trial) {
-                                            cand = c
-                                            return@withTimeoutOrNull AltAttempt(source, c, TrackMatcher.score(track, c), r, null, System.currentTimeMillis() - t0)
-                                        }
-                                        if (trial == null) {
-                                            trial = r
-                                            cand = c
-                                        }
-                                    } catch (e: Throwable) {
-                                        if (e is kotlinx.coroutines.CancellationException) throw e
-                                        lastErr = diagError(e)
-                                    }
-                                }
-                                AltAttempt(
-                                    source = source,
-                                    candidate = cand,
-                                    score = score,
-                                    stream = trial,
-                                    error = if (trial == null) (lastErr ?: "无可用播放地址") else null,
-                                    elapsedMs = System.currentTimeMillis() - t0,
-                                )
-                            }
-                        }
-                        if (outcome != null) return@async outcome
-                        AltAttempt(source, cand, score, null, "2 秒预算内未完成/超时", System.currentTimeMillis() - t0)
-                    } catch (e: Throwable) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        AltAttempt(source, cand, score, null, diagError(e), System.currentTimeMillis() - t0)
-                    }
-                }
-            }.awaitAll()
+        fun noteOf(a: AltAttempt): String = when {
+            a.stream != null && !a.stream.trial ->
+                "${a.source.label} 换源成功「${a.candidate?.title}」→ ${a.stream.quality} (${a.elapsedMs}ms)"
+            a.stream != null ->
+                "${a.source.label} 仅试听 ${a.stream.trialSeconds}s (${a.elapsedMs}ms)"
+            a.error != null -> "${a.source.label} 兜底失败: ${a.error} (${a.elapsedMs}ms)"
+            else -> "${a.source.label} 无结果 (${a.elapsedMs}ms)"
         }
 
-        attempts.forEach { a ->
-            notes += when {
-                a.stream != null && !a.stream.trial ->
-                    "${a.source.label} 换源成功「${a.candidate?.title}」→ ${a.stream.quality} (${a.elapsedMs}ms)"
-                a.stream != null ->
-                    "${a.source.label} 仅试听 ${a.stream.trialSeconds}s (${a.elapsedMs}ms)"
-                a.error != null -> "${a.source.label} 兜底失败: ${a.error} (${a.elapsedMs}ms)"
-                else -> "${a.source.label} 无结果 (${a.elapsedMs}ms)"
+        // 单个备用源：在 2 秒预算内完成「搜索 → 选最佳同曲（最多 2 个候选）→ 取流」
+        suspend fun attemptAlternative(source: Source): AltAttempt {
+            val t0 = System.currentTimeMillis()
+            var cand: Track? = null
+            var score = 0.0
+            try {
+                val outcome = withTimeoutOrNull(alternativeTimeoutMs) {
+                    val list = search(source, query, limit = 6)
+                    val scored = list.map { t -> t to TrackMatcher.score(track, t) }
+                        .filter { it.second >= MATCH_THRESHOLD }
+                        .sortedByDescending { it.second }
+                    if (scored.isEmpty()) {
+                        AltAttempt(
+                            source = source,
+                            candidate = null,
+                            score = 0.0,
+                            stream = null,
+                            error = "兜底搜索无匹配(候选${list.size}首)",
+                            failureReason = FailureReason.NOT_FOUND,
+                            elapsedMs = System.currentTimeMillis() - t0,
+                        )
+                    } else {
+                        val ordered = scored.map { it.first }.distinctBy { it.key }.take(2)
+                        cand = ordered.first()
+                        score = scored.first().second
+                        var trial: ResolvedStream? = null
+                        var trialCand: Track? = null
+                        var lastErr: String? = null
+                        var lastReason: FailureReason? = null
+                        for (c in ordered) {
+                            try {
+                                val r = resolve(c, quality)
+                                if (!r.trial) {
+                                    return@withTimeoutOrNull AltAttempt(
+                                        source = source,
+                                        candidate = c,
+                                        score = TrackMatcher.score(track, c),
+                                        stream = r,
+                                        error = null,
+                                        failureReason = null,
+                                        elapsedMs = System.currentTimeMillis() - t0,
+                                    )
+                                }
+                                if (trial == null) {
+                                    trial = r
+                                    trialCand = c
+                                }
+                            } catch (e: Throwable) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                lastErr = diagError(e)
+                                lastReason = (e as? SourceException)?.reason ?: FailureReason.NETWORK
+                            }
+                        }
+                        AltAttempt(
+                            source = source,
+                            candidate = trialCand ?: cand,
+                            score = score,
+                            stream = trial,
+                            error = if (trial == null) (lastErr ?: "无可用播放地址") else null,
+                            failureReason = if (trial == null) (lastReason ?: FailureReason.NO_STREAM) else null,
+                            elapsedMs = System.currentTimeMillis() - t0,
+                        )
+                    }
+                }
+                if (outcome != null) {
+                    fallback.onAttempt?.invoke(
+                        SourceAttemptEvent(
+                            source = source,
+                            stage = AttemptStage.FALLBACK,
+                            success = outcome.stream != null,
+                            failureReason = outcome.failureReason,
+                            message = outcome.error ?: when {
+                                outcome.stream?.trial == true -> "仅试听 ${outcome.stream.trialSeconds}s"
+                                else -> "换源成功 ${outcome.stream?.quality.orEmpty()}"
+                            },
+                            elapsedMs = outcome.elapsedMs,
+                            trial = outcome.stream?.trial == true,
+                        ),
+                    )
+                    return outcome
+                }
+                val timeout = AltAttempt(
+                    source = source,
+                    candidate = cand,
+                    score = score,
+                    stream = null,
+                    error = "2 秒预算内未完成/超时",
+                    failureReason = FailureReason.NETWORK,
+                    elapsedMs = System.currentTimeMillis() - t0,
+                )
+                fallback.onAttempt?.invoke(
+                    SourceAttemptEvent(
+                        source = source,
+                        stage = AttemptStage.FALLBACK,
+                        success = false,
+                        failureReason = FailureReason.NETWORK,
+                        message = timeout.error,
+                        elapsedMs = timeout.elapsedMs,
+                    ),
+                )
+                return timeout
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val elapsed = System.currentTimeMillis() - t0
+                val reason = (e as? SourceException)?.reason ?: FailureReason.NETWORK
+                val failed = AltAttempt(
+                    source = source,
+                    candidate = cand,
+                    score = score,
+                    stream = null,
+                    error = diagError(e),
+                    failureReason = reason,
+                    elapsedMs = elapsed,
+                )
+                fallback.onAttempt?.invoke(
+                    SourceAttemptEvent(
+                        source = source,
+                        stage = AttemptStage.FALLBACK,
+                        success = false,
+                        failureReason = reason,
+                        message = failed.error,
+                        elapsedMs = elapsed,
+                    ),
+                )
+                return failed
             }
         }
 
-        val winner = attempts.filter { it.stream != null && !it.stream.trial }
-            .maxByOrNull { it.score }
+        val attempts: List<AltAttempt> = when (fallback.mode) {
+            FallbackMode.PARALLEL -> coroutineScope {
+                altSources.map { source -> async { attemptAlternative(source) } }.awaitAll()
+            }
+
+            FallbackMode.SERIAL -> {
+                val collected = ArrayList<AltAttempt>()
+                var serialWinner: AltAttempt? = null
+                for (source in altSources) {
+                    val attempt = attemptAlternative(source)
+                    collected += attempt
+                    if (attempt.stream != null && !attempt.stream.trial) {
+                        serialWinner = attempt
+                        break
+                    }
+                }
+                if (serialWinner != null) {
+                    collected.forEach { notes += noteOf(it) }
+                    return PlayResolution(
+                        track,
+                        serialWinner.candidate!!,
+                        serialWinner.stream!!,
+                        usedFallback = true,
+                        notes = notes.toList(),
+                    )
+                }
+                collected
+            }
+        }
+
+        attempts.forEach { notes += noteOf(it) }
+
+        fun priorityRank(source: Source): Int =
+            priorityOrder.indexOf(source).let { if (it < 0) Int.MAX_VALUE else it }
+
+        val winner = attempts
+            .filter { it.stream != null && !it.stream.trial && it.candidate != null }
+            .sortedWith(compareBy<AltAttempt> { priorityRank(it.source) }.thenByDescending { it.score })
+            .firstOrNull()
         if (winner != null && winner.candidate != null && winner.stream != null) {
             return PlayResolution(track, winner.candidate!!, winner.stream!!, usedFallback = true, notes = notes.toList())
         }
-        val altTrial = attempts.filter { it.stream?.trial == true }.maxByOrNull { it.score }
+        val altTrial = attempts
+            .filter { it.stream?.trial == true && it.candidate != null }
+            .sortedWith(compareBy<AltAttempt> { priorityRank(it.source) }.thenByDescending { it.score })
+            .firstOrNull()
         if (altTrial != null && altTrial.candidate != null && altTrial.stream != null) {
             return PlayResolution(track, altTrial.candidate!!, altTrial.stream!!, usedFallback = true, notes = notes.toList())
         }
